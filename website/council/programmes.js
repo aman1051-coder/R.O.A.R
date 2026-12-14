@@ -173,5 +173,48 @@
   C.register('mentors', () => mentors().catch(fail));
   C.register('cme', () => cme().catch(fail));
   C.register('research', () => research().catch(fail));
+  // ---------------------------------------------------------------- ROAR Academy content (private "academy" bucket)
+  async function academy() {
+    setHeader('Programmes', 'ROAR Academy');
+    let files = [];
+    if (LIVE) {
+      const top = await C.sb.storage.from('academy').list('', { limit: 100 });
+      const notes = await C.sb.storage.from('academy').list('notes', { limit: 200 });
+      files = [...(top.data || []).filter(f => f.id), ...(notes.data || []).filter(f => f.id).map(f => ({ ...f, name: 'notes/' + f.name }))];
+    }
+    const total = files.reduce((n, f) => n + ((f.metadata && f.metadata.size) || 0), 0);
+    const updated = files.reduce((m, f) => (f.updated_at > m ? f.updated_at : m), '');
+    view().innerHTML = `
+      <p class="lead" style="margin-top:-6px">The Academy's notes, quiz, dose constraints and guidelines come from the Beacon Oncology study library. Only signed-in accounts can read them. To publish an update, run <code>tools/build_academy.py</code> on the computer that has the Beacon project, then upload the <code>academy-build</code> folder here.</p>
+      <div class="grid k4" style="margin-bottom:20px">
+        <div class="kpi glass"><div class="n">${files.length}</div><div class="l">Files online</div></div>
+        <div class="kpi glass"><div class="n">${(total / 1e6).toFixed(1)} MB</div><div class="l">Content</div></div>
+        <div class="kpi glass"><div class="n">${files.some(f => f.name === 'index.json') ? '✓' : '—'}</div><div class="l">Index</div></div>
+        <div class="kpi glass"><div class="n">${updated ? fmtDate(updated) : '—'}</div><div class="l">Last upload</div></div>
+      </div>
+      <div class="panel glass">
+        <h2>Upload a new version</h2>
+        ${LIVE ? `<p>Choose the <b>academy-build</b> folder. Every file in it is uploaded, replacing the old version. Members see the new content the next time they open the Academy.</p>
+          <input type="file" id="ac-up" webkitdirectory multiple accept=".json">
+          <p class="muted" id="ac-up-msg" style="margin:10px 0 0"></p>` : '<p class="muted" style="margin:0">Demo mode reads the content from website/_academy-local on this computer, so there is nothing to upload.</p>'}
+      </div>
+      <div class="panel glass"><h2>What is included</h2><p style="margin:0">Teaching notes (with figures described in words only), self-test questions, cited dose constraints and site-wise guidelines. Not included, because they are copyrighted: textbook figures, the AJCC staging tables, and any book, journal or atlas PDF.</p></div>`;
+    const up = $('#ac-up');
+    if (up) up.addEventListener('change', async () => {
+      const msg = $('#ac-up-msg');
+      const list = [...up.files].filter(f => f.name.endsWith('.json')).map(f => ({ f, path: (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name }));
+      if (!list.length || !list.some(x => x.path === 'index.json')) { msg.textContent = 'That folder has no index.json. Choose the academy-build folder itself.'; return; }
+      let done = 0, failed = 0;
+      for (const { f, path } of list) {
+        msg.textContent = `Uploading ${done + failed + 1} of ${list.length}: ${path}`;
+        const { error } = await C.sb.storage.from('academy').upload(path, f, { upsert: true, contentType: 'application/json', cacheControl: '300' });
+        if (error) { failed++; console.warn(path, error); } else done++;
+      }
+      toast(failed ? `${done} uploaded, ${failed} failed` : `All ${done} files uploaded`, !!failed);
+      academy().catch(fail);
+    });
+  }
+
+  C.register('academy', () => academy().catch(fail));
   C.register('outbox', () => outbox().catch(fail));
 })();

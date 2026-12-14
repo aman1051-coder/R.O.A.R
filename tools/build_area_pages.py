@@ -89,12 +89,37 @@ def grid(eyebrow, h2, items, extra='', alt=False):
 </section>
 """
 
+ACADEMY = """<section class="alt" id="academy">
+  <div class="wrap">
+    <div class="section-head"><span class="eyebrow">ROAR Academy · members only</span><h2>A study library built for Indian residents.</h2>
+      <p class="lead">Teaching notes written for radiation oncology residents, from the core textbooks, lectures and handouts, each with a revision card, self-test questions, cautions where sources disagree, and its sources.</p></div>
+    <div class="academy-stats">
+      <div class="card"><b>281</b><span>teaching notes</span></div>
+      <div class="card"><b>1,859</b><span>self-test questions</span></div>
+      <div class="card"><b>637</b><span>cited dose constraints</span></div>
+      <div class="card"><b>16</b><span>site-wise guidelines</span></div>
+    </div>
+    <ul class="gate-list" style="margin-top:20px">
+      <li class="card"><h3>Six subjects</h3><p>Radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics, in teaching order.</p></li>
+      <li class="card"><h3>Practice quiz</h3><p>Random questions from any subject, or the ones you missed last time, with model answers.</p></li>
+      <li class="card"><h3>Track your progress</h3><p>Mark notes read, to revise or known, and see how far you are through each subject.</p></li>
+      <li class="card"><h3>EQD2 and gap calculator</h3><p>BED, EQD2, iso-effective schedules and treatment-gap correction.</p></li>
+      <li class="card"><h3>Dose constraints</h3><p>Organ-at-risk limits from QUANTEC, TG-101 and site trials, each with its source.</p></li>
+      <li class="card"><h3>Treatment guidelines</h3><p>Indications, dose and fractionation and evidence, site by site.</p></li>
+    </ul>
+    <p style="margin-top:22px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="portal/" data-signup>Create a free account</a></p>
+    <p class="note">A study aid for exams and learning, not a treatment protocol. Built with the Beacon Oncology project.</p>
+  </div>
+</section>
+"""
+
 PAGES = {
   'learn.html': dict(page='learn', title='Education',
     desc="ROAR's vision for radiation oncology training in India: fair exposure for every resident, Contour Club, observerships, a curated learning library and members' sessions.",
     body=hero('Education', 'Excellent training for <span class="glow">every resident.</span>',
               "Where you train should not decide what you learn. ROAR's programmes aim to give every radiation oncology resident in India fair exposure to modern practice, good teaching and a research culture.")
       + zone('education', 'Your learning library and sessions', 'Members see the learning library, upcoming sessions and case files right here. Creating an account is free for radiation oncology residents and radiation oncologists in India.', '#learning')
+      + ACADEMY
       + pillars('Our vision', 'Training that does not depend on where you were placed.', [
           ('Equal exposure', 'A minimum exposure standard: the techniques, sites and planning experience every residency should cover, so gaps can be seen and closed.'),
           ('Learning together', 'Live contouring, case discussions and teaching sessions that connect residents across centres with experienced teachers.'),

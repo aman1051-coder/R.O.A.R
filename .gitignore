@@ -11,3 +11,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# ROAR Academy content (members only): built locally, uploaded to the private "academy" bucket, never pushed
+academy-build/
+website/_academy-local/

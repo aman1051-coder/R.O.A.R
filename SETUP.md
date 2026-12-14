@@ -144,6 +144,32 @@ Signing in at `/portal/` opens My ROAR, with these tabs:
 
 Founders see a link to the console on Home.
 
+## ROAR Academy (members only)
+
+My ROAR → **Academy** brings together the education parts of the Beacon Oncology project (`IDEAS/constraint-compass`):
+- **Study library:** 281 teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics. Each note has a revision card, the full text, self-test questions, cautions and sources. Members mark notes read, to revise or known.
+- **Search:** across notes and questions.
+- **Practice quiz:** 1,859 questions. Members can pick random questions, the ones they missed or new ones, and their results are saved.
+- **Tools:**
+  - the **EQD2/BED and treatment-gap calculator**, ported from Beacon;
+  - the **dose-constraint finder** (637 cited limits);
+  - **site-wise treatment guidelines** (16 sites).
+
+**Members only:** the content is not on the public website. It lives in the private Supabase storage bucket `academy`, which only signed-in accounts can read (schema PART 16).
+
+**Updating the content:**
+1. On the computer with both projects, run:
+   `..\IDEAS\constraint-compass\.venv\Scripts\python.exe tools\build_academy.py`
+   This writes `academy-build/` and a local copy for demo mode; neither is pushed to GitHub.
+2. In the Founders' console → **ROAR Academy**, choose the `academy-build` folder to upload it.
+
+**Left out on purpose, because they are copyrighted:**
+- the textbook figures (each note keeps a one-line description instead);
+- the AJCC staging tables;
+- every book, journal and contouring-atlas PDF.
+
+Tools that need Beacon's server (DVH reading, DICOM, the CT/MRI viewers, NTCP) are not part of the Academy.
+
 ## Mentorship
 
 1. Members offer to mentor in My ROAR → Mentorship. They choose the areas they cover, what they help with and how many mentees they take.
@@ -243,7 +269,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 15. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 16. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
 
 ## Running a ballot
 

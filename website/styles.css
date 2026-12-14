@@ -945,3 +945,10 @@ html:has(.subnav) { scroll-padding-top: 160px; }
 .research-list { display: grid; gap: 16px; }
 .research-item h3 { margin: 10px 0 6px; }
 .research-item .research-form { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(var(--fg), .1); }
+
+/* ROAR Academy numbers on the public Education page */
+.academy-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.academy-stats .card { display: grid; gap: 4px; padding: 20px; text-align: center; }
+.academy-stats b { font: 700 clamp(1.6rem, 4vw, 2.4rem) "Fraunces", serif; color: var(--accent); }
+.academy-stats span { font-size: .9rem; color: var(--muted); }
+@media (max-width: 760px) { .academy-stats { grid-template-columns: 1fr 1fr; } }

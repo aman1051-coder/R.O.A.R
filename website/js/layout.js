@@ -24,6 +24,7 @@
     ] },
     { key: 'learn', label: 'Education', href: 'learn.html', pages: ['learn', 'events', 'certificate'], items: [
       ['Programmes', 'learn.html', 'Contour Club, Passport, members\' sessions'],
+      ['ROAR Academy', 'portal/#academy', 'Study notes, quiz and teaching tools for members'],
       ['Events calendar', 'events.html', 'Conferences, courses, webinars and deadlines'],
       ['Learning library', 'portal/#learning', 'Guidelines, atlases and exam preparation'],
       ['CME and certificates', 'portal/#learning', 'Check in to sessions and keep your CME log'],

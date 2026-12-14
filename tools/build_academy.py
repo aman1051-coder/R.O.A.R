@@ -1,0 +1,152 @@
+# Builds the ROAR Academy content (members only) from the Beacon Oncology project in IDEAS/constraint-compass.
+#
+#   Study notes   data/study/<subject>/<NNN>-<slug>.md   (original teaching notes with cited sources)
+#   Constraints   data/constraints/*.yaml                (OAR dose limits, each with its literature source)
+#   Guidelines    data/guidelines/*.yaml                 (original site-wise summaries, each with sources)
+#
+# NOT included, on purpose (copyright): the textbook figures (data/study/figures), the AJCC staging tables
+# (data/staging, copied from the manual), and any PDF or source file from Training Files or Contouring Guidelines.
+# A figure in a note becomes a one-line description ("Figure in the source: ...") so the text still reads.
+#
+# Output: academy-build/ (git-ignored). Upload its files to the private Supabase storage bucket "academy"
+# (Founders' console -> Academy, or Supabase -> Storage). A copy also goes to website/_academy-local/
+# (git-ignored) so the Academy works in demo mode on your own computer.
+#
+# Run with Beacon's Python (it has PyYAML):
+#   ..\IDEAS\constraint-compass\.venv\Scripts\python.exe tools\build_academy.py
+import json, os, re, shutil, sys, datetime
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROAR = os.path.dirname(HERE)
+BEACON = os.environ.get('BEACON_DIR') or os.path.join(os.path.dirname(ROAR), 'IDEAS', 'constraint-compass')
+DATA = os.path.join(BEACON, 'data')
+OUT = os.path.join(ROAR, 'academy-build')
+LOCAL = os.path.join(ROAR, 'website', '_academy-local')
+
+def load_yaml(p):
+    with open(p, encoding='utf8') as f:
+        return yaml.safe_load(f)
+
+def split_front(text):
+    m = re.match(r'^---\s*\n(.*?)\n---\s*\n(.*)$', text, re.S)
+    return (yaml.safe_load(m.group(1)) or {}, m.group(2)) if m else ({}, text)
+
+FIG = re.compile(r'!\[([^\]]*)\]\((?:fig:[^)]*|[^)]*)\)')
+def clean_body(md):
+    # Figures are copyrighted crops: keep only the original description of what the figure shows
+    md = FIG.sub(lambda m: f'> *Figure in the source:* {m.group(1).strip()}' if m.group(1).strip() else '', md)
+    return md.strip()
+
+def as_list(v):
+    return v if isinstance(v, list) else ([] if v is None else [v])
+
+def source_text(s):
+    if isinstance(s, dict):
+        f, w = s.get('file') or s.get('title') or '', s.get('where') or ''
+        return f'{f}{" (" + w + ")" if w else ""}'.strip()
+    return str(s)
+
+def build():
+    if not os.path.isdir(DATA):
+        sys.exit(f'Beacon data not found at {DATA}. Set BEACON_DIR to the constraint-compass folder.')
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(os.path.join(OUT, 'notes'), exist_ok=True)
+    subjects = load_yaml(os.path.join(DATA, 'study', 'subjects.yaml'))
+    plan = load_yaml(os.path.join(DATA, 'study', 'plan.yaml')) or []
+    index = {'generated': datetime.date.today().isoformat(), 'subjects': []}
+    quiz = []
+    totals = {'notes': 0, 'questions': 0, 'planned': 0}
+    for subj in subjects:
+        skey = subj['key']
+        folder = os.path.join(DATA, 'study', skey)
+        notes = {}
+        if os.path.isdir(folder):
+            for name in sorted(os.listdir(folder)):
+                if not name.endswith('.md'):
+                    continue
+                front, body = split_front(open(os.path.join(folder, name), encoding='utf8').read())
+                slug = re.sub(r'^\d+-', '', name[:-3])
+                order = int(re.match(r'^(\d+)', name).group(1)) if re.match(r'^\d+', name) else 999
+                n = {
+                    'key': f'{skey}/{slug}', 'slug': slug, 'order': order,
+                    'title': front.get('title') or slug.replace('-', ' ').capitalize(),
+                    'chapter': front.get('chapter') or 'other', 'level': front.get('level') or '',
+                    'summary': front.get('summary') or '',
+                    'aliases': [str(a) for a in as_list(front.get('aliases'))][:30],
+                    'key_points': [str(k) for k in as_list(front.get('key_points'))],
+                    'questions': [{'q': str(q.get('q', '')), 'a': str(q.get('a', ''))} for q in as_list(front.get('questions')) if isinstance(q, dict)],
+                    'cautions': [str(c) for c in as_list(front.get('cautions'))],
+                    'sources': [source_text(s) for s in as_list(front.get('sources'))],
+                    'related': [str(r) for r in as_list(front.get('related'))],
+                    'body': clean_body(body),
+                }
+                notes.setdefault(n['chapter'], []).append(n)
+                for i, q in enumerate(n['questions']):
+                    quiz.append({'id': f"{n['key']}#{i}", 'note': n['key'], 'title': n['title'], 'subject': skey, 'q': q['q'], 'a': q['a']})
+        chapters_out = []
+        known = [c['key'] for c in subj.get('chapters') or []]
+        extra = [k for k in notes if k not in known]
+        for ch in (subj.get('chapters') or []) + [{'key': k, 'title': k.replace('-', ' ').capitalize(), 'blurb': ''} for k in extra]:
+            ckey = ch['key']
+            items = sorted(notes.get(ckey, []), key=lambda n: (n['order'], n['title']))
+            planned = [p for p in plan if p.get('subject') == skey and p.get('chapter') == ckey and not any(n['slug'] == p.get('slug') for n in items)]
+            if items:
+                with open(os.path.join(OUT, 'notes', f'{skey}--{ckey}.json'), 'w', encoding='utf8') as f:
+                    json.dump({'subject': skey, 'chapter': ckey, 'notes': items}, f, ensure_ascii=False, separators=(',', ':'))
+            chapters_out.append({
+                'key': ckey, 'title': ch.get('title') or ckey, 'blurb': ch.get('blurb') or '',
+                'file': f'notes/{skey}--{ckey}.json' if items else None,
+                'notes': [{'key': n['key'], 'slug': n['slug'], 'title': n['title'], 'summary': n['summary'], 'level': n['level'],
+                           'aliases': n['aliases'][:12], 'nq': len(n['questions'])} for n in items],
+                'planned': [{'slug': p.get('slug'), 'title': p.get('title')} for p in planned],
+            })
+            totals['notes'] += len(items); totals['questions'] += sum(len(n['questions']) for n in items); totals['planned'] += len(planned)
+        if any(c['notes'] or c['planned'] for c in chapters_out):
+            index['subjects'].append({'key': skey, 'title': subj.get('title') or skey, 'blurb': subj.get('blurb') or '', 'chapters': chapters_out})
+    index['totals'] = totals
+
+    # Dose constraints: one flat list, each row with its source
+    cons = []
+    for p in sorted(os.listdir(os.path.join(DATA, 'constraints'))):
+        if not p.endswith('.yaml'):
+            continue
+        d = load_yaml(os.path.join(DATA, 'constraints', p)) or {}
+        for c in as_list(d.get('constraints')):
+            if not isinstance(c, dict) or not c.get('structure'):
+                continue
+            cons.append({k: c.get(k) for k in ('structure', 'metric', 'limit', 'unit', 'context', 'source', 'flexibility', 'note', 'site', 'technique', 'fractions', 'fraction_size', 'fractionation') if c.get(k) is not None}
+                        | {'file': p[:-5]})
+    index['totals']['constraints'] = len(cons)
+
+    # Treatment guidelines by site
+    guides = []
+    for p in sorted(os.listdir(os.path.join(DATA, 'guidelines'))):
+        if not p.endswith('.yaml'):
+            continue
+        g = load_yaml(os.path.join(DATA, 'guidelines', p)) or {}
+        if not g.get('sections'):
+            continue
+        guides.append({'site': g.get('site') or p[:-5], 'site_label': g.get('site_label') or p[:-5], 'intro': g.get('intro') or '',
+                       'sources': {k: {'short': v.get('short', ''), 'citation': v.get('citation', '')} for k, v in (g.get('sources') or {}).items() if isinstance(v, dict)},
+                       'sections': [{'id': s.get('id'), 'title': s.get('title'), 'sources': as_list(s.get('sources')), 'body': [str(b) if not isinstance(b, (dict, list)) else json.dumps(b, ensure_ascii=False) for b in as_list(s.get('body'))]}
+                                    for s in g['sections'] if isinstance(s, dict)]})
+    index['totals']['guideline_sites'] = len(guides)
+
+    def dump(name, obj):
+        with open(os.path.join(OUT, name), 'w', encoding='utf8') as f:
+            json.dump(obj, f, ensure_ascii=False, separators=(',', ':'))
+    dump('index.json', index)
+    dump('quiz.json', quiz)
+    dump('constraints.json', cons)
+    dump('guidelines.json', guides)
+
+    shutil.rmtree(LOCAL, ignore_errors=True)
+    shutil.copytree(OUT, LOCAL)
+    size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(OUT) for f in fs)
+    files = sum(len(fs) for _, _, fs in os.walk(OUT))
+    print(f"Academy built: {totals['notes']} notes, {totals['questions']} questions, {totals['planned']} planned topics, "
+          f"{len(cons)} constraints, {len(guides)} guideline sites -> {files} files, {size / 1e6:.1f} MB in academy-build/")
+
+if __name__ == '__main__':
+    build()

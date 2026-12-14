@@ -177,6 +177,7 @@
         <div>
           <div class="panel glass"><h2>Quick actions</h2>
             <div class="hub-actions">
+              <a href="#academy" class="hub-act"><b>Study in the Academy</b><span>Notes, quiz and teaching tools</span></a>
               <a href="#learning" class="hub-act"><b>Check in to a session</b><span>Get your certificate</span></a>
               <a href="#learning/log" class="hub-act"><b>Log CME</b><span>Add a course or conference</span></a>
               <a href="#mentorship" class="hub-act"><b>Find a mentor</b><span>CV, fellowships, exams</span></a>

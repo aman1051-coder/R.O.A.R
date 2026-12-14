@@ -108,7 +108,8 @@
             </article>`).join('') : empty('No sessions scheduled yet. The Academic Society will post them here.')}
             <a class="mz-more" href="events.html">Full calendar →</a></div>
         </div>
-      </div>`, 'portal/#learning', "Open members' area");
+      </div>
+      <div class="mz-cta"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a><a class="btn btn-glass" href="portal/#academy/quiz">Practice quiz</a><a class="btn btn-glass" href="portal/#academy/eqd2">EQD2 &amp; gaps</a></div>`, 'portal/#learning', "Open members' area");
     const list = zone.querySelector('[data-list]'), q = zone.querySelector('.mz-q'), k = zone.querySelector('.mz-k');
     const draw = () => {
       const term = (q.value || '').toLowerCase(), kind = k ? k.value : '';

@@ -1949,3 +1949,51 @@ begin
 end $$;
 revoke execute on function public.record_online_payment(text, text) from public, anon, authenticated;
 grant execute on function public.record_online_payment(text, text) to service_role;
+
+-- =====================================================================
+-- PART 16: ROAR Academy (members only)
+-- The study notes, quiz, dose constraints and guidelines from the Beacon Oncology project live in a
+-- private storage bucket that only signed-in accounts can read (built by tools/build_academy.py).
+-- Founders upload new versions. Members' reading and quiz progress is private to each member.
+-- Safe to run again.
+-- =====================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('academy', 'academy', false, 20971520, array['application/json'])
+on conflict (id) do nothing;
+drop policy if exists academy_read on storage.objects;
+drop policy if exists academy_founders_insert on storage.objects;
+drop policy if exists academy_founders_update on storage.objects;
+drop policy if exists academy_founders_delete on storage.objects;
+create policy academy_read on storage.objects for select to authenticated
+  using (bucket_id = 'academy' and auth.uid() is not null);
+create policy academy_founders_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'academy' and public.is_founder());
+create policy academy_founders_update on storage.objects for update to authenticated
+  using (bucket_id = 'academy' and public.is_founder()) with check (bucket_id = 'academy' and public.is_founder());
+create policy academy_founders_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'academy' and public.is_founder());
+
+-- Reading progress: each member marks a note read, to revise, or known
+create table if not exists public.study_progress (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  note_key   text not null check (char_length(note_key) between 3 and 160),
+  status     text not null check (status in ('read','revise','known')),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, note_key)
+);
+-- Quiz progress: how often each question was answered right or missed, so members can revisit the ones they missed
+create table if not exists public.quiz_progress (
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  question_id text not null check (char_length(question_id) between 3 and 200),
+  right_count int not null default 0 check (right_count >= 0),
+  wrong_count int not null default 0 check (wrong_count >= 0),
+  last_result boolean,
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, question_id)
+);
+alter table public.study_progress enable row level security;
+alter table public.quiz_progress enable row level security;
+drop policy if exists study_own on public.study_progress;
+drop policy if exists quiz_own on public.quiz_progress;
+create policy study_own on public.study_progress for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy quiz_own on public.quiz_progress for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
