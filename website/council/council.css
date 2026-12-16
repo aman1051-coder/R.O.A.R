@@ -16,7 +16,7 @@ code { background: rgba(var(--fg),.08); padding: 1px 6px; border-radius: 6px; fo
 .form-msg.err { color: #ff9c8a; }
 .form-msg.ok { color: #9be3b4; }
 .notice { margin-top: 16px; padding: 12px 14px; border-radius: 12px; font-size: .9rem; background: rgba(91,155,224,.14); border: 1px solid rgba(91,155,224,.35); color: #d6e5f7; }
-.notice.warn { background: rgba(240,138,60,.14); border-color: rgba(240,138,60,.4); color: #ffe0c7; }
+.notice.warn { background: rgba(242,85,58,.14); border-color: rgba(242,85,58,.4); color: #ffd0c7; }
 
 /* Shared input look (login, dialogs, filters) */
 .council input:not([type=checkbox]), .council select, .council textarea {
@@ -25,7 +25,7 @@ code { background: rgba(var(--fg),.08); padding: 1px 6px; border-radius: 6px; fo
 
 }
 .council select option { background: var(--option-bg); }
-.council input:focus, .council select:focus, .council textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(240,138,60,.18); }
+.council input:focus, .council select:focus, .council textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(242,85,58,.18); }
 .council textarea { min-height: 110px; resize: vertical; }
 .council input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 
@@ -45,7 +45,7 @@ code { background: rgba(var(--fg),.08); padding: 1px 6px; border-radius: 6px; fo
 .side-nav a svg { width: 18px; height: 18px; flex: 0 0 18px; opacity: .85; }
 .side-nav a:hover { background: rgba(var(--fg),.07); color: var(--text); }
 .side-nav a.active {
-  color: #fff; background: rgba(240,138,60,.25);
+  color: #fff; background: rgba(242,85,58,.25);
 
 }
 .side-nav .count { margin-left: auto; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; }
@@ -106,7 +106,7 @@ table.data td.strong { color: var(--text); font-weight: 500; }
 .pill.doing, .pill.proposed, .pill.contacted { color: #cfe2fb; background: rgba(91,155,224,.2); border-color: rgba(91,155,224,.45); }
 .pill.done, .pill.appointed, .pill.published, .pill.passed { color: #c9f2d6; background: rgba(76,175,110,.2); border-color: rgba(76,175,110,.5); }
 .pill.blocked, .pill.failed { color: #ffd0c7; background: rgba(230,90,70,.2); border-color: rgba(230,90,70,.5); }
-.pill.new, .pill.open, .pill.ambassador { color: #fff; background: rgba(240,138,60,.35); border-color: rgba(240,138,60,.6); }
+.pill.new, .pill.open, .pill.ambassador { color: #fff; background: rgba(242,85,58,.35); border-color: rgba(242,85,58,.6); }
 
 /* Tracker board */
 .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
@@ -211,7 +211,7 @@ table.data td.strong { color: var(--text); font-weight: 500; }
 .info-kv dt { color: var(--muted); }
 .info-kv dd { margin: 0; color: var(--text); }
 .info-kv .btn { margin: 0 6px 6px 0; }
-.pill.submitted, .pill.under_review { color: #fff; background: rgba(240,138,60,.35); border-color: rgba(240,138,60,.6); }
+.pill.submitted, .pill.under_review { color: #fff; background: rgba(242,85,58,.35); border-color: rgba(242,85,58,.6); }
 .pill.approved { color: #c9f2d6; background: rgba(76,175,110,.2); border-color: rgba(76,175,110,.5); }
 .pill.rejected, .pill.lapsed { color: #ffd0c7; background: rgba(230,90,70,.2); border-color: rgba(230,90,70,.5); }
 .pill.closed { color: #c8d2e2; }
@@ -220,15 +220,15 @@ table.data td.strong { color: var(--text); font-weight: 500; }
 
 /* ---------- Light theme ---------- */
 :root[data-theme="light"] .notice, :root[data-theme="light"] .demo-bar { background: rgba(42,100,166,.08); border-color: rgba(42,100,166,.25); color: #1d3f66; }
-:root[data-theme="light"] .notice.warn { background: rgba(232,121,43,.10); border-color: rgba(232,121,43,.35); color: #7a3307; }
+:root[data-theme="light"] .notice.warn { background: rgba(242,85,58,.10); border-color: rgba(242,85,58,.35); color: #8a2a17; }
 :root[data-theme="light"] .form-msg.err { color: #b3261e; }
 :root[data-theme="light"] .form-msg.ok { color: #1e7a42; }
 :root[data-theme="light"] .pill { color: var(--body); }
 :root[data-theme="light"] .pill.doing, :root[data-theme="light"] .pill.proposed, :root[data-theme="light"] .pill.contacted { color: #1d3f66; background: rgba(42,100,166,.12); }
 :root[data-theme="light"] .pill.done, :root[data-theme="light"] .pill.appointed, :root[data-theme="light"] .pill.published, :root[data-theme="light"] .pill.passed, :root[data-theme="light"] .pill.approved { color: #17663a; background: rgba(46,160,90,.14); }
 :root[data-theme="light"] .pill.blocked, :root[data-theme="light"] .pill.failed, :root[data-theme="light"] .pill.rejected, :root[data-theme="light"] .pill.lapsed { color: #8a2214; background: rgba(200,60,40,.10); }
-:root[data-theme="light"] .pill.new, :root[data-theme="light"] .pill.open, :root[data-theme="light"] .pill.ambassador, :root[data-theme="light"] .pill.submitted, :root[data-theme="light"] .pill.under_review { color: #7a3307; background: rgba(232,121,43,.16); }
-:root[data-theme="light"] .side-nav a.active { color: var(--on-tint); background: rgba(240,138,60,.14); }
+:root[data-theme="light"] .pill.new, :root[data-theme="light"] .pill.open, :root[data-theme="light"] .pill.ambassador, :root[data-theme="light"] .pill.submitted, :root[data-theme="light"] .pill.under_review { color: #8a2a17; background: rgba(242,85,58,.16); }
+:root[data-theme="light"] .side-nav a.active { color: var(--on-tint); background: rgba(242,85,58,.14); }
 :root[data-theme="light"] .dialog { color: var(--body); }
 :root[data-theme="light"] .toast { color: var(--text); }
 :root[data-theme="light"] .btn.danger { color: #b3261e; }

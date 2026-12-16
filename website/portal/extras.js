@@ -595,7 +595,7 @@
       const w = window.open('', '_blank');
       if (!w) return ctx.toast('Allow pop-ups for this site to print.', true);
       w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CV – ${esc(d.name)}</title><style>
-        body{font:11pt/1.45 "IBM Plex Sans",Arial,sans-serif;color:#15233f;max-width:760px;margin:32px auto;padding:0 28px}
+        body{font:11pt/1.45 "IBM Plex Sans",Arial,sans-serif;color:#0A1230;max-width:760px;margin:32px auto;padding:0 28px}
         h1{font-size:22pt;margin:0}h2{font-size:11pt;text-transform:uppercase;letter-spacing:.06em;color:#9a4a12;border-bottom:1px solid #dde3ea;padding-bottom:3px;margin:20px 0 6px}
         ul{margin:0;padding-left:18px}li{margin:2px 0}.c{color:#5b6b80}@page{margin:16mm}</style></head><body>
         <h1>${esc(d.name)}</h1><div class="c">${esc(d.contact)}${d.registration ? ' · ' + esc(d.registration) : ''}</div>

@@ -9,7 +9,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-  <meta name="theme-color" content="#15233f">
+  <meta name="theme-color" content="#0A1230">
   <meta name="apple-mobile-web-app-title" content="ROAR">
   <meta property="og:image" content="https://aman1051-coder.github.io/R.O.A.R/assets/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -27,24 +27,24 @@
     .verify input { flex: 1 1 240px; text-transform: uppercase; }
     .verdict { padding: 14px 18px; border-radius: 16px; margin-bottom: 18px; font-weight: 600; }
     .verdict.ok { background: rgba(63,185,111,.12); border: 1px solid rgba(63,185,111,.45); color: #2f9a5b; }
-    .verdict.warn { background: rgba(232,121,43,.1); border: 1px solid rgba(232,121,43,.45); color: #b4500d; }
+    .verdict.warn { background: rgba(242,85,58,.1); border: 1px solid rgba(242,85,58,.45); color: #C63D24; }
     .verdict.bad { background: rgba(229,72,77,.1); border: 1px solid rgba(229,72,77,.4); color: #d4373c; }
     /* The certificate itself: always light, A4 landscape when printed */
-    .cert { position: relative; aspect-ratio: 297 / 210; background: #fffdf9; color: #15233f; border-radius: 6px; overflow: hidden;
+    .cert { position: relative; aspect-ratio: 297 / 210; background: #fffdf9; color: #0A1230; border-radius: 6px; overflow: hidden;
       box-shadow: 0 30px 80px rgba(0,0,0,.25); padding: 6% 7%; display: grid; grid-template-rows: auto 1fr auto; text-align: center; font-family: "Inter", sans-serif; }
-    .cert::before { content: ""; position: absolute; inset: 14px; border: 2px solid #15233f; border-radius: 4px; pointer-events: none; }
-    .cert::after { content: ""; position: absolute; inset: 20px; border: 1px solid #e8792b; border-radius: 2px; pointer-events: none; }
+    .cert::before { content: ""; position: absolute; inset: 14px; border: 2px solid #0A1230; border-radius: 4px; pointer-events: none; }
+    .cert::after { content: ""; position: absolute; inset: 20px; border: 1px solid #F2553A; border-radius: 2px; pointer-events: none; }
     .cert-logo { display: flex; justify-content: center; }
-    .cert-logo .brand-full, .cert-logo a { display: block; width: min(300px, 40%); color: #15233f !important; pointer-events: none; }
-    .cert-logo svg { width: min(300px, 40%) !important; height: auto; display: block; color: #15233f; }
+    .cert-logo .brand-full, .cert-logo a { display: block; width: min(300px, 40%); color: #0A1230 !important; pointer-events: none; }
+    .cert-logo svg { width: min(300px, 40%) !important; height: auto; display: block; color: #0A1230; }
     @media screen and (max-width: 700px) { .cert { aspect-ratio: auto; padding: 40px 28px 30px; gap: 22px; } .cert-logo .brand-full, .cert-logo a, .cert-logo svg { width: 58% !important; } .cert-foot { flex-direction: column; align-items: stretch; text-align: center; } .cert-no { text-align: center; } }
     .cert-body { display: grid; align-content: center; gap: .6em; }
-    .cert-kicker { font-size: clamp(.6rem, 1.4vw, .85rem); letter-spacing: .3em; text-transform: uppercase; color: #b4500d; font-weight: 600; }
-    .cert-name { font-family: "Fraunces", serif; font-weight: 700; font-size: clamp(1.4rem, 4.6vw, 3rem); margin: .1em 0; color: #15233f; }
+    .cert-kicker { font-size: clamp(.6rem, 1.4vw, .85rem); letter-spacing: .3em; text-transform: uppercase; color: #C63D24; font-weight: 600; }
+    .cert-name { font-family: "Fraunces", serif; font-weight: 700; font-size: clamp(1.4rem, 4.6vw, 3rem); margin: .1em 0; color: #0A1230; }
     .cert-text { font-size: clamp(.7rem, 1.6vw, 1.05rem); color: #34445a; margin: 0; }
-    .cert-event { font-family: "Fraunces", serif; font-weight: 600; font-size: clamp(.9rem, 2.4vw, 1.6rem); color: #15233f; margin: 0; }
+    .cert-event { font-family: "Fraunces", serif; font-weight: 600; font-size: clamp(.9rem, 2.4vw, 1.6rem); color: #0A1230; margin: 0; }
     .cert-foot { display: flex; justify-content: space-between; align-items: end; gap: 12px; font-size: clamp(.55rem, 1.2vw, .8rem); color: #34445a; text-align: left; }
-    .cert-sign { border-top: 1px solid #15233f; padding-top: 6px; min-width: 30%; }
+    .cert-sign { border-top: 1px solid #0A1230; padding-top: 6px; min-width: 30%; }
     .cert-no { text-align: right; }
     .cert-no b { font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; }
     .cert-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }

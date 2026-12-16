@@ -31,7 +31,7 @@
   background: rgba(var(--fg),.04); border: 1px solid rgba(var(--fg),.12); transition: border-color .15s, background .15s; }
 .o:hover { background: rgba(var(--fg),.08); }
 .o input { margin-top: 3px; accent-color: var(--accent); flex: 0 0 auto; width: 17px; height: 17px; }
-.o:has(input:checked) { border-color: rgba(240,138,60,.7); background: rgba(240,138,60,.12); }
+.o:has(input:checked) { border-color: rgba(242,85,58,.7); background: rgba(242,85,58,.12); }
 .o span { font-size: .94rem; color: var(--text); }
 
 .scale, .nps { clear: both; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -70,7 +70,7 @@
   .matrix tbody th { width: auto; padding: 0 0 8px; border: 0; }
   .matrix td { display: inline-block; width: auto; padding: 0 4px 6px 0; border: 0; }
   .matrix td label { display: inline-flex; gap: 6px; align-items: center; padding: 7px 11px; border-radius: 999px; border: 1px solid rgba(var(--fg),.14); background: rgba(var(--fg),.04); }
-  .matrix td label:has(input:checked) { border-color: rgba(240,138,60,.7); background: rgba(240,138,60,.14); }
+  .matrix td label:has(input:checked) { border-color: rgba(242,85,58,.7); background: rgba(242,85,58,.14); }
   .matrix .mc-label { display: inline; font-size: .82rem; color: var(--text); }
 }
 

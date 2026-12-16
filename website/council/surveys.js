@@ -473,7 +473,7 @@
       }
       if (q.type === 'matrix') {
         return `<div class="table-wrap"><table class="data mx"><thead><tr><th></th>${q.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
-          ${q.rows.map(r => { const rv = vals.map(v => v[r]).filter(Boolean); return `<tr><td class="strong">${esc(r)}</td>${q.cols.map(c => { const k = rv.filter(x => x === c).length; const p = rv.length ? Math.round(k / rv.length * 100) : 0; return `<td style="background:rgba(240,138,60,${(p / 100 * .55).toFixed(2)})">${p}%<span class="muted"> (${k})</span></td>`; }).join('')}</tr>`; }).join('')}
+          ${q.rows.map(r => { const rv = vals.map(v => v[r]).filter(Boolean); return `<tr><td class="strong">${esc(r)}</td>${q.cols.map(c => { const k = rv.filter(x => x === c).length; const p = rv.length ? Math.round(k / rv.length * 100) : 0; return `<td style="background:rgba(242,85,58,${(p / 100 * .55).toFixed(2)})">${p}%<span class="muted"> (${k})</span></td>`; }).join('')}</tr>`; }).join('')}
         </tbody></table></div>`;
       }
       if (q.type === 'text') return `<details><summary class="linklike">${n} written answer${n === 1 ? '' : 's'}. Read with care, and never quote anything identifying.</summary><ul class="text-answers">${vals.slice(0, 200).map(v => `<li>${esc(v)}</li>`).join('')}</ul></details>`;

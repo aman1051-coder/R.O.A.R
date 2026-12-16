@@ -352,7 +352,7 @@
     view().querySelectorAll('[data-print]').forEach(b => b.addEventListener('click', () => {
       const m = by(b.dataset.print), ss = sigs.filter(s => s.meeting_id === m.id);
       const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print.', true);
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Minutes – ${esc(m.title)}</title><style>body{font:11pt/1.5 Arial,sans-serif;max-width:720px;margin:32px auto;padding:0 24px;color:#15233f}h1{font-size:18pt;margin:0}.s{border-top:1px solid #ccc;margin-top:28px;padding-top:10px;font-size:10pt}</style></head><body>
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Minutes – ${esc(m.title)}</title><style>body{font:11pt/1.5 Arial,sans-serif;max-width:720px;margin:32px auto;padding:0 24px;color:#0A1230}h1{font-size:18pt;margin:0}.s{border-top:1px solid #ccc;margin-top:28px;padding-top:10px;font-size:10pt}</style></head><body>
         <h1>${esc(m.title)}</h1><p>${esc(fmtDate(m.starts_at))}${m.location ? ' · ' + esc(m.location) : ''}</p>${m.attendees ? `<p><b>Present:</b> ${esc(m.attendees)}</p>` : ''}
         <div style="white-space:pre-line">${esc(m.minutes)}</div>
         <div class="s"><b>Signed electronically</b> (status: ${esc(m.minutes_status || 'draft')})<br>${ss.map(s => `${esc(s.name)} · ${esc(new Date(s.signed_at).toLocaleString('en-IN'))} · text fingerprint ${esc(String(s.content_hash).slice(0, 12))}`).join('<br>') || 'Not yet signed.'}</div>
