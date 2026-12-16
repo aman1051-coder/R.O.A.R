@@ -2,6 +2,7 @@
 //   #home        dashboard: membership, CME this year, mentorship, what's next, new openings, quick actions
 //   #learning    check in to a ROAR session, certificates, personal CME log, learning library
 //   #mentorship  find a mentor, my requests, mentoring others, become a mentor
+//   #logbook     training logbook (members add entries; everyone keeps their own record)
 //   #settings    email notifications and job alerts, password
 // Live mode uses Supabase (schema PART 15). Demo mode keeps everything in this browser.
 (() => {
@@ -10,6 +11,10 @@
   const CME_CATS = ['Conference', 'Workshop', 'Course', 'Webinar', 'Journal club', 'Teaching', 'Research', 'Other'];
   const JOB_KINDS = ['Job', 'Fellowship', 'Observership', 'Research', 'Scholarship'];
   const AREAS = ['Head & Neck', 'Breast', 'CNS', 'Thoracic', 'GI', 'GU', 'Gynae', 'Lymphoma & Haem', 'Paediatrics', 'Palliative', 'SBRT & SRS', 'Brachytherapy', 'Physics & Planning', 'Contouring', 'Research methods', 'Exams'];
+  const LOG_CATS = ['Contouring', 'Planning', 'Simulation', 'Brachytherapy', 'Procedure', 'Case presentation', 'Teaching', 'Other'];
+  const LOG_ROLES = ['Observed', 'Assisted', 'Performed under supervision', 'Performed independently'];
+  const LOG_SITES = ['Head & Neck', 'Breast', 'CNS', 'Thoracic', 'GI', 'GU', 'Gynae', 'Lymphoma & Haem', 'Paediatrics', 'Skin', 'Sarcoma', 'Palliative', 'Benign', 'Other'];
+  const LOG_TECH = ['3D-CRT', 'IMRT', 'VMAT', 'SBRT', 'SRS', 'IGRT', 'Electrons', 'TBI', 'HDR intracavitary', 'HDR interstitial', 'Intraluminal', 'Mould', 'CT simulation', 'MRI fusion', 'Contrast simulation'];
   let ctx, D, uid;
   const esc = v => ctx.esc(v);
   const root = () => ctx.root;
@@ -49,13 +54,24 @@
       savePrefs: r => one(sb.from('alert_prefs').upsert({ ...r, user_id: uid, updated_at: new Date().toISOString() })),
       unread: async () => { const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false); return count || 0; },
       setPassword: async pw => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; },
+      logbook: () => get(sb.from('logbook_entries').select('*').eq('user_id', uid).order('done_on', { ascending: false }).order('created_at', { ascending: false }).limit(5000)),
+      addLog: r => one(sb.from('logbook_entries').insert(r)),
+      updLog: (id, r) => one(sb.from('logbook_entries').update(r).eq('id', id)),
+      delLog: id => one(sb.from('logbook_entries').delete().eq('id', id)),
+      start: async () => {
+        const [q, p, pr] = await Promise.all([
+          sb.from('quiz_progress').select('question_id', { count: 'exact', head: true }).eq('user_id', uid),
+          sb.from('academy_prefs').select('exam_date').eq('user_id', uid).maybeSingle(),
+          sb.from('profiles').select('username').eq('id', uid).maybeSingle()]);
+        return { quiz: (q.count || 0) > 0, exam: !!(p.data && p.data.exam_date), profile: !!pr.data };
+      },
     };
   }
 
   function demo() {
     const S = () => {
       const s = ctx.Demo.s;
-      ['mentors', 'mentorship_requests', 'attendance', 'cme_entries', 'alert_prefs', 'event_checkins'].forEach(k => { s[k] = s[k] || []; });
+      ['mentors', 'mentorship_requests', 'attendance', 'cme_entries', 'alert_prefs', 'event_checkins', 'logbook_entries'].forEach(k => { s[k] = s[k] || []; });
       return s;
     };
     const save = () => ctx.Demo.save();
@@ -108,6 +124,14 @@
       savePrefs: async r => { const s = S(); s.alert_prefs = s.alert_prefs.filter(p => p.user_id !== uid); s.alert_prefs.push({ ...r, user_id: uid }); save(); },
       unread: async () => ((S().community || {}).notifications || []).filter(n => n.user_id === uid && !n.read).length,
       setPassword: async () => { throw new Error('Demo mode: passwords are not stored.'); },
+      logbook: async () => S().logbook_entries.filter(e => e.user_id === uid).sort((a, b) => b.done_on.localeCompare(a.done_on) || b.created_at.localeCompare(a.created_at)),
+      addLog: async r => { S().logbook_entries.push({ id: ctx.uid(), user_id: uid, created_at: new Date().toISOString(), ...r }); save(); },
+      updLog: async (id, r) => { Object.assign(S().logbook_entries.find(e => e.id === id && e.user_id === uid), r); save(); },
+      delLog: async id => { const s = S(); s.logbook_entries = s.logbook_entries.filter(e => !(e.id === id && e.user_id === uid)); save(); },
+      start: async () => {
+        const x = JSON.parse(localStorage.getItem('roar-academy-extra') || '{}');
+        return { quiz: Object.values(x.act || {}).some(a => (a.answers || 0) > 0), exam: !!(x.prefs && x.prefs.exam_date), profile: (((ctx.Demo.s.community || {}).profiles) || []).some(p => p.id === uid) };
+      },
     };
   }
 
@@ -131,14 +155,16 @@
     if (tab === 'learning') return learning(route);
     if (tab === 'mentorship') return mentorship(route);
     if (tab === 'settings') return settings();
+    if (tab === 'logbook') return logbook();
     return home();
   }
 
   // ---------------------------------------------------------------- Home
   async function home() {
     root().innerHTML = '<div class="card empty-state">Loading your dashboard…</div>';
-    const [member, events, opps, att, entries, out, inn, mine, unread] = await Promise.all([
-      D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(), D.unread().catch(() => 0)]);
+    const [member, events, opps, att, entries, out, inn, mine, unread, st, prefs] = await Promise.all([
+      D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(), D.unread().catch(() => 0),
+      D.start().catch(() => ({})), D.prefs().catch(() => null)]);
     const R = window.ROAR_RULES;
     const name = (member && member.full_name) || (JSON.parse(localStorage.getItem('roar-me') || '{}').name) || '';
     const hours = cmeTotal(att, entries, year());
@@ -153,6 +179,23 @@
       if (member.status === 'approved') memLine = member.member_no ? `Member ${member.member_no}` : 'Approved member';
       memCta = 'View card';
     }
+    // Getting started: a short checklist for new accounts, hidden once done or dismissed
+    const hideKey = 'roar-start-hidden-' + uid;
+    const steps = [
+      ctx.isFounder ? null : member ? { done: true, t: member.status === 'approved' ? 'Membership approved' : 'Apply for membership', s: member.status === 'approved' ? 'The full Academy, logbook and your vote are open' : 'Application sent. The Membership Secretary will reply within 30 days', h: '#membership' }
+        : { done: false, t: 'Apply for membership', s: 'Opens the full Academy, the training logbook and a vote', h: '#membership' },
+      { done: !!st.quiz, t: 'Answer your first Academy questions', s: 'Ten questions take about five minutes', h: '#academy/quiz' },
+      { done: !!st.exam, t: 'Set your exam date', s: 'The Academy works out how much to read each day', h: '#academy/plan' },
+      { done: !!st.profile, t: 'Set up your Community profile', s: 'A name and photo so colleagues know who you are', h: '#community/edit' },
+      { done: !!prefs, t: 'Choose your job alerts', s: 'Get an email when a matching opening is posted', h: '#settings' },
+      { done: out.length > 0 || !!mine, t: 'Find a mentor', s: 'Or offer to mentor others', h: '#mentorship' },
+    ].filter(Boolean);
+    const doneN = steps.filter(x => x.done).length;
+    const showStart = doneN < steps.length && localStorage.getItem(hideKey) !== '1';
+    const startPanel = showStart ? `<div class="panel glass hub-start"><div class="hub-h"><h2>Getting started</h2><span class="muted">${doneN} of ${steps.length} done</span></div>
+        <div class="hub-start-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${doneN}" aria-label="Getting started progress"><i style="width:${Math.round(doneN / steps.length * 100)}%"></i></div>
+        <ol class="hub-steps">${steps.map(x => `<li class="${x.done ? 'done' : ''}"><a href="${x.h}"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></a></li>`).join('')}</ol>
+        <button class="linklike" type="button" id="start-hide">Hide this list</button></div>` : '';
     const tile = (label, value, sub, href, cta) => `<a class="hub-tile glass" href="${href}"><span class="hub-tile-l">${label}</span><b>${value}</b><span class="hub-tile-s">${sub}</span><span class="hub-tile-cta">${cta} →</span></a>`;
     root().innerHTML = `
       ${head('My ROAR', name ? `Welcome, ${esc(name.replace(/^Dr\.?\s+/i, 'Dr. ').split(' ').slice(0, 2).join(' '))}` : 'Welcome to My ROAR')}
@@ -162,6 +205,7 @@
         ${tile('Mentorship', pendingIn ? `${pendingIn} waiting` : openOut ? `${openOut} active` : mine ? (mine.status === 'approved' ? 'Mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'Find a mentor', pendingIn ? 'Requests waiting for your reply' : openOut ? 'Your mentorship requests' : 'One-to-one help from experienced colleagues', '#mentorship', pendingIn ? 'Reply' : 'Open')}
         ${tile('Community', unread ? `${unread} new` : 'Join in', unread ? 'Notifications waiting' : 'Questions, cases and articles', '#community', 'Open Community')}
       </div>
+      ${startPanel}
       <div class="dash">
         <div>
           <div class="panel glass"><h2>Coming up</h2>
@@ -179,6 +223,7 @@
             <div class="hub-actions">
               <a href="#academy" class="hub-act"><b>Study in the Academy</b><span>Notes, quiz and teaching tools</span></a>
               <a href="#learning" class="hub-act"><b>Check in to a session</b><span>Get your certificate</span></a>
+              <a href="#logbook" class="hub-act"><b>Add to your logbook</b><span>Contours, plans, procedures</span></a>
               <a href="#learning/log" class="hub-act"><b>Log CME</b><span>Add a course or conference</span></a>
               <a href="#mentorship" class="hub-act"><b>Find a mentor</b><span>CV, fellowships, exams</span></a>
               <a href="#careers" class="hub-act"><b>Ask for career help</b><span>One-to-one guidance</span></a>
@@ -190,6 +235,127 @@
           <div class="panel glass"><h2>Settings</h2><p style="margin:0 0 12px">Choose which emails you get, including job alerts.</p><a class="btn btn-glass small" href="#settings">Notification settings</a></div>
         </div>
       </div>`;
+    const hb = $('#start-hide');
+    if (hb) hb.addEventListener('click', () => { localStorage.setItem(hideKey, '1'); const p = hb.closest('.hub-start'); if (p) p.remove(); });
+  }
+
+  // ---------------------------------------------------------------- Training logbook
+  let logFilter = { cat: '', year: '' }, logEdit = null;
+  async function logbook() {
+    root().innerHTML = '<div class="card empty-state">Loading…</div>';
+    const [member, rows] = await Promise.all([D.member(), D.logbook()]);
+    const full = !!ctx.isFounder || !!(member && member.status === 'approved');
+    const intro = head('My ROAR', 'Training logbook', 'Record contours, plans, brachytherapy and procedures as you do them, with your role and supervisor. Never enter a patient\'s name, hospital number or anything else that could identify them.');
+    if (!full && !rows.length) {
+      root().innerHTML = `${intro}
+        <div class="panel glass"><h2>The logbook is for members</h2>
+          <p>MD and DNB training needs a record of what you have done. The ROAR logbook keeps it in one place:</p>
+          <ul class="hub-list">
+            <li>Add an entry in a few seconds: date, category, site, technique, your role and supervisor.</li>
+            <li>See your totals by category and by role: observed, assisted, performed under supervision, performed independently.</li>
+            <li>Download a spreadsheet, or print a summary with a space for your supervisor's signature.</li>
+            <li>Your record stays yours, even if your membership lapses.</li>
+          </ul>
+          <p style="margin:16px 0 0"><a class="btn btn-primary small" href="#membership">${member ? 'View your application' : 'Apply for membership'}</a> <a class="btn btn-glass small" href="../membership.html#benefits">What membership includes</a></p>
+        </div>`;
+      return;
+    }
+    const y = year();
+    const qty = list => list.reduce((n, e) => n + (+e.quantity || 1), 0);
+    const years = [...new Set([y, ...rows.map(e => e.done_on.slice(0, 4))])].sort().reverse();
+    const shown = rows.filter(e => (!logFilter.cat || e.category === logFilter.cat) && (!logFilter.year || e.done_on.startsWith(logFilter.year)));
+    const performed = rows.filter(e => e.role.startsWith('Performed'));
+    const counts = {}; LOG_CATS.forEach(c => { counts[c] = {}; LOG_ROLES.forEach(r => { counts[c][r] = 0; }); });
+    shown.forEach(e => { if (counts[e.category]) counts[e.category][e.role] += (+e.quantity || 1); });
+    const cats = LOG_CATS.filter(c => LOG_ROLES.some(r => counts[c][r]));
+    const ed = logEdit && rows.find(e => e.id === logEdit) || null;
+    const opt = (list, v) => list.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+    const shortRole = { 'Observed': 'Observed', 'Assisted': 'Assisted', 'Performed under supervision': 'Under supervision', 'Performed independently': 'Independently' };
+    root().innerHTML = `${intro}
+      ${!full ? '<div class="panel glass"><p style="margin:0">Your membership is not active, so you can read, download and delete your entries but not add new ones. <a href="#membership">Membership →</a></p></div>' : ''}
+      <div class="hub-tiles three">
+        <div class="hub-tile glass static"><span class="hub-tile-l">All entries</span><b>${qty(rows)}</b><span class="hub-tile-s">${rows.length} ${rows.length === 1 ? 'record' : 'records'}</span></div>
+        <div class="hub-tile glass static"><span class="hub-tile-l">In ${y}</span><b>${qty(rows.filter(e => e.done_on.startsWith(y)))}</b><span class="hub-tile-s">since 1 January</span></div>
+        <div class="hub-tile glass static"><span class="hub-tile-l">Performed</span><b>${qty(performed)}</b><span class="hub-tile-s">under supervision or independently</span></div>
+      </div>
+      <div class="${full ? 'hub-log-grid' : ''}">
+        ${full ? `<div><form class="panel glass pform" id="log-form">
+            <h2>${ed ? 'Edit entry' : 'Add an entry'}</h2>
+            <div class="row"><div><label for="lg-d">Date</label><input id="lg-d" type="date" required max="${todayIST()}" value="${esc(ed ? ed.done_on : todayIST())}"></div>
+              <div><label for="lg-c">Category</label><select id="lg-c">${opt(LOG_CATS, ed ? ed.category : 'Contouring')}</select></div></div>
+            <div class="row"><div><label for="lg-s">Site</label><select id="lg-s"><option value="">Not site-specific</option>${opt(LOG_SITES, ed ? ed.site : '')}</select></div>
+              <div><label for="lg-t">Technique</label><input id="lg-t" list="lg-tech" maxlength="60" placeholder="e.g. VMAT, HDR intracavitary" value="${esc(ed ? ed.technique || '' : '')}"><datalist id="lg-tech">${LOG_TECH.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>
+            <div class="row"><div><label for="lg-r">Your role</label><select id="lg-r">${opt(LOG_ROLES, ed ? ed.role : 'Performed under supervision')}</select></div>
+              <div><label for="lg-q">Number</label><input id="lg-q" type="number" min="1" max="50" step="1" required value="${esc(ed ? ed.quantity : 1)}"></div></div>
+            <div class="row one"><div><label for="lg-v">Supervisor</label><input id="lg-v" maxlength="120" placeholder="Optional" value="${esc(ed ? ed.supervisor || '' : '')}"></div></div>
+            <div class="row one"><div><label for="lg-n">Notes</label><textarea id="lg-n" maxlength="1000" rows="2" placeholder="Optional. No patient names, hospital numbers or dates of birth.">${esc(ed ? ed.notes || '' : '')}</textarea></div></div>
+            <button class="btn btn-primary small" type="submit">${ed ? 'Save changes' : 'Add to logbook'}</button>${ed ? ' <button class="btn btn-glass small" type="button" id="lg-cancel">Cancel</button>' : ''}
+            <p class="msg" id="lg-msg" role="status"></p>
+          </form></div>` : ''}
+        <div>
+          <div class="panel glass"><div class="hub-h"><h2>Totals by role</h2><span class="muted">${logFilter.cat || logFilter.year ? 'Filtered' : 'All entries'}</span></div>
+            ${cats.length ? `<div class="table-scroll"><table class="hub-table"><thead><tr><th scope="col">Category</th>${LOG_ROLES.map(r => `<th scope="col">${shortRole[r]}</th>`).join('')}<th scope="col">Total</th></tr></thead>
+              <tbody>${cats.map(c => `<tr><th scope="row">${esc(c)}</th>${LOG_ROLES.map(r => `<td>${counts[c][r] || ''}</td>`).join('')}<td><b>${LOG_ROLES.reduce((n, r) => n + counts[c][r], 0)}</b></td></tr>`).join('')}</tbody></table></div>`
+              : '<p class="muted" style="margin:0">Totals appear here once you add entries.</p>'}
+          </div>
+        </div>
+      </div>
+          <div class="panel glass"><div class="hub-h"><h2>Entries</h2><span><button class="btn btn-glass small" type="button" id="lg-csv"${rows.length ? '' : ' disabled'}>Download CSV</button> <button class="btn btn-glass small" type="button" id="lg-print"${rows.length ? '' : ' disabled'}>Print summary</button></span></div>
+            <div class="hub-filters"><div><label for="lf-c">Category</label><select id="lf-c"><option value="">All</option>${opt(LOG_CATS, logFilter.cat)}</select></div>
+              <div><label for="lf-y">Year</label><select id="lf-y"><option value="">All years</option>${opt(years, logFilter.year)}</select></div></div>
+            ${shown.length ? shown.slice(0, 300).map(e => `<div class="hub-row"><div><div class="meta-row">${tag(e.category)}${tag(shortRole[e.role] || e.role, 'tag-quiet')}${(+e.quantity || 1) > 1 ? tag('× ' + e.quantity, 'tag-quiet') : ''}</div>
+                <b>${esc([e.site, e.technique].filter(Boolean).join(' · ') || e.category)}</b><div class="when">${ctx.fmt(e.done_on)}${e.supervisor ? ' · ' + esc(e.supervisor) : ''}</div>${e.notes ? `<div class="when">${esc(e.notes)}</div>` : ''}</div>
+                <span class="hub-row-acts">${full ? `<button class="linklike" data-edit="${esc(e.id)}">Edit</button>` : ''}<button class="linklike" data-del="${esc(e.id)}">Delete</button></span></div>`).join('')
+              + (shown.length > 300 ? `<p class="muted" style="margin:12px 0 0">Showing the latest 300 of ${shown.length}. The download has all of them.</p>` : '')
+              : `<p class="muted" style="margin:0">${rows.length ? 'No entries match these filters.' : 'Your first entry will appear here.'}</p>`}
+          </div>`;
+    const f = $('#log-form');
+    if (f) f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const m = $('#lg-msg');
+      const notes = $('#lg-n').value.trim();
+      if (/\b(UHID|MRN|CR\s?No|IP\s?No|hospital\s?(no|number))\b/i.test(notes)) { m.textContent = 'Notes look like they contain a hospital number. Remove it before saving.'; m.className = 'msg err'; return; }
+      const r = { done_on: $('#lg-d').value, category: $('#lg-c').value, site: $('#lg-s').value || null, technique: $('#lg-t').value.trim() || null, role: $('#lg-r').value,
+        quantity: Math.max(1, Math.min(50, Math.round(+$('#lg-q').value || 1))), supervisor: $('#lg-v').value.trim() || null, notes: notes || null };
+      try {
+        if (ed) { await D.updLog(ed.id, r); logEdit = null; ctx.toast('Entry updated'); }
+        else { await D.addLog(r); ctx.toast('Added to your logbook'); }
+        logbook();
+      } catch (err) { m.textContent = err.message; m.className = 'msg err'; }
+    });
+    const cancel = $('#lg-cancel'); if (cancel) cancel.addEventListener('click', () => { logEdit = null; logbook(); });
+    root().querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { logEdit = b.dataset.edit; logbook().then(() => { const x = $('#log-form'); if (x) x.scrollIntoView({ block: 'start' }); }); }));
+    root().querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Delete this entry from your logbook? This cannot be undone.')) return;
+      try { await D.delLog(b.dataset.del); if (logEdit === b.dataset.del) logEdit = null; logbook(); } catch (err) { ctx.fail(err); }
+    }));
+    $('#lf-c').addEventListener('change', e => { logFilter.cat = e.target.value; logbook(); });
+    $('#lf-y').addEventListener('change', e => { logFilter.year = e.target.value; logbook(); });
+    $('#lg-csv').addEventListener('click', () => {
+      const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+      const out = [['Date', 'Category', 'Site', 'Technique', 'Role', 'Number', 'Supervisor', 'Notes'], ...shown.map(e => [e.done_on, e.category, e.site, e.technique, e.role, e.quantity, e.supervisor, e.notes])];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + out.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+      a.download = `roar-logbook-${todayIST()}.csv`; a.click();
+    });
+    $('#lg-print').addEventListener('click', () => {
+      const name = (member && member.full_name) || JSON.parse(localStorage.getItem('roar-me') || '{}').name || '';
+      const w = window.open('', '_blank');
+      if (!w) { ctx.toast('Allow pop-ups for this site to print.'); return; }
+      const filt = [logFilter.cat, logFilter.year].filter(Boolean).join(', ');
+      w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ROAR training logbook</title><style>
+        body{font:13px/1.45 "IBM Plex Sans",Arial,sans-serif;color:#111;margin:28px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px}
+        table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f1f3f6}
+        .sig{margin-top:40px;display:flex;gap:60px}.sig div{flex:1;border-top:1px solid #111;padding-top:6px}p{margin:0}</style></head><body>
+        <h1>Training logbook</h1><p>${esc(name)}${member && member.member_no ? ' · ROAR member ' + esc(member.member_no) : ''} · printed ${esc(ctx.fmt(todayIST()))}${filt ? ' · ' + esc(filt) : ''}</p>
+        <h2>Totals</h2><table><thead><tr><th>Category</th>${LOG_ROLES.map(r => `<th>${esc(r)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+        ${cats.map(c => `<tr><th>${esc(c)}</th>${LOG_ROLES.map(r => `<td>${counts[c][r] || ''}</td>`).join('')}<td><b>${LOG_ROLES.reduce((n, r) => n + counts[c][r], 0)}</b></td></tr>`).join('')}</tbody></table>
+        <h2>Entries</h2><table><thead><tr><th>Date</th><th>Category</th><th>Site</th><th>Technique</th><th>Role</th><th>No.</th><th>Supervisor</th></tr></thead><tbody>
+        ${shown.slice().reverse().map(e => `<tr><td>${esc(e.done_on)}</td><td>${esc(e.category)}</td><td>${esc(e.site || '')}</td><td>${esc(e.technique || '')}</td><td>${esc(e.role)}</td><td>${esc(e.quantity)}</td><td>${esc(e.supervisor || '')}</td></tr>`).join('')}</tbody></table>
+        <div class="sig"><div>Resident</div><div>Supervisor or Head of Department</div><div>Date</div></div>
+        <script>window.onload=function(){window.print()}<\/script></body></html>`);
+      w.document.close();
+    });
   }
 
   // ---------------------------------------------------------------- Learning: check-in, certificates, CME log, library

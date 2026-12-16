@@ -2065,3 +2065,42 @@ create policy academy_saved_own    on public.academy_saved    for all to authent
 create policy academy_prefs_own    on public.academy_prefs    for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy academy_mocks_own    on public.academy_mocks    for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 revoke all on public.academy_activity, public.academy_saved, public.academy_prefs, public.academy_mocks from anon;
+
+
+-- =====================================================================
+-- PART 18: Training logbook (members only)
+-- Each member records their own contours, plans, brachytherapy and
+-- procedures. Only approved members and founders can add or change
+-- entries; anyone keeps read and delete access to their own entries
+-- (so a lapsed member never loses their record). No patient details.
+-- Safe to run again.
+-- =====================================================================
+create table if not exists public.logbook_entries (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  done_on    date not null,
+  category   text not null check (category in ('Contouring','Planning','Simulation','Brachytherapy','Procedure','Case presentation','Teaching','Other')),
+  site       text check (site is null or char_length(site) <= 60),
+  technique  text check (technique is null or char_length(technique) <= 60),
+  role       text not null check (role in ('Observed','Assisted','Performed under supervision','Performed independently')),
+  quantity   int not null default 1 check (quantity between 1 and 50),
+  supervisor text check (supervisor is null or char_length(supervisor) <= 120),
+  notes      text check (notes is null or char_length(notes) <= 1000),
+  created_at timestamptz not null default now(),
+  check (done_on >= date '1990-01-01' and done_on <= (now() at time zone 'Asia/Kolkata')::date + 1)
+);
+create index if not exists logbook_entries_user on public.logbook_entries (user_id, done_on desc);
+
+alter table public.logbook_entries enable row level security;
+drop policy if exists logbook_read   on public.logbook_entries;
+drop policy if exists logbook_insert on public.logbook_entries;
+drop policy if exists logbook_update on public.logbook_entries;
+drop policy if exists logbook_delete on public.logbook_entries;
+create policy logbook_read   on public.logbook_entries for select to authenticated using (user_id = auth.uid());
+create policy logbook_insert on public.logbook_entries for insert to authenticated
+  with check (user_id = auth.uid() and (public.is_member() or public.is_founder()));
+create policy logbook_update on public.logbook_entries for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and (public.is_member() or public.is_founder()));
+create policy logbook_delete on public.logbook_entries for delete to authenticated using (user_id = auth.uid());
+revoke all on public.logbook_entries from anon;
+grant select, insert, update, delete on public.logbook_entries to authenticated;

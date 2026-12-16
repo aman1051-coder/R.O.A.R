@@ -190,7 +190,7 @@
 
   // My ROAR: the tabs of the members' area. Home, Learning, Mentorship and Settings live in hub.js,
   // Community in community.js; Membership (application, card, ballots), Careers and Welfare are here.
-  const TABS = [['home', 'Home'], ['academy', 'Academy'], ['membership', 'Membership'], ['community', 'Community'], ['learning', 'Learning'], ['careers', 'Careers'],
+  const TABS = [['home', 'Home'], ['academy', 'Academy'], ['logbook', 'Logbook'], ['membership', 'Membership'], ['community', 'Community'], ['learning', 'Learning'], ['careers', 'Careers'],
     ['mentorship', 'Mentorship'], ['welfare', 'Welfare'], ['settings', 'Settings']];
   const ALIAS = { education: 'learning', '': 'home' };   // older links
   const tabsEl = document.getElementById('portal-tabs');
@@ -225,7 +225,7 @@
         if (!window.ROAR_ACADEMY) throw new Error('The Academy failed to load. Refresh the page.');
         return window.ROAR_ACADEMY.view(portalCtx, route().slice(1));
       }
-      if (['home', 'learning', 'mentorship', 'settings'].includes(tab)) {
+      if (['home', 'learning', 'mentorship', 'settings', 'logbook'].includes(tab)) {
         if (!window.ROAR_HUB) throw new Error('My ROAR failed to load. Refresh the page.');
         return window.ROAR_HUB.view(portalCtx, tab, route().slice(1));
       }
@@ -490,7 +490,7 @@
 
   function wantedSection() {
     const t = location.hash.replace('#', '');
-    const label = { academy: 'ROAR Academy', education: 'Learning', learning: 'Learning', careers: 'Careers', welfare: 'Welfare', community: 'ROAR Community', mentorship: 'Mentorship', settings: 'Settings', home: 'My ROAR' }[t.split('/')[0]];
+    const label = { academy: 'ROAR Academy', logbook: 'Training logbook', education: 'Learning', learning: 'Learning', careers: 'Careers', welfare: 'Welfare', community: 'ROAR Community', mentorship: 'Mentorship', settings: 'Settings', home: 'My ROAR' }[t.split('/')[0]];
     return label ? `<div class="notice">${label} is for members. Sign in, or create a free account, to continue.</div>` : '';
   }
 

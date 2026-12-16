@@ -133,7 +133,9 @@ The menu lives in `website/js/layout.js` (the `NAV` list).
 ## My ROAR (the members' hub)
 
 Signing in at `/portal/` opens My ROAR, with these tabs:
-- **Home:** a dashboard showing membership, CME hours this year, mentorship, Community, upcoming events, new openings and quick actions.
+- **Home:** a dashboard showing membership, CME hours this year, mentorship, Community, upcoming events, new openings and quick actions. New accounts also see a **Getting started** list (apply, first Academy questions, exam date, Community profile, job alerts, a mentor). It ticks itself off as they go, and each person can hide it.
+- **Academy:** see the ROAR Academy section below.
+- **Logbook:** see the Training logbook section below.
 - **Membership:** the application, card and ballots.
 - **Community.**
 - **Learning:** check in to sessions, certificates, the CME log and the learning library.
@@ -181,6 +183,15 @@ Visitors who are not signed in get a **question of the day** on the Education pa
 - every book, journal and contouring-atlas PDF.
 
 Tools that need Beacon's server (DVH reading, DICOM, the CT/MRI viewers, NTCP) are not part of the Academy.
+
+## Training logbook (members only)
+
+Members record contours, plans, simulation, brachytherapy, procedures, case presentations and teaching as they do them: date, category, site, technique, their role (observed, assisted, performed under supervision, performed independently), how many, and the supervisor.
+- **Totals:** by category and role, filterable by category and year.
+- **Download and print:** a spreadsheet, or a printed summary with signature lines for the resident and the supervisor or Head of Department.
+- **Who can use it:** approved members and founders can add and edit entries. Everyone keeps read, download and delete access to their own entries, so a lapsed member never loses their record. Nobody else can see a person's logbook, founders included.
+- **Patient privacy:** the form warns against patient details, and refuses notes that look like they contain a hospital number (UHID, MRN, CR No).
+- **Setting it up:** schema PART 18.
 
 ## Mentorship
 
@@ -281,7 +292,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 17. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 18. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
 
 ## Running a ballot
 

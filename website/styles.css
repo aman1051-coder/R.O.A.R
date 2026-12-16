@@ -880,3 +880,9 @@ html:has(.subnav) { scroll-padding-top: 160px; }
 .academy-compare tbody th { width: 38%; }
 @media (max-width: 860px) { .academy-split { grid-template-columns: minmax(0, 1fr); } .academy-compare { min-width: 0 !important; } }
 @media (max-width: 760px) { .academy-stats { grid-template-columns: 1fr 1fr; } .academy-stats > div:nth-child(3) { border-left: 0; padding-left: 0; } .academy-stats > div:nth-child(n+3) { border-top: 1px solid var(--glass-line); } }
+
+/* Membership benefits */
+.benefit-cards a.card { display: block; text-decoration: none; color: inherit; }
+.benefit-cards a.card h3 { color: var(--text); margin: 0 0 8px; }
+.benefit-cards a.card p { color: var(--body); }
+.benefit-cards a.card:hover h3, .benefit-cards a.card:focus-visible h3 { color: var(--accent); }
