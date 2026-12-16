@@ -1,0 +1,51 @@
+# Weekly encrypted backup of the Supabase database, kept as a workflow artifact for 30 days.
+# Does nothing until two repository secrets are added (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL     the "Session pooler" connection string from Supabase → Connect (with the database password)
+#   BACKUP_PASSPHRASE   a long passphrase; keep it somewhere safe. Without it the backup can't be opened.
+# The repository is public, so the file is encrypted before upload. To restore, see SETUP.md → Backups.
+name: Database backup
+
+on:
+  schedule:
+    - cron: '0 21 * * 0'   # Sundays at 02:30 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        id: ready
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "Backup secrets are not set yet; skipping (see SETUP.md → Backups)."; echo "go=no" >> "$GITHUB_OUTPUT"
+          else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Install the PostgreSQL client
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump and encrypt
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y-%m-%d)
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --no-owner --no-privileges -n public -n auth -n storage -Fc -f roar.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" --symmetric --cipher-algo AES256 -o "roar-$STAMP.dump.gpg" roar.dump
+          rm roar.dump
+          ls -lh roar-*.dump.gpg
+      - uses: actions/upload-artifact@v4
+        if: steps.ready.outputs.go == 'yes'
+        with:
+          name: roar-database-backup
+          path: roar-*.dump.gpg
+          retention-days: 30

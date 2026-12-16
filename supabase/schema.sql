@@ -3162,6 +3162,6 @@ grant execute on function public.council_report(date, date) to authenticated;
 
 -- A chapter for every state and union territory (PART 20, continued)
 insert into public.groups (slug, kind, name, state)
-select 'chapter-' || trim(both '-' from regexp_replace(replace(lower(s), '&', 'and'), '[^a-z0-9]+', '-', 'g')), 'chapter', s || ' chapter', s
+select rtrim(left('chapter-' || trim(both '-' from regexp_replace(replace(lower(s), '&', 'and'), '[^a-z0-9]+', '-', 'g')), 40), '-'), 'chapter', s || ' chapter', s
 from unnest(array['Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal']) s
 on conflict (slug) do nothing;

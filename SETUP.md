@@ -299,7 +299,57 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 18. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 20. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+
+## Renewals, receipts, invites and the card (schema PART 19)
+- **Renewal reminders:** annual members get an email 30 days and 7 days before their membership ends, and on the day. A daily job sends them at 08:00 IST (Supabase's pg_cron; if it isn't on, open **Reports** in the console and click **Send due reminders now**).
+- **Receipts:** a numbered receipt (ROAR-R-2027-0001 and so on) is created when a founder records a payment reference for a member. Members print it from My ROAR → Membership. Deferred fees get no receipt.
+- **Invites:** each member has an invite link (`membership.html?ref=CODE`). Applications that came through it are counted on the member's page.
+- **Card:** the membership card has a QR code that opens the certificate check, and a "Save card as image" button.
+
+## Learning for members (schema PART 20)
+- **Recordings** (console → Recordings): an unlisted YouTube link or a Google Drive link set to "Anyone with the link". Chapters are one per line (`12:30 Target volumes`). Questions: the question on one line, then options starting with `-`, the right one starting with `*`, and a blank line between questions. When a member gets every answer right, the CME hours go into their log.
+- **Journal club** (console → Journal club): one paper a month, with questions and a meeting link; add the summary afterwards. Members discuss it in My ROAR → Learning.
+- **Exam groups** (console → Exam groups): one per exam sitting, with a plan of one week per line. Members who join see where they should be; those who opt in appear on the leaderboard (questions answered in the last 30 days).
+- **Image questions** (console → Image questions): upload only images ROAR may use, with every patient identifier removed. Images are resized and their metadata removed in the browser, then stored in the private `academy-images` store, readable only by members.
+- **Calendar:** `events.ics` is rebuilt from published events on every deploy and every morning. Members subscribe from My ROAR → Learning → Calendar.
+
+## Careers for members (schema PART 20)
+- **Fellowship directory:** the list is in `website/data/fellowships.js` (23 programmes, checked 16 Dec 2026). Update dates and fees there; each entry links to its official page. The templates are in the same file.
+- **Application tracker and CV builder:** private to each member. The CV is kept in the member's browser and can import their ROAR certificates and CME.
+- **Pay survey:** anonymous. Answers are stored against a one-way code, never against an account, and results are shown only for groups of 5 or more.
+- **ROAR Passport** (console → Observerships): add host centres; members apply in My ROAR. Changing an application's status emails the applicant.
+- **Department reviews** (console → Department reviews): every review waits for a founder. Publish reviews about training; hide any that name a person or patient. Founders can't see who wrote a review. Comments show only once a department has 3 reviews.
+
+## Community groups, chapters and experts (schema PART 20)
+- **Groups and chapters** (console → Groups & chapters): 10 interest groups and a chapter for each state and union territory are created by the schema. Interest groups use a Community topic for their feed; chapters have their own posts. Add the leads' names.
+- **Ask an expert** (console → Ask an expert): create a session with opening and closing times. Members ask and vote while it is open; click "Questions" to enter the expert's answers. The person who asked is emailed when it's answered.
+- **Member directory:** members choose to be listed from the directory page; only listed members appear.
+
+## Founders' Council tools (schema PART 20)
+- **Reports:** members by state, category and month; fees; Academy use; attendance; recordings; Community; mentorship; page views. Pick any date range.
+- **Annual report:** a printable report for a financial year (April to March), for the general body meeting. Use Print and "Save as PDF".
+- **Email members:** pick a group (status, category, plan, state), see how many match, then send. Emails go through the outbox.
+- **Signed minutes:** each founder signs the minutes; the signature records the exact text. Once anyone signs, the minutes are locked. Reopening removes all signatures and is recorded in the activity log.
+- **Activity log:** changes to members, founders, payments, moderation, minutes, elections and bulk emails, with who and when. Nobody can edit or delete it.
+- **Site health:** page views (counted without cookies or personal data) and errors reported by visitors' browsers.
+
+## Status page, uptime checks and backups
+- **Status page:** `status.html` (linked in the footer) checks the website, database, sign-in and file storage from the visitor's browser.
+- **Uptime check:** `.github/workflows/uptime.yml` runs every 30 minutes. If a check fails, GitHub emails the repository owner (turn on GitHub → Settings → Notifications → Actions → "Failed workflows only"). GitHub pauses scheduled workflows after 60 days without a commit; any push restarts them.
+- **Backups:** `.github/workflows/backup.yml` makes a weekly encrypted copy of the database, kept for 30 days under the repository's Actions tab. To switch it on, add two secrets in GitHub → Settings → Secrets and variables → Actions:
+  - `SUPABASE_DB_URL`: Supabase → **Connect** → "Session pooler" connection string, with the database password filled in.
+  - `BACKUP_PASSPHRASE`: a long passphrase. Store it in a password manager: without it the backup can't be opened.
+  Then run the workflow once from the Actions tab to check it. To restore: download the artifact, run `gpg -d roar-DATE.dump.gpg > roar.dump`, then `pg_restore --no-owner -d "<connection string>" roar.dump` (into a new Supabase project if the old one is lost).
+
+## ROAR's own web address
+The site works at the GitHub address until ROAR has a domain (for example roar.org.in, from a registrar such as the .IN registry's accredited sellers). Once bought:
+1. In the repository, add a file `website/CNAME` containing only the domain, e.g. `roar.org.in`.
+2. At the registrar, add DNS records: four `A` records for the root pointing to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, and a `CNAME` record for `www` pointing to `aman1051-coder.github.io`.
+3. In GitHub → Settings → Pages, enter the domain and tick **Enforce HTTPS** once it's offered.
+4. In Supabase → Authentication → URL configuration, set the Site URL to the new address and add it to the redirect URLs.
+5. Replace `https://aman1051-coder.github.io/R.O.A.R/` with the new address in each page's `og:image` tag, so link previews keep working.
+6. The same domain lets the email service (Resend) send from `@roar.org.in`: see "Email notifications".
 
 ## Running a ballot
 

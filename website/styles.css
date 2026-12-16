@@ -358,7 +358,7 @@ section { padding: 96px 0; position: relative; }
 .site-footer .wrap { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 32px; }
 .site-footer a { color: var(--body); text-decoration: none; }
 .site-footer a:hover { color: var(--text); }
-.site-footer h3 { color: var(--text); font-family: "IBM Plex Sans", sans-serif; font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; }
+.site-footer h2, .site-footer h3 { color: var(--text); font-family: "IBM Plex Sans", sans-serif; font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; }
 .site-footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .footer-base { grid-column: 1 / -1; border-top: 1px solid rgba(var(--fg),.08); padding-top: 22px; margin-top: 8px; font-size: .82rem; }
 
@@ -419,7 +419,7 @@ section { padding: 96px 0; position: relative; }
 /* =====================================================================
    Portal components (multi-page site)
    ===================================================================== */
-.skip-link { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 10px; background: #fff; color: #15233f; outline: 3px solid var(--accent); font-weight: 600; text-decoration: none; }
 .skip-link:focus { top: 12px; }
 .nav a.active { color: var(--text); background: rgba(255,255,255,.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.15); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -886,3 +886,8 @@ html:has(.subnav) { scroll-padding-top: 160px; }
 .benefit-cards a.card h3 { color: var(--text); margin: 0 0 8px; }
 .benefit-cards a.card p { color: var(--body); }
 .benefit-cards a.card:hover h3, .benefit-cards a.card:focus-visible h3 { color: var(--accent); }
+
+/* Accessibility: a heading that must be an h2 for the outline but looks like an h3 */
+.h3 { font-size: 1.12rem; font-weight: 600; margin-bottom: 6px; }
+/* White on the dark theme's orange is under 3:1; use dark text there */
+:root:not([data-theme="light"]) .pillar-num { color: #0b1222; }

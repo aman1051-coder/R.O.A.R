@@ -424,16 +424,33 @@
     opportunities: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/>',
     resources: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
     founders: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
+    recordings: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/>',
+    journalclub: '<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 9h8M8 13h6"/>',
+    examgroups: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    imageq: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    passport: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/>',
+    reviews: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/><path d="M12 8v4"/>',
+    groups: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20c.7-3 3-5 6-5s5.3 2 6 5M14 15c3 0 5.3 2 6 5"/>',
+    ama: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M10 10a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2M12 16h.01"/>',
+    reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    annual: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>',
+    bulk: '<path d="M3 7l9 6 9-6"/><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 3h8"/>',
+    signing: '<path d="M3 17c3-1 4-6 7-6s1 5 4 5 3-3 7-3"/><path d="M3 21h18"/>',
+    audit: '<path d="M12 8v4l3 3"/><path d="M3.05 11a9 9 0 1 1 .5 4M3 4v7h7"/>',
+    site: '<path d="M22 12h-4l-3 8L9 4l-3 8H2"/>',
   };
   const VIEWS = [
     ['overview', 'Overview'], ['tracker', 'Launch tracker'], ['motions', 'Motions & votes'], ['meetings', 'Meetings & minutes'],
     ['section:Membership'],
     ['members', 'Members'], ['help', 'Career help'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls'], ['community', 'Community'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'],
     ['section:Programmes'],
-    ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['digest', 'Quarterly digest'], ['outbox', 'Email outbox'],
+    ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'],
+    ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['groups', 'Groups & chapters'], ['ama', 'Ask an expert'],
+    ['digest', 'Quarterly digest'], ['bulk', 'Email members'], ['outbox', 'Email outbox'],
     ['section:Public website'],
     ['inbox', 'Inbox'], ['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'],
     ['section:Council'],
+    ['reports', 'Reports'], ['annual', 'Annual report'], ['signing', 'Signed minutes'], ['audit', 'Activity log'], ['site', 'Site health'],
     ['library', 'Library'], ['founders', 'Founders'],
   ];
 
@@ -584,7 +601,7 @@
   function pill(v) { return v ? `<span class="pill ${esc(String(v).toLowerCase())}">${esc(v)}</span>` : ''; }
 
   async function crudView(spec) {
-    const rows = await DB.list(spec.table, spec.order);
+    const rows = (await DB.list(spec.table, spec.order)).map(r => spec.prepare ? spec.prepare(r) : r);
     const canEdit = spec.canEdit ? spec.canEdit() : true;
     const keyCol = spec.key || 'id';
     const actions = [...(spec.actions ? spec.actions(rows) : [])];
@@ -614,7 +631,7 @@
       const shown = rows.filter(r =>
         (!q || (spec.search || spec.columns.map(c => c.key)).some(k => String(r[k] ?? '').toLowerCase().includes(q))) &&
         active.every(([k, v]) => String(r[k]) === v));
-      $('#crud-body').innerHTML = shown.length ? shown.map((r, i) => `<tr data-i="${rows.indexOf(r)}">${spec.columns.map((c, ci) =>
+      $('#crud-body').innerHTML = shown.length ? shown.map((r, i) => `<tr data-i="${rows.indexOf(r)}" tabindex="0">${spec.columns.map((c, ci) =>
         `<td class="${ci === 0 ? 'strong' : ''}">${c.fmt ? c.fmt(r[c.key], r) : esc(r[c.key])}</td>`).join('')}</tr>`).join('')
         : `<tr><td colspan="${spec.columns.length}" class="empty">${esc(spec.empty || 'Nothing here yet.')}</td></tr>`;
       $('#crud-count').textContent = `${shown.length} of ${rows.length}`;
@@ -1322,7 +1339,7 @@
 
   // Hooks for the console's add-on modules (council/surveys.js)
   window.ROAR_COUNCIL = {
-    DB, Demo, LIVE, R, esc, toast, fail, fmtDate, pill, openEditor, setHeader, route,
+    DB, Demo, LIVE, R, esc, toast, fail, fmtDate, pill, openEditor, setHeader, route, crudView, uid: () => uid(),
     get sb() { return sb; }, get me() { return me; }, get founders() { return founders; },
     register(name, fn) {
       RENDER[name] = fn;

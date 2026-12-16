@@ -312,3 +312,23 @@ table.data.mx tbody tr { cursor: default; }
 .dg-preview ul { margin: 0 0 8px; padding-left: 20px; }
 #digest-notice:empty { display: none; }
 #digest-notice .notice { margin-top: 0; margin-bottom: 8px; }
+
+/* Reports, annual report, site health (extras.js) */
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.kpis .kpi .n { font-size: 1.6rem; }
+.rp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.rp-cols .panel { margin: 0; }
+.rp-bars > div { display: grid; grid-template-columns: minmax(90px, 40%) 1fr 40px; gap: 8px; align-items: center; font-size: .88rem; margin: 5px 0; }
+.rp-bars i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--w), rgba(var(--fg), .08) var(--w)); }
+.rp-bars b { text-align: right; }
+.toolbar label { display: inline-flex; gap: 6px; align-items: center; font-size: .88rem; }
+.sh-spark { display: flex; align-items: flex-end; gap: 3px; height: 90px; margin: 10px 0; }
+.sh-spark i { flex: 1; min-width: 3px; height: var(--h); background: var(--accent); border-radius: 2px 2px 0 0; }
+.annual-report h1 { font-size: 1.6rem; margin: 0 0 4px; }
+.annual-report h2 { font-size: 1.15rem; margin: 22px 0 6px; }
+.annual-report h3 { font-size: .95rem; margin: 12px 0 4px; }
+@media print {
+  .sidebar, .topbar, #side-toggle, .view-head, .no-print, .demo-bar, #demo-bar { display: none !important; }
+  .annual-report { box-shadow: none !important; border: 0 !important; background: #fff !important; color: #000 !important; }
+  .annual-report * { color: #000 !important; }
+}

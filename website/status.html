@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Service status – ROAR</title>
+  <meta name="description" content="Whether the ROAR website, database, sign-in and file storage are working right now.">
+  <meta property="og:title" content="Service status – ROAR">
+  <meta property="og:description" content="Whether the ROAR website, database, sign-in and file storage are working right now.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#15233f">
+  <meta name="apple-mobile-web-app-title" content="ROAR">
+  <meta property="og:image" content="https://aman1051-coder.github.io/R.O.A.R/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="js/theme.js"></script>
+</head>
+<body data-page="status">
+<div id="site-header"></div>
+
+<main id="main">
+<section class="page">
+  <div class="wrap">
+    <span class="eyebrow">Service status</span>
+    <h1>Is ROAR working?</h1>
+    <p class="lead">This page checks each part of the ROAR website from your browser, right now. If something shows a problem, try again in a few minutes; the Founders' Council is alerted automatically when the site or database is down.</p>
+    <div class="glass status-card">
+      <ul class="status-list" id="status-list" aria-live="polite">
+        <li data-check="site"><span class="dot"></span><b>Website</b><span class="st">Checking…</span></li>
+        <li data-check="db"><span class="dot"></span><b>Database</b><span class="st">Checking…</span></li>
+        <li data-check="auth"><span class="dot"></span><b>Sign-in</b><span class="st">Checking…</span></li>
+        <li data-check="storage"><span class="dot"></span><b>File storage</b><span class="st">Checking…</span></li>
+      </ul>
+      <p class="note" id="status-time"></p>
+      <button class="btn btn-glass" type="button" id="status-again">Check again</button>
+    </div>
+    <p style="margin-top:24px">Still having trouble? <a href="contact.html">Contact ROAR</a> and tell us which page and what you saw.</p>
+  </div>
+</section>
+</main>
+
+<div id="site-footer"></div>
+<style>
+  .status-card { padding: 24px 26px; border-radius: var(--radius); max-width: 620px; margin-top: 10px; }
+  .status-list { list-style: none; padding: 0; margin: 0 0 14px; }
+  .status-list li { display: grid; grid-template-columns: 14px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid rgba(var(--fg), .1); }
+  .status-list li:first-child { border-top: 0; }
+  .status-list .dot { width: 12px; height: 12px; border-radius: 50%; background: rgba(var(--fg), .3); }
+  .status-list li.ok .dot { background: #3caa64; }
+  .status-list li.bad .dot { background: #e65a46; }
+  .status-list li.slow .dot { background: #f0a03c; }
+  .status-list .st { color: var(--muted); font-size: .92rem; }
+</style>
+<script src="js/layout.js"></script>
+<script src="main.js"></script>
+<script src="js/config.js"></script>
+<script src="js/public.js"></script>
+<script>
+(() => {
+  const c = window.ROAR_CONFIG || {};
+  const h = { apikey: c.supabaseAnonKey, Authorization: 'Bearer ' + c.supabaseAnonKey };
+  const checks = {
+    site: () => fetch('favicon.svg?' + Date.now(), { cache: 'no-store' }),
+    db: () => fetch(c.supabaseUrl + '/rest/v1/events?select=id&limit=1', { headers: h }),
+    auth: () => fetch(c.supabaseUrl + '/auth/v1/health', { headers: h }),
+    storage: () => fetch(c.supabaseUrl + '/storage/v1/bucket/academy', { headers: h }).then(r => (r.status < 500 ? { ok: true } : r)),
+  };
+  async function run() {
+    document.getElementById('status-again').disabled = true;
+    await Promise.all(Object.entries(checks).map(async ([k, f]) => {
+      const li = document.querySelector('[data-check="' + k + '"]'), st = li.querySelector('.st');
+      li.className = ''; st.textContent = 'Checking…';
+      if (k !== 'site' && !c.supabaseUrl) { li.className = 'slow'; st.textContent = 'Not set up'; return; }
+      const t0 = performance.now();
+      try {
+        const r = await Promise.race([f(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
+        const ms = Math.round(performance.now() - t0);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        li.className = ms > 3000 ? 'slow' : 'ok'; st.textContent = (ms > 3000 ? 'Slow' : 'Working') + ' · ' + ms + ' ms';
+      } catch (e) { li.className = 'bad'; st.textContent = e.message === 'timeout' ? 'Not responding' : 'Problem (' + e.message + ')'; }
+    }));
+    document.getElementById('status-time').textContent = 'Checked at ' + new Date().toLocaleTimeString('en-IN');
+    document.getElementById('status-again').disabled = false;
+  }
+  document.getElementById('status-again').addEventListener('click', run);
+  run();
+})();
+</script>
+</body>
+</html>

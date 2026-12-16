@@ -98,7 +98,7 @@
           <p style="margin-top:18px">A national, non-profit, non-political professional body for the young generation of radiation oncologists in India.</p>
         </div>
         <div>
-          <h3>ROAR</h3>
+          <h2>ROAR</h2>
           <ul>
             <li><a href="${root}about.html">Who we are</a></li>
             <li><a href="${root}about.html#governance">Governance &amp; leadership</a></li>
@@ -108,7 +108,7 @@
           </ul>
         </div>
         <div>
-          <h3>Members</h3>
+          <h2>Members</h2>
           <ul>
             <li><a href="${root}membership.html">Membership</a></li>
             <li><a href="${root}portal/">My ROAR</a></li>
@@ -119,7 +119,7 @@
           </ul>
         </div>
         <div>
-          <h3>Contact</h3>
+          <h2>Contact</h2>
           <ul>
             <li><a href="${root}contact.html">Contact &amp; FAQ</a></li>
             <li><a href="${root}certificate.html">Check a certificate</a></li>
@@ -129,7 +129,7 @@
             <li><a href="${root}council/">Founders' console</a></li>
           </ul>
         </div>
-        <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · © ${new Date().getFullYear()} ROAR</div>
+        <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · <a href="${root}status.html">Service status</a> · © ${new Date().getFullYear()} ROAR</div>
       </div>
     </footer>`;
 

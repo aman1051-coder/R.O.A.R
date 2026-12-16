@@ -285,7 +285,7 @@
     if (!canLearn()) return page('learning', 'recordings', head('Learning', 'Recorded sessions') + gate('The recordings library'));
     const [rows, done] = await Promise.all([D.recordings(), D.viewed()]);
     page('learning', 'recordings', head('Learning', 'Recorded sessions', 'Recordings of ROAR teaching sessions. Watch one, answer its short questions, and the CME hours go into your learning log.') + `
-      <div class="x-grid">${rows.length ? rows.map(r => `<a class="panel glass x-card" href="#learning/recording/${esc(r.id)}">
+      <h2 class="sr-only">Recordings</h2><div class="x-grid">${rows.length ? rows.map(r => `<a class="panel glass x-card" href="#learning/recording/${esc(r.id)}">
         <div class="x-meta">${r.topic ? tag(r.topic) : ''}${done.has(r.id) ? tag('Done', 'tag-ok') : ''}${+r.cme_hours ? tag(r.cme_hours + ' CME h') : ''}</div>
         <h3>${esc(r.title)}</h3><p class="muted">${esc(r.speaker || '')}${r.recorded_on ? ' · ' + fmt(r.recorded_on) : ''}</p></a>`).join('')
         : '<div class="card empty-state">No recordings yet. Sessions will appear here after they are held.</div>'}</div>`);
@@ -359,7 +359,7 @@
     const joined = new Set(mine.map(m => m.group_id));
     const up = gs.filter(g => !g.exam_date || g.exam_date >= today());
     page('learning', 'exam-groups', head('Learning', 'Exam groups', 'Join the group for your exam to follow a shared week-by-week plan. If you like, show your Academy practice on the group leaderboard.') +
-      `<div class="x-grid">${up.length ? up.map(g => `<a class="panel glass x-card" href="#learning/exam-group/${esc(g.id)}">
+      `<h2 class="sr-only">Exam groups</h2><div class="x-grid">${up.length ? up.map(g => `<a class="panel glass x-card" href="#learning/exam-group/${esc(g.id)}">
         <div class="x-meta">${joined.has(g.id) ? tag('Joined', 'tag-ok') : ''}${g.exam_date ? tag(daysTo(g.exam_date) + ' days to go') : ''}</div>
         <h3>${esc(g.exam)} · ${esc(g.sitting)}</h3><p class="muted">${g.exam_date ? 'Exam on ' + fmt(g.exam_date) : 'Date to be announced'}</p></a>`).join('')
         : '<div class="card empty-state">No exam groups yet. The Founders\' Council opens one for each major exam sitting.</div>'}</div>`);
@@ -453,7 +453,7 @@
       `<div class="toolbar x-toolbar"><input type="search" id="fw-q" placeholder="Search by name, country or topic" aria-label="Search fellowships" value="${esc(FS.q)}">
         <select id="fw-where" aria-label="Where"><option value="">India and abroad</option><option${FS.where === 'India' ? ' selected' : ''}>India</option><option${FS.where === 'International' ? ' selected' : ''}>International</option></select>
         <select id="fw-kind" aria-label="Type"><option value="">All types</option>${kinds.map(k => `<option${FS.kind === k ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
-      <p class="muted" id="fw-count"></p><div class="x-grid" id="fw-list"></div>
+      <p class="muted" id="fw-count"></p><h2 class="sr-only">Fellowships</h2><div class="x-grid" id="fw-list"></div>
       <div class="panel glass"><h2>Applying?</h2><p>Use the <a href="#careers/templates">templates</a> for your statement, referee letters and emails to hosts, build your CV in the <a href="#careers/cv">CV builder</a>, and keep track of deadlines and documents in <a href="#careers/applications">My applications</a>. A ROAR mentor can read your application: <a href="#mentorship">find a mentor</a>.</p></div>`);
     const draw = () => {
       const q = FS.q.toLowerCase();
@@ -648,7 +648,7 @@
     const [obs, mine] = await Promise.all([D.observerships(), D.obsApps()]);
     page('careers', 'passport', head('Careers', 'ROAR Passport: observerships', 'Short observerships at departments across India that have offered places to ROAR members. Apply here; the Founders\' Council passes your application to the host and tells you the outcome.') +
       (mine.length ? `<div class="panel glass"><h2>My applications</h2>${mine.map(a => { const o = obs.find(x => x.id === a.observership_id) || {}; return `<div class="hub-row"><div><b>${esc(o.centre || 'Observership')}</b> <span class="when">${esc(o.city || '')} · from ${fmt(a.from_date)} · ${a.weeks} ${a.weeks === 1 ? 'week' : 'weeks'}</span>${a.founder_note ? `<div class="when">Note: ${esc(a.founder_note)}</div>` : ''}</div>${tag(OBS_ST[a.status] || a.status, a.status === 'accepted' ? 'tag-ok' : '')}${['submitted', 'forwarded'].includes(a.status) ? `<button class="btn btn-glass small" type="button" data-wd="${esc(a.id)}">Withdraw</button>` : ''}</div>`; }).join('')}</div>` : '') +
-      `<div class="x-grid">${obs.length ? obs.map(o => `<div class="panel glass x-card"><div class="x-meta">${tag(o.weeks + ' ' + (o.weeks === 1 ? 'week' : 'weeks'))}${tag(o.places + ' ' + (o.places === 1 ? 'place' : 'places'))}</div>
+      `<h2 class="sr-only">Centres</h2><div class="x-grid">${obs.length ? obs.map(o => `<div class="panel glass x-card"><div class="x-meta">${tag(o.weeks + ' ' + (o.weeks === 1 ? 'week' : 'weeks'))}${tag(o.places + ' ' + (o.places === 1 ? 'place' : 'places'))}</div>
         <h3>${esc(o.centre)}</h3><p class="muted">${esc([o.department, o.city, o.state].filter(Boolean).join(' · '))}</p>
         ${(o.areas || []).length ? `<p class="x-small">${(o.areas || []).map(a => tag(a)).join(' ')}</p>` : ''}
         ${o.months ? `<p class="x-small">When: ${esc(o.months)}</p>` : ''}${o.requirements ? `<p class="x-small">${esc(o.requirements)}</p>` : ''}${o.host ? `<p class="x-small">Host: ${esc(o.host)}</p>` : ''}
@@ -741,7 +741,7 @@
     const now = Date.now();
     const state = a => Date.parse(a.opens_at) > now ? 'Opens ' + fmt(a.opens_at) : Date.parse(a.closes_at) < now ? 'Closed' : 'Open for questions';
     page('community', 'ama', head('Community', 'Ask an expert', 'Each month an invited radiation oncologist answers members\' questions: careers, techniques, research, life after residency. Ask while a session is open and vote for the questions you want answered.') +
-      `<div class="x-grid">${all.length ? all.map(a => `<a class="panel glass x-card" href="#community/ama/${esc(a.id)}"><div class="x-meta">${tag(state(a), state(a) === 'Open for questions' ? 'tag-ok' : '')}</div><h3>${esc(a.title)}</h3><p class="muted">${esc(a.expert)}</p></a>`).join('')
+      `<h2 class="sr-only">Sessions</h2><div class="x-grid">${all.length ? all.map(a => `<a class="panel glass x-card" href="#community/ama/${esc(a.id)}"><div class="x-meta">${tag(state(a), state(a) === 'Open for questions' ? 'tag-ok' : '')}</div><h3>${esc(a.title)}</h3><p class="muted">${esc(a.expert)}</p></a>`).join('')
         : '<div class="card empty-state">The first session will be announced soon.</div>'}</div>`);
   }
   async function ama(a) {
@@ -763,7 +763,7 @@
   async function directory() {
     const [rows, me] = await Promise.all([D.directory(), D.myProfile()]);
     page('community', 'directory', head('Community', 'Member directory', 'Find colleagues by city, state or interest. Only people who choose to be listed appear here, and only signed-in ROAR users can see it.') +
-      `<div class="x-two"><div><div class="toolbar x-toolbar"><input type="search" id="dir-q" placeholder="Search by name, institution, city, state or interest" aria-label="Search the directory"></div><p class="muted" id="dir-n"></p><div id="dir-list" class="x-grid"></div></div>
+      `<h2 class="sr-only">Members</h2><div class="x-two"><div><div class="toolbar x-toolbar"><input type="search" id="dir-q" placeholder="Search by name, institution, city, state or interest" aria-label="Search the directory"></div><p class="muted" id="dir-n"></p><div id="dir-list" class="x-grid"></div></div>
       <div class="panel glass">${me ? `<form class="pform" id="dir-me"><h2>Your listing</h2><label class="check"><input type="checkbox" id="dir-listed"${me.listed ? ' checked' : ''}> List me in the directory</label>
           <div class="row one"><div><label for="dir-city">City</label><input id="dir-city" maxlength="80" value="${esc(me.city || '')}"></div></div>
           <div class="row one"><div><label for="dir-state">State</label><select id="dir-state"><option value=""></option>${(R.STATES || []).map(s => `<option${me.state === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div></div>

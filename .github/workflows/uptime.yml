@@ -1,0 +1,40 @@
+# Checks every 30 minutes that the website, database and sign-in respond.
+# If a check fails, the run fails and GitHub emails the repository owner (Settings → Notifications → Actions).
+# Note: GitHub pauses scheduled workflows in a repository with no commits for 60 days; any push turns them back on.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: website/js/config.js
+          sparse-checkout-cone-mode: false
+      - name: Check the site, database and sign-in
+        run: |
+          set -u
+          URL=$(grep -o "supabaseUrl: '[^']*" website/js/config.js | cut -d"'" -f2)
+          KEY=$(grep -o "supabaseAnonKey: '[^']*" website/js/config.js | cut -d"'" -f2)
+          SITE="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          fail=0
+          check() {
+            for i in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@") && [ "$code" -lt 500 ] && [ "$code" != 000 ] && { echo "OK $code: ${*: -1}"; return 0; }
+              sleep 20
+            done
+            echo "::error::Failed ($code): ${*: -1}"; fail=1
+          }
+          check "$SITE"
+          check -H "apikey: $KEY" -H "Authorization: Bearer $KEY" "$URL/rest/v1/events?select=id&limit=1"
+          check -H "apikey: $KEY" "$URL/auth/v1/health"
+          exit $fail

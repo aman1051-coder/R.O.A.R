@@ -29,3 +29,32 @@ try {
   const ref = new URLSearchParams(location.search).get('ref');
   if (ref && /^[A-Fa-f0-9]{8}$/.test(ref)) localStorage.setItem('roar-ref', JSON.stringify(ref.toUpperCase()));
 } catch (e) { /* private mode */ }
+
+// Page counts and error reports for the Founders' console (Site health). No cookies, nothing stored in the browser,
+// no personal data: only the page address, and for errors the message and file. Off on your own computer.
+(() => {
+  const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const call = (fn, body) => {
+    const c = window.ROAR_CONFIG || {};
+    if (LOCAL || !c.supabaseUrl || !c.supabaseAnonKey) return;
+    try {
+      fetch(c.supabaseUrl + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: true,
+        headers: { apikey: c.supabaseAnonKey, Authorization: 'Bearer ' + c.supabaseAnonKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+    } catch (e) { /* never break the page */ }
+  };
+  const path = () => {
+    const base = (document.querySelector('script[src$="main.js"]') || {}).src || '';
+    const root = base ? new URL('.', base).pathname : '/';
+    let p = location.pathname.startsWith(root) ? '/' + location.pathname.slice(root.length) : location.pathname;
+    return p.endsWith('/') ? p + 'index.html' : p;
+  };
+  window.addEventListener('load', () => call('count_view', { p_path: path() }));
+  let sent = 0;
+  const report = (message, source) => {
+    if (sent >= 3 || !message) return;
+    sent++;
+    call('log_client_error', { p_path: path(), p_message: String(message).slice(0, 500), p_source: String(source || '').slice(0, 300), p_agent: navigator.userAgent.slice(0, 200) });
+  };
+  window.addEventListener('error', e => { if (e.message) report(e.message, (e.filename || '').replace(location.origin, '') + ':' + (e.lineno || '')); });
+  window.addEventListener('unhandledrejection', e => report(e.reason && (e.reason.message || e.reason), 'promise'));
+})();
