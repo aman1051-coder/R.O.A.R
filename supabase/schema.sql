@@ -2317,3 +2317,851 @@ begin
 exception when others then
   raise notice 'Could not schedule the daily job: %', sqlerrm;
 end $$;
+
+
+-- =====================================================================
+-- PART 20: Education, careers, community and Council tools
+-- Education:  recorded sessions (with a short quiz that adds CME to the member's log),
+--             journal club, exam groups (shared plan, opt-in leaderboard), image questions.
+-- Careers:    fellowship application tracker, anonymous pay survey, observership exchange
+--             (ROAR Passport), anonymous training-department reviews.
+-- Community:  special interest groups and state chapters, Ask an expert, member directory.
+-- Council:    reports, bulk email, signed minutes, activity log.
+-- Site:       privacy-friendly page counts and browser error reports.
+-- Members-only features need an approved membership (is_member()); founders manage content.
+-- Safe to run again.
+-- =====================================================================
+create or replace function public.can_learn() returns boolean
+language sql stable security definer set search_path = public as $$ select public.is_member() or public.is_founder() $$;
+revoke all on function public.can_learn() from public, anon;
+grant execute on function public.can_learn() to authenticated;
+
+-- ---------------------------------------------------------------- Recorded sessions
+create table if not exists public.recordings (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (char_length(title) between 3 and 200),
+  speaker     text check (char_length(speaker) <= 200),
+  recorded_on date,
+  topic       text check (char_length(topic) <= 80),
+  video_url   text not null check (video_url ~* '^https://'),
+  chapters    text check (char_length(chapters) <= 4000),     -- one per line: "12:30 Target volumes"
+  summary     text check (char_length(summary) <= 4000),
+  cme_hours   numeric(4,1) check (cme_hours is null or cme_hours between 0 and 20),
+  quiz        jsonb not null default '[]'::jsonb,              -- [{"q": "...", "options": ["A","B",...], "answer": 0}]
+  published   boolean not null default false,
+  created_at  timestamptz not null default now(),
+  check (jsonb_typeof(quiz) = 'array' and jsonb_array_length(quiz) <= 10)
+);
+alter table public.recordings enable row level security;
+drop policy if exists recordings_read on public.recordings;
+drop policy if exists recordings_founders on public.recordings;
+create policy recordings_read on public.recordings for select to authenticated using (published and public.can_learn());
+create policy recordings_founders on public.recordings for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.recordings from anon;
+
+-- Members see the quiz without the answers
+create or replace function public.recording_quiz(p_id uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('q', x->>'q', 'options', x->'options') order by n), '[]'::jsonb)
+  from public.recordings r, jsonb_array_elements(r.quiz) with ordinality as t(x, n)
+  where r.id = p_id and r.published and public.can_learn()
+$$;
+revoke execute on function public.recording_quiz(uuid) from public, anon;
+grant execute on function public.recording_quiz(uuid) to authenticated;
+
+create table if not exists public.recording_views (
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  recording_id uuid not null references public.recordings(id) on delete cascade,
+  completed_at timestamptz not null default now(),
+  primary key (user_id, recording_id)
+);
+alter table public.recording_views enable row level security;
+drop policy if exists recording_views_own on public.recording_views;
+create policy recording_views_own on public.recording_views for select to authenticated using (user_id = auth.uid() or public.is_founder());
+revoke all on public.recording_views from anon;
+revoke insert, update, delete on public.recording_views from authenticated;
+
+-- Finishing a recording: every quiz answer must be right; CME hours go into the member's own log
+create or replace function public.complete_recording(p_id uuid, p_answers int[]) returns int
+language plpgsql security definer set search_path = public as $$
+declare r public.recordings; wrong int;
+begin
+  if not public.can_learn() then raise exception 'Recorded sessions are for ROAR members.'; end if;
+  select * into r from public.recordings where id = p_id and published;
+  if r.id is null then raise exception 'That recording was not found.'; end if;
+  select count(*) into wrong from jsonb_array_elements(r.quiz) with ordinality as t(x, n)
+    where coalesce(p_answers[n::int], -1) <> (x->>'answer')::int;
+  if wrong > 0 then return wrong; end if;
+  if exists (select 1 from public.recording_views where user_id = auth.uid() and recording_id = p_id) then return 0; end if;
+  insert into public.recording_views (user_id, recording_id) values (auth.uid(), p_id);
+  if coalesce(r.cme_hours, 0) > 0 then
+    insert into public.cme_entries (user_id, title, provider, category, activity_date, hours, notes)
+    values (auth.uid(), left('ROAR recording: ' || r.title, 300), 'ROAR', 'Webinar', (now() at time zone 'Asia/Kolkata')::date, r.cme_hours, 'Watched the recording and answered its questions.');
+  end if;
+  return 0;
+end $$;
+revoke execute on function public.complete_recording(uuid, int[]) from public, anon;
+grant execute on function public.complete_recording(uuid, int[]) to authenticated;
+
+-- ---------------------------------------------------------------- Journal club
+create table if not exists public.journal_clubs (
+  id          uuid primary key default gen_random_uuid(),
+  month       date not null unique,
+  title       text not null check (char_length(title) between 3 and 300),
+  citation    text check (char_length(citation) <= 500),
+  url         text check (url is null or url ~* '^https?://'),
+  presenter   text check (char_length(presenter) <= 200),
+  why         text check (char_length(why) <= 2000),
+  questions   text check (char_length(questions) <= 3000),
+  summary     text check (char_length(summary) <= 6000),
+  meeting_at  timestamptz,
+  meeting_url text check (meeting_url is null or meeting_url ~* '^https://'),
+  published   boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+alter table public.journal_clubs enable row level security;
+drop policy if exists jc_read on public.journal_clubs;
+drop policy if exists jc_founders on public.journal_clubs;
+create policy jc_read on public.journal_clubs for select to authenticated using (published and public.can_learn());
+create policy jc_founders on public.journal_clubs for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.journal_clubs from anon;
+
+create table if not exists public.jc_comments (
+  id         uuid primary key default gen_random_uuid(),
+  club_id    uuid not null references public.journal_clubs(id) on delete cascade,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name       text not null check (char_length(name) between 2 and 120),
+  body       text not null check (char_length(body) between 2 and 4000),
+  hidden     boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.jc_comments enable row level security;
+drop policy if exists jcc_read on public.jc_comments;
+drop policy if exists jcc_add on public.jc_comments;
+drop policy if exists jcc_del on public.jc_comments;
+drop policy if exists jcc_founders on public.jc_comments;
+create policy jcc_read on public.jc_comments for select to authenticated using (public.can_learn() and (not hidden or user_id = auth.uid() or public.is_founder()));
+create policy jcc_add on public.jc_comments for insert to authenticated with check (user_id = auth.uid() and public.can_learn() and not hidden);
+create policy jcc_del on public.jc_comments for delete to authenticated using (user_id = auth.uid() or public.is_founder());
+create policy jcc_founders on public.jc_comments for update to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.jc_comments from anon;
+
+-- ---------------------------------------------------------------- Exam groups
+create table if not exists public.exam_groups (
+  id         uuid primary key default gen_random_uuid(),
+  exam       text not null check (char_length(exam) between 2 and 80),      -- e.g. "DNB final"
+  sitting    text not null check (char_length(sitting) between 2 and 80),   -- e.g. "June 2027"
+  exam_date  date,
+  plan       text check (char_length(plan) <= 8000),                        -- one line per week
+  published  boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.exam_groups enable row level security;
+drop policy if exists eg_read on public.exam_groups;
+drop policy if exists eg_founders on public.exam_groups;
+create policy eg_read on public.exam_groups for select to authenticated using (published and public.can_learn());
+create policy eg_founders on public.exam_groups for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.exam_groups from anon;
+
+create table if not exists public.exam_group_members (
+  group_id  uuid not null references public.exam_groups(id) on delete cascade,
+  user_id   uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name      text not null check (char_length(name) between 2 and 80),
+  on_board  boolean not null default false,
+  joined_at timestamptz not null default now(),
+  primary key (group_id, user_id)
+);
+alter table public.exam_group_members enable row level security;
+drop policy if exists egm_own on public.exam_group_members;
+create policy egm_own on public.exam_group_members for all to authenticated
+  using (user_id = auth.uid() or public.is_founder()) with check (user_id = auth.uid() and public.can_learn());
+revoke all on public.exam_group_members from anon;
+
+-- Group size and the opt-in leaderboard (questions answered in the Academy over the last 30 days)
+create or replace function public.exam_group_board(p_group uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'members', (select count(*) from public.exam_group_members where group_id = p_group),
+    'board', coalesce((select jsonb_agg(b order by (b->>'answers')::int desc, b->>'name') from (
+       select jsonb_build_object('name', m.name, 'me', m.user_id = auth.uid(),
+         'answers', coalesce(sum(a.answers), 0), 'days', count(a.day)) b
+       from public.exam_group_members m
+       left join public.academy_activity a on a.user_id = m.user_id and a.day > (now() at time zone 'Asia/Kolkata')::date - 30
+       where m.group_id = p_group and m.on_board
+       group by m.user_id, m.name) s), '[]'::jsonb))
+  where public.can_learn()
+    and (public.is_founder() or exists (select 1 from public.exam_group_members where group_id = p_group and user_id = auth.uid()))
+$$;
+revoke execute on function public.exam_group_board(uuid) from public, anon;
+grant execute on function public.exam_group_board(uuid) to authenticated;
+
+-- ---------------------------------------------------------------- Image questions
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('academy-images', 'academy-images', false, 3145728, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+drop policy if exists academy_images_read on storage.objects;
+drop policy if exists academy_images_write on storage.objects;
+drop policy if exists academy_images_edit on storage.objects;
+drop policy if exists academy_images_del on storage.objects;
+create policy academy_images_read on storage.objects for select to authenticated using (bucket_id = 'academy-images' and public.can_learn());
+create policy academy_images_write on storage.objects for insert to authenticated with check (bucket_id = 'academy-images' and public.is_founder());
+create policy academy_images_edit on storage.objects for update to authenticated using (bucket_id = 'academy-images' and public.is_founder()) with check (bucket_id = 'academy-images' and public.is_founder());
+create policy academy_images_del on storage.objects for delete to authenticated using (bucket_id = 'academy-images' and public.is_founder());
+
+create table if not exists public.image_questions (
+  id          uuid primary key default gen_random_uuid(),
+  image_path  text not null check (char_length(image_path) <= 300),
+  modality    text not null default 'CT' check (modality in ('CT','MRI','PET-CT','X-ray','DVH','Plan','Contour','Other')),
+  topic       text check (char_length(topic) <= 80),
+  stem        text not null check (char_length(stem) between 5 and 2000),
+  options     jsonb not null check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) between 2 and 6),
+  answer      int not null check (answer between 0 and 5),
+  explanation text check (char_length(explanation) <= 4000),
+  credit      text not null check (char_length(credit) between 2 and 300),   -- where the image comes from
+  rights_ok   boolean not null check (rights_ok),                             -- ROAR may use it and no patient can be identified
+  published   boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+alter table public.image_questions enable row level security;
+drop policy if exists iq_founders on public.image_questions;
+create policy iq_founders on public.image_questions for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.image_questions from anon;
+
+-- Members get the questions without the answer, and check an answer one at a time
+create table if not exists public.image_answers (
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  question_id uuid not null references public.image_questions(id) on delete cascade,
+  correct     boolean not null,
+  answered_at timestamptz not null default now(),
+  primary key (user_id, question_id)
+);
+alter table public.image_answers enable row level security;
+drop policy if exists ia_own on public.image_answers;
+create policy ia_own on public.image_answers for select to authenticated using (user_id = auth.uid());
+revoke all on public.image_answers from anon;
+revoke insert, update, delete on public.image_answers from authenticated;
+
+create or replace function public.image_question_list() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'image_path', q.image_path, 'modality', q.modality, 'topic', q.topic,
+    'stem', q.stem, 'options', q.options, 'credit', q.credit, 'done', a.correct) order by q.created_at), '[]'::jsonb)
+  from public.image_questions q left join public.image_answers a on a.question_id = q.id and a.user_id = auth.uid()
+  where q.published and public.can_learn()
+$$;
+revoke execute on function public.image_question_list() from public, anon;
+grant execute on function public.image_question_list() to authenticated;
+
+create or replace function public.answer_image_question(p_id uuid, p_choice int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare q public.image_questions;
+begin
+  if not public.can_learn() then raise exception 'Image questions are for ROAR members.'; end if;
+  select * into q from public.image_questions where id = p_id and published;
+  if q.id is null then raise exception 'That question was not found.'; end if;
+  insert into public.image_answers (user_id, question_id, correct) values (auth.uid(), p_id, p_choice = q.answer)
+    on conflict (user_id, question_id) do update set correct = excluded.correct, answered_at = now();
+  insert into public.academy_activity (user_id, answers) values (auth.uid(), 1)
+    on conflict (user_id, day) do update set answers = least(public.academy_activity.answers + 1, 5000);
+  return jsonb_build_object('correct', p_choice = q.answer, 'answer', q.answer, 'explanation', q.explanation);
+end $$;
+revoke execute on function public.answer_image_question(uuid, int) from public, anon;
+grant execute on function public.answer_image_question(uuid, int) to authenticated;
+
+-- ---------------------------------------------------------------- Fellowship application tracker (private to each member)
+create table if not exists public.fellowship_apps (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  fellowship_id text check (char_length(fellowship_id) <= 60),     -- from the directory, or null for one the member adds
+  title         text not null check (char_length(title) between 2 and 200),
+  status        text not null default 'planning' check (status in ('planning','preparing','submitted','interview','offer','accepted','not_selected','withdrawn')),
+  deadline      date,
+  referees      text check (char_length(referees) <= 1000),
+  notes         text check (char_length(notes) <= 4000),
+  checklist     jsonb not null default '{}'::jsonb,
+  updated_at    timestamptz not null default now(),
+  created_at    timestamptz not null default now()
+);
+alter table public.fellowship_apps enable row level security;
+drop policy if exists fapps_own on public.fellowship_apps;
+create policy fapps_own on public.fellowship_apps for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_learn());
+revoke all on public.fellowship_apps from anon;
+
+-- ---------------------------------------------------------------- Anonymous pay and working-conditions survey
+create table if not exists public.pay_survey (
+  id          uuid primary key default gen_random_uuid(),
+  year        int not null,
+  respondent  text not null,                   -- a one-way code, so each member answers once a year; never their identity
+  stage       text not null check (stage in ('PG year 1','PG year 2','PG year 3','Senior resident','Fellow','Consultant (0-5 years)','Consultant (over 5 years)')),
+  sector      text not null check (sector in ('Government','Private','Trust or charity','Armed forces','Other')),
+  state       text check (char_length(state) <= 60),
+  stipend_inr int check (stipend_inr between 0 and 2000000),   -- monthly, before tax
+  hours_week  int check (hours_week between 0 and 140),
+  nights_month int check (nights_month between 0 and 31),
+  leave_days  int check (leave_days between 0 and 120),
+  paid_on_time boolean,
+  satisfaction int check (satisfaction between 1 and 5),
+  created_at  timestamptz not null default now(),
+  unique (year, respondent)
+);
+alter table public.pay_survey enable row level security;
+revoke all on public.pay_survey from anon, authenticated;
+
+create or replace function public.submit_pay_survey(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare y int := extract(year from (now() at time zone 'Asia/Kolkata'))::int;
+begin
+  if not public.can_learn() then raise exception 'The pay survey is for ROAR members.'; end if;
+  insert into public.pay_survey (year, respondent, stage, sector, state, stipend_inr, hours_week, nights_month, leave_days, paid_on_time, satisfaction)
+  values (y, md5(auth.uid()::text || ':pay:' || y), p->>'stage', p->>'sector', nullif(p->>'state', ''),
+          nullif(p->>'stipend_inr', '')::int, nullif(p->>'hours_week', '')::int, nullif(p->>'nights_month', '')::int,
+          nullif(p->>'leave_days', '')::int, (p->>'paid_on_time')::boolean, nullif(p->>'satisfaction', '')::int)
+  on conflict (year, respondent) do update set stage = excluded.stage, sector = excluded.sector, state = excluded.state,
+    stipend_inr = excluded.stipend_inr, hours_week = excluded.hours_week, nights_month = excluded.nights_month,
+    leave_days = excluded.leave_days, paid_on_time = excluded.paid_on_time, satisfaction = excluded.satisfaction, created_at = now();
+end $$;
+revoke execute on function public.submit_pay_survey(jsonb) from public, anon;
+grant execute on function public.submit_pay_survey(jsonb) to authenticated;
+
+create or replace function public.pay_survey_mine() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.pay_survey where respondent = md5(auth.uid()::text || ':pay:' || extract(year from (now() at time zone 'Asia/Kolkata'))::int))
+$$;
+revoke execute on function public.pay_survey_mine() from public, anon;
+grant execute on function public.pay_survey_mine() to authenticated;
+
+-- Results: medians by stage and by sector; groups with fewer than 5 answers are not shown
+create or replace function public.pay_survey_results(p_year int) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with s as (select * from public.pay_survey where year = p_year),
+  g as (
+    select 'stage' as by, stage as grp, count(*) n,
+      percentile_cont(0.5) within group (order by stipend_inr) stipend, percentile_cont(0.5) within group (order by hours_week) hours,
+      percentile_cont(0.5) within group (order by nights_month) nights, percentile_cont(0.5) within group (order by leave_days) leave,
+      round(100.0 * avg(case when paid_on_time then 1 when paid_on_time is not null then 0 end)) on_time, round(avg(satisfaction), 1) sat
+    from s group by stage
+    union all
+    select 'sector', sector, count(*),
+      percentile_cont(0.5) within group (order by stipend_inr), percentile_cont(0.5) within group (order by hours_week),
+      percentile_cont(0.5) within group (order by nights_month), percentile_cont(0.5) within group (order by leave_days),
+      round(100.0 * avg(case when paid_on_time then 1 when paid_on_time is not null then 0 end)), round(avg(satisfaction), 1)
+    from s group by sector)
+  select jsonb_build_object('year', p_year, 'total', (select count(*) from s), 'min_group', 5,
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('by', by, 'group', grp, 'n', n, 'stipend', stipend, 'hours', hours,
+       'nights', nights, 'leave', leave, 'on_time', on_time, 'satisfaction', sat) order by by, grp) from g where n >= 5), '[]'::jsonb))
+  where public.can_learn()
+$$;
+revoke execute on function public.pay_survey_results(int) from public, anon;
+grant execute on function public.pay_survey_results(int) to authenticated;
+
+-- ---------------------------------------------------------------- Observership exchange (ROAR Passport)
+create table if not exists public.observerships (
+  id             uuid primary key default gen_random_uuid(),
+  centre         text not null check (char_length(centre) between 2 and 200),
+  department     text check (char_length(department) <= 200),
+  city           text not null check (char_length(city) between 2 and 80),
+  state          text check (char_length(state) <= 60),
+  areas          text[] not null default '{}',
+  weeks          int not null default 2 check (weeks between 1 and 26),
+  places         int not null default 1 check (places between 1 and 50),
+  months         text check (char_length(months) <= 200),      -- e.g. "January to March"
+  requirements   text check (char_length(requirements) <= 2000),
+  host           text check (char_length(host) <= 200),        -- shown to members; contact details stay with founders
+  published      boolean not null default false,
+  created_at     timestamptz not null default now()
+);
+alter table public.observerships enable row level security;
+drop policy if exists obs_read on public.observerships;
+drop policy if exists obs_founders on public.observerships;
+create policy obs_read on public.observerships for select to authenticated using (published and public.can_learn());
+create policy obs_founders on public.observerships for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.observerships from anon;
+
+create table if not exists public.observership_apps (
+  id              uuid primary key default gen_random_uuid(),
+  observership_id uuid not null references public.observerships(id) on delete cascade,
+  user_id         uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name            text not null check (char_length(name) between 2 and 120),
+  from_date       date not null,
+  weeks           int not null check (weeks between 1 and 26),
+  statement       text not null check (char_length(statement) between 50 and 3000),
+  status          text not null default 'submitted' check (status in ('submitted','forwarded','accepted','declined','withdrawn')),
+  founder_note    text check (char_length(founder_note) <= 2000),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+alter table public.observership_apps enable row level security;
+drop policy if exists oapps_read on public.observership_apps;
+drop policy if exists oapps_add on public.observership_apps;
+drop policy if exists oapps_edit on public.observership_apps;
+create policy oapps_read on public.observership_apps for select to authenticated using (user_id = auth.uid() or public.is_founder());
+create policy oapps_add on public.observership_apps for insert to authenticated with check (user_id = auth.uid() and public.can_learn() and status = 'submitted');
+create policy oapps_edit on public.observership_apps for update to authenticated using (user_id = auth.uid() or public.is_founder()) with check (user_id = auth.uid() or public.is_founder());
+revoke all on public.observership_apps from anon;
+
+create or replace function public.observership_apps_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.updated_at := now();
+  if public.is_founder() then
+    if new.status is distinct from old.status then
+      perform public.queue_email(new.user_id, 'observership', 'Your ROAR observership application: ' || new.status,
+        'The status of your observership application is now "' || new.status || '".' || coalesce(E'\n\nNote from the Founders'' Council: ' || new.founder_note, ''),
+        'portal/#careers/passport');
+    end if;
+    return new;
+  end if;
+  -- the applicant may only withdraw
+  if new.status <> 'withdrawn' then new.status := old.status; end if;
+  new.founder_note := old.founder_note; new.user_id := old.user_id; new.observership_id := old.observership_id;
+  return new;
+end $$;
+drop trigger if exists observership_apps_guard on public.observership_apps;
+create trigger observership_apps_guard before update on public.observership_apps for each row execute function public.observership_apps_guard();
+
+-- ---------------------------------------------------------------- Training department reviews (anonymous)
+create table if not exists public.dept_reviews (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,   -- never shown to anyone
+  institution text not null check (char_length(institution) between 3 and 200),
+  city        text check (char_length(city) <= 80),
+  state       text check (char_length(state) <= 60),
+  years       text check (years in ('Before 2020','2020-2022','2023-2025','2026 or later')),
+  teaching    int not null check (teaching between 1 and 5),
+  exposure    int not null check (exposure between 1 and 5),
+  equipment   int not null check (equipment between 1 and 5),
+  workload    int not null check (workload between 1 and 5),
+  wellbeing   int not null check (wellbeing between 1 and 5),
+  research    int not null check (research between 1 and 5),
+  good        text check (char_length(good) <= 1500),
+  improve     text check (char_length(improve) <= 1500),
+  status      text not null default 'pending' check (status in ('pending','published','hidden')),
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists dept_reviews_once on public.dept_reviews (user_id, lower(institution));
+alter table public.dept_reviews enable row level security;
+drop policy if exists dr_own on public.dept_reviews;
+drop policy if exists dr_add on public.dept_reviews;
+drop policy if exists dr_del on public.dept_reviews;
+drop policy if exists dr_founders on public.dept_reviews;
+create policy dr_own on public.dept_reviews for select to authenticated using (user_id = auth.uid());
+create policy dr_add on public.dept_reviews for insert to authenticated with check (user_id = auth.uid() and public.can_learn() and status = 'pending');
+create policy dr_del on public.dept_reviews for delete to authenticated using (user_id = auth.uid());
+create policy dr_founders on public.dept_reviews for update to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.dept_reviews from anon;
+
+-- Founders moderate without seeing who wrote a review
+create or replace function public.dept_reviews_for_moderation() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(to_jsonb(r) - 'user_id' order by r.created_at desc), '[]'::jsonb) from public.dept_reviews r where public.is_founder()
+$$;
+revoke execute on function public.dept_reviews_for_moderation() from public, anon;
+grant execute on function public.dept_reviews_for_moderation() to authenticated;
+
+-- Members see averages per department; written comments only once a department has 3 published reviews
+create or replace function public.dept_review_summary() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by x->>'institution'), '[]'::jsonb) from (
+    select jsonb_build_object('institution', min(institution), 'city', min(city), 'state', min(state), 'n', count(*),
+      'teaching', round(avg(teaching), 1), 'exposure', round(avg(exposure), 1), 'equipment', round(avg(equipment), 1),
+      'workload', round(avg(workload), 1), 'wellbeing', round(avg(wellbeing), 1), 'research', round(avg(research), 1),
+      'comments', case when count(*) >= 3 then coalesce(jsonb_agg(jsonb_build_object('years', years, 'good', good, 'improve', improve)
+                       order by random()) filter (where coalesce(good, '') <> '' or coalesce(improve, '') <> ''), '[]'::jsonb) else '[]'::jsonb end) x
+    from public.dept_reviews where status = 'published'
+    group by lower(institution)) s
+  where public.can_learn()
+$$;
+revoke execute on function public.dept_review_summary() from public, anon;
+grant execute on function public.dept_review_summary() to authenticated;
+
+-- ---------------------------------------------------------------- Special interest groups and state chapters
+create table if not exists public.groups (
+  slug        text primary key check (slug ~ '^[a-z0-9-]{2,40}$'),
+  kind        text not null check (kind in ('sig','chapter')),
+  name        text not null check (char_length(name) between 2 and 120),
+  description text check (char_length(description) <= 2000),
+  topic       text,                                -- special interest groups: the Community topic their feed uses
+  state       text check (char_length(state) <= 60),   -- chapters: the state
+  leads       text check (char_length(leads) <= 500),
+  created_at  timestamptz not null default now()
+);
+alter table public.groups enable row level security;
+drop policy if exists groups_read on public.groups;
+drop policy if exists groups_founders on public.groups;
+create policy groups_read on public.groups for select to authenticated using (auth.uid() is not null);
+create policy groups_founders on public.groups for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.groups from anon;
+
+create table if not exists public.group_members (
+  group_slug text not null references public.groups(slug) on delete cascade on update cascade,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  joined_at  timestamptz not null default now(),
+  primary key (group_slug, user_id)
+);
+alter table public.group_members enable row level security;
+drop policy if exists gm_read on public.group_members;
+drop policy if exists gm_join on public.group_members;
+drop policy if exists gm_leave on public.group_members;
+create policy gm_read on public.group_members for select to authenticated using (user_id = auth.uid() or public.is_founder());
+create policy gm_join on public.group_members for insert to authenticated with check (user_id = auth.uid());
+create policy gm_leave on public.group_members for delete to authenticated using (user_id = auth.uid() or public.is_founder());
+revoke all on public.group_members from anon;
+
+create or replace function public.group_counts() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(group_slug, n), '{}'::jsonb) from (select group_slug, count(*) n from public.group_members group by group_slug) s
+  where auth.uid() is not null
+$$;
+revoke execute on function public.group_counts() from public, anon;
+grant execute on function public.group_counts() to authenticated;
+
+-- Chapter posts: a post can belong to a state chapter
+alter table public.posts add column if not exists chapter text check (chapter is null or char_length(chapter) <= 60);
+create index if not exists posts_chapter_idx on public.posts (chapter, created_at desc) where chapter is not null;
+
+insert into public.groups (slug, kind, name, topic, description) values
+  ('head-neck', 'sig', 'Head and neck', 'headneck', 'Contouring, adaptive replanning, toxicity and survivorship in head and neck cancers.'),
+  ('breast', 'sig', 'Breast', 'breast', 'Hypofractionation, nodal irradiation, partial breast and cardiac sparing.'),
+  ('cns', 'sig', 'Neuro-oncology', 'cns', 'Gliomas, brain metastases, SRS and paediatric CNS tumours.'),
+  ('gynae', 'sig', 'Gynaecological cancers and brachytherapy', 'gynae', 'Image-guided cervix brachytherapy, EMBRACE-style planning and access.'),
+  ('sbrt', 'sig', 'SBRT and SRS', 'sbrt', 'Stereotactic treatment: selection, constraints, motion management and audit.'),
+  ('brachy', 'sig', 'Brachytherapy', 'brachy', 'All brachytherapy sites, applicators, planning and training access.'),
+  ('paeds', 'sig', 'Paediatric radiation oncology', 'paeds', 'Children''s cancers, anaesthesia workflows, late effects and protons.'),
+  ('physics', 'sig', 'Physics and planning', 'physics', 'Planning techniques, QA and working with physicists.'),
+  ('palliative', 'sig', 'Palliative radiotherapy', 'palliative', 'Short-course regimens, re-irradiation and supportive care.'),
+  ('research-methods', 'sig', 'Research methods', 'research', 'Study design, statistics, writing and getting published.')
+on conflict (slug) do nothing;
+
+-- ---------------------------------------------------------------- Ask an expert
+create table if not exists public.ama_sessions (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (char_length(title) between 3 and 200),
+  expert      text not null check (char_length(expert) between 2 and 200),
+  expert_bio  text check (char_length(expert_bio) <= 2000),
+  opens_at    timestamptz not null default now(),
+  closes_at   timestamptz not null,
+  published   boolean not null default false,
+  created_at  timestamptz not null default now(),
+  check (closes_at > opens_at)
+);
+alter table public.ama_sessions enable row level security;
+drop policy if exists ama_read on public.ama_sessions;
+drop policy if exists ama_founders on public.ama_sessions;
+create policy ama_read on public.ama_sessions for select to authenticated using (published and public.can_learn());
+create policy ama_founders on public.ama_sessions for all to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.ama_sessions from anon;
+
+create table if not exists public.ama_questions (
+  id          uuid primary key default gen_random_uuid(),
+  ama_id      uuid not null references public.ama_sessions(id) on delete cascade,
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name        text not null check (char_length(name) between 2 and 120),
+  question    text not null check (char_length(question) between 10 and 1500),
+  answer      text check (char_length(answer) <= 6000),
+  answered_at timestamptz,
+  hidden      boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+alter table public.ama_questions enable row level security;
+drop policy if exists amaq_read on public.ama_questions;
+drop policy if exists amaq_add on public.ama_questions;
+drop policy if exists amaq_del on public.ama_questions;
+drop policy if exists amaq_founders on public.ama_questions;
+create policy amaq_read on public.ama_questions for select to authenticated using (public.can_learn() and (not hidden or user_id = auth.uid() or public.is_founder()));
+create policy amaq_add on public.ama_questions for insert to authenticated with check (
+  user_id = auth.uid() and public.can_learn() and answer is null and not hidden
+  and exists (select 1 from public.ama_sessions s where s.id = ama_id and s.published and now() between s.opens_at and s.closes_at));
+create policy amaq_del on public.ama_questions for delete to authenticated using ((user_id = auth.uid() and answer is null) or public.is_founder());
+create policy amaq_founders on public.ama_questions for update to authenticated using (public.is_founder()) with check (public.is_founder());
+revoke all on public.ama_questions from anon;
+
+create table if not exists public.ama_votes (
+  question_id uuid not null references public.ama_questions(id) on delete cascade,
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  primary key (question_id, user_id)
+);
+alter table public.ama_votes enable row level security;
+drop policy if exists amav_read on public.ama_votes;
+drop policy if exists amav_add on public.ama_votes;
+drop policy if exists amav_del on public.ama_votes;
+create policy amav_read on public.ama_votes for select to authenticated using (public.can_learn());
+create policy amav_add on public.ama_votes for insert to authenticated with check (user_id = auth.uid() and public.can_learn());
+create policy amav_del on public.ama_votes for delete to authenticated using (user_id = auth.uid());
+revoke all on public.ama_votes from anon;
+
+create or replace function public.ama_answered() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.answer is not null and old.answer is null then
+    new.answered_at := now();
+    perform public.queue_email(new.user_id, 'ama', 'Your question has been answered', 'Your question in "Ask an expert" now has an answer.', 'portal/#community/ama');
+  end if;
+  return new;
+end $$;
+drop trigger if exists ama_answered on public.ama_questions;
+create trigger ama_answered before update of answer on public.ama_questions for each row execute function public.ama_answered();
+
+-- ---------------------------------------------------------------- Member directory (opt-in)
+alter table public.profiles add column if not exists listed boolean not null default false;
+alter table public.profiles add column if not exists city text check (city is null or char_length(city) <= 80);
+alter table public.profiles add column if not exists state text check (state is null or char_length(state) <= 60);
+alter table public.profiles add column if not exists interests text[] not null default '{}' check (cardinality(interests) <= 8);
+
+-- ---------------------------------------------------------------- Activity log (founders read it; nobody can change it)
+create table if not exists public.audit_log (
+  id        bigserial primary key,
+  at        timestamptz not null default now(),
+  actor     text,
+  action    text not null,
+  tbl       text not null,
+  row_id    text,
+  detail    jsonb
+);
+alter table public.audit_log enable row level security;
+drop policy if exists audit_founders on public.audit_log;
+create policy audit_founders on public.audit_log for select to authenticated using (public.is_founder());
+revoke all on public.audit_log from anon;
+revoke insert, update, delete, truncate on public.audit_log from authenticated;
+
+create or replace function public.audit_row() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare o jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
+        n jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
+        watch text[] := string_to_array(tg_argv[0], ',');
+        d jsonb := '{}'::jsonb; k text; label text;
+begin
+  if tg_op = 'UPDATE' then
+    foreach k in array watch loop
+      if (o->k) is distinct from (n->k) then
+        d := d || jsonb_build_object(k, case when k in ('minutes','body','notes','statement','answer') then to_jsonb('changed'::text)
+                                             else jsonb_build_object('from', o->k, 'to', n->k) end);
+      end if;
+    end loop;
+    if d = '{}'::jsonb then return new; end if;
+  end if;
+  label := coalesce(n->>tg_argv[1], o->>tg_argv[1]);
+  insert into public.audit_log (actor, action, tbl, row_id, detail)
+  values (coalesce(nullif(public.my_email(), ''), 'system'), lower(tg_op), tg_table_name,
+          coalesce(n->>'id', o->>'id', n->>'slug', o->>'slug'), jsonb_build_object('label', label) || d);
+  return coalesce(new, old);
+end $$;
+
+do $$
+declare t record;
+begin
+  for t in select * from (values
+    ('members', 'status,category,plan,paid_until,payment_ref,fee_deferred,member_no', 'full_name'),
+    ('founders', 'name,email,cabinet_role,founder_id', 'name'),
+    ('digests', 'status,title', 'title'),
+    ('posts', 'hidden,pinned', 'title'),
+    ('comments', 'hidden', 'id'),
+    ('meetings', 'minutes,minutes_status,title,starts_at', 'title'),
+    ('receipts', 'receipt_no', 'receipt_no'),
+    ('dept_reviews', 'status', 'institution'),
+    ('observership_apps', 'status', 'name'),
+    ('observerships', 'published,centre', 'centre'),
+    ('motions', 'status,title', 'title'),
+    ('elections', 'status', 'title'),
+    ('recordings', 'published,title', 'title'),
+    ('events', 'published,title', 'title'),
+    ('opportunities', 'published,title', 'title'),
+    ('announcements', 'published,title', 'title')) v(tbl, cols, lbl) loop
+    if to_regclass('public.' || t.tbl) is null then continue; end if;
+    execute format('drop trigger if exists audit_%1$s on public.%1$I', t.tbl);
+    execute format('create trigger audit_%1$s after insert or update or delete on public.%1$I for each row execute function public.audit_row(%2$L, %3$L)', t.tbl, t.cols, t.lbl);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------- Signed minutes
+alter table public.meetings add column if not exists minutes_status text not null default 'draft' check (minutes_status in ('draft','final'));
+create table if not exists public.minute_signatures (
+  meeting_id   uuid not null references public.meetings(id) on delete cascade,
+  founder      text not null,
+  name         text not null,
+  content_hash text not null,
+  signed_at    timestamptz not null default now(),
+  primary key (meeting_id, founder)
+);
+alter table public.minute_signatures enable row level security;
+drop policy if exists msig_read on public.minute_signatures;
+create policy msig_read on public.minute_signatures for select to authenticated using (public.is_founder());
+revoke all on public.minute_signatures from anon;
+revoke insert, update, delete on public.minute_signatures from authenticated;
+
+create or replace function public.sign_minutes(p_meeting uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare m public.meetings; f public.founders; h text;
+begin
+  if not public.is_founder() then raise exception 'Only founders can sign minutes.'; end if;
+  select * into m from public.meetings where id = p_meeting;
+  if m.id is null then raise exception 'That meeting was not found.'; end if;
+  if coalesce(trim(m.minutes), '') = '' then raise exception 'There are no minutes to sign yet.'; end if;
+  select * into f from public.founders where email = public.my_email();
+  h := md5(m.minutes);
+  insert into public.minute_signatures (meeting_id, founder, name, content_hash) values (p_meeting, f.email, f.name, h)
+    on conflict (meeting_id, founder) do update set content_hash = excluded.content_hash, signed_at = now(), name = excluded.name;
+  insert into public.audit_log (actor, action, tbl, row_id, detail) values (f.email, 'sign', 'meetings', p_meeting::text, jsonb_build_object('label', m.title, 'hash', h));
+  return h;
+end $$;
+revoke execute on function public.sign_minutes(uuid) from public, anon;
+grant execute on function public.sign_minutes(uuid) to authenticated;
+
+-- Once anyone has signed, the minutes can't change unless they are reopened (which removes the signatures, and is logged)
+create or replace function public.meetings_minutes_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.minutes is distinct from old.minutes and exists (select 1 from public.minute_signatures where meeting_id = old.id)
+     and current_setting('roar.reopen', true) is distinct from '1' then
+    raise exception 'These minutes have been signed. Reopen them first (this removes the signatures).';
+  end if;
+  return new;
+end $$;
+drop trigger if exists meetings_minutes_guard on public.meetings;
+create trigger meetings_minutes_guard before update on public.meetings for each row execute function public.meetings_minutes_guard();
+
+create or replace function public.reopen_minutes(p_meeting uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_founder() then raise exception 'Only founders can reopen minutes.'; end if;
+  delete from public.minute_signatures where meeting_id = p_meeting;
+  perform set_config('roar.reopen', '1', true);
+  update public.meetings set minutes_status = 'draft' where id = p_meeting;
+  insert into public.audit_log (actor, action, tbl, row_id, detail) values (public.my_email(), 'reopen', 'meetings', p_meeting::text, '{}'::jsonb);
+end $$;
+revoke execute on function public.reopen_minutes(uuid) from public, anon;
+grant execute on function public.reopen_minutes(uuid) to authenticated;
+
+-- ---------------------------------------------------------------- Bulk email
+create table if not exists public.bulk_emails (
+  id         uuid primary key default gen_random_uuid(),
+  subject    text not null,
+  body       text not null,
+  filters    jsonb not null default '{}'::jsonb,
+  recipients int not null,
+  sent_by    text,
+  sent_at    timestamptz not null default now()
+);
+alter table public.bulk_emails enable row level security;
+drop policy if exists bulk_read on public.bulk_emails;
+create policy bulk_read on public.bulk_emails for select to authenticated using (public.is_founder());
+revoke all on public.bulk_emails from anon;
+revoke insert, update, delete on public.bulk_emails from authenticated;
+
+create or replace function public.bulk_recipients(p_filters jsonb) returns table (user_id uuid, email text)
+language sql stable security definer set search_path = public as $$
+  select m.user_id, u.email from public.members m join auth.users u on u.id = m.user_id
+  where public.is_founder() and u.email not like '%.invalid'
+    and m.status = coalesce(nullif(p_filters->>'status', ''), 'approved')
+    and (coalesce(p_filters->>'category', '') = '' or m.category = p_filters->>'category')
+    and (coalesce(p_filters->>'state', '') = '' or m.state = p_filters->>'state')
+    and (coalesce(p_filters->>'plan', '') = '' or m.plan = p_filters->>'plan')
+$$;
+revoke execute on function public.bulk_recipients(jsonb) from public, anon, authenticated;
+
+create or replace function public.bulk_email_count(p_filters jsonb) returns int
+language sql stable security definer set search_path = public as $$ select count(*)::int from public.bulk_recipients(p_filters) where public.is_founder() $$;
+revoke execute on function public.bulk_email_count(jsonb) from public, anon;
+grant execute on function public.bulk_email_count(jsonb) to authenticated;
+
+create or replace function public.queue_bulk_email(p_subject text, p_body text, p_filters jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.is_founder() then raise exception 'Only the Founders'' Council can email members.'; end if;
+  if char_length(coalesce(trim(p_subject), '')) < 3 or char_length(coalesce(trim(p_body), '')) < 10 then raise exception 'Write a subject and a message.'; end if;
+  insert into public.email_outbox (to_user, to_email, kind, subject, body, link)
+    select r.user_id, r.email, 'bulk', left(p_subject, 200), left(p_body, 20000), 'portal/#home' from public.bulk_recipients(p_filters) r;
+  get diagnostics n = row_count;
+  insert into public.bulk_emails (subject, body, filters, recipients, sent_by) values (p_subject, p_body, coalesce(p_filters, '{}'::jsonb), n, public.my_email());
+  insert into public.audit_log (actor, action, tbl, row_id, detail) values (public.my_email(), 'send', 'bulk_emails', null, jsonb_build_object('label', p_subject, 'recipients', n, 'filters', p_filters));
+  return n;
+end $$;
+revoke execute on function public.queue_bulk_email(text, text, jsonb) from public, anon;
+grant execute on function public.queue_bulk_email(text, text, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------- Page counts and browser errors (no cookies, no personal data)
+create table if not exists public.page_views (
+  day   date not null default ((now() at time zone 'Asia/Kolkata')::date),
+  path  text not null,
+  views int not null default 0,
+  primary key (day, path)
+);
+alter table public.page_views enable row level security;
+drop policy if exists pv_founders on public.page_views;
+create policy pv_founders on public.page_views for select to authenticated using (public.is_founder());
+revoke all on public.page_views from anon;
+revoke insert, update, delete on public.page_views from authenticated;
+
+create or replace function public.count_view(p_path text) returns void
+language plpgsql security definer set search_path = public as $$
+declare p text := lower(left(coalesce(p_path, '/'), 120));
+begin
+  if p !~ '^/[a-z0-9/._-]*$' then return; end if;
+  insert into public.page_views (path, views) values (p, 1)
+    on conflict (day, path) do update set views = least(public.page_views.views + 1, 1000000);
+end $$;
+revoke execute on function public.count_view(text) from public;
+grant execute on function public.count_view(text) to anon, authenticated;
+
+create table if not exists public.client_errors (
+  id      bigserial primary key,
+  at      timestamptz not null default now(),
+  path    text,
+  message text,
+  source  text,
+  agent   text
+);
+alter table public.client_errors enable row level security;
+drop policy if exists ce_founders on public.client_errors;
+drop policy if exists ce_founders_del on public.client_errors;
+create policy ce_founders on public.client_errors for select to authenticated using (public.is_founder());
+create policy ce_founders_del on public.client_errors for delete to authenticated using (public.is_founder());
+revoke all on public.client_errors from anon;
+revoke insert, update on public.client_errors from authenticated;
+
+create or replace function public.log_client_error(p_path text, p_message text, p_source text, p_agent text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.client_errors where at > now() - interval '1 day') >= 500 then return; end if;
+  insert into public.client_errors (path, message, source, agent)
+  values (left(p_path, 200), left(p_message, 500), left(p_source, 300), left(p_agent, 200));
+end $$;
+revoke execute on function public.log_client_error(text, text, text, text) from public;
+grant execute on function public.log_client_error(text, text, text, text) to anon, authenticated;
+
+-- ---------------------------------------------------------------- Council reports
+create or replace function public.council_report(p_from date, p_to date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when not public.is_founder() then null else jsonb_build_object(
+    'members', (select jsonb_build_object(
+        'approved', count(*) filter (where status = 'approved'),
+        'pending', count(*) filter (where status in ('submitted','under_review')),
+        'lapsed', count(*) filter (where status = 'lapsed'),
+        'joined_in_period', count(*) filter (where status = 'approved' and approved_at::date between p_from and p_to),
+        'renewals_due_30d', count(*) filter (where status = 'approved' and plan = 'annual' and paid_until between (now() at time zone 'Asia/Kolkata')::date and (now() at time zone 'Asia/Kolkata')::date + 30)) from public.members),
+    'by_state', (select coalesce(jsonb_object_agg(coalesce(state, 'Not given'), n), '{}'::jsonb) from (select state, count(*) n from public.members where status = 'approved' group by state) s),
+    'by_category', (select coalesce(jsonb_object_agg(coalesce(category, 'none'), n), '{}'::jsonb) from (select category, count(*) n from public.members where status = 'approved' group by category) s),
+    'by_month', (select coalesce(jsonb_object_agg(m, n), '{}'::jsonb) from (select to_char(approved_at, 'YYYY-MM') m, count(*) n from public.members where approved_at::date between p_from and p_to group by 1) s),
+    'fees_inr', (select coalesce(sum(amount_inr), 0) from public.receipts where issued_at::date between p_from and p_to),
+    'academy', (select jsonb_build_object('active_members', count(distinct user_id), 'answers', coalesce(sum(answers), 0), 'notes', coalesce(sum(notes), 0)) from public.academy_activity where day between p_from and p_to),
+    'events', (select jsonb_build_object('roar_events', count(*) filter (where roar_event), 'listed', count(*)) from public.events where published and starts_on between p_from and p_to),
+    'attendance', (select count(*) from public.attendance a join public.events e on e.id = a.event_id where e.starts_on between p_from and p_to),
+    'recordings_completed', (select count(*) from public.recording_views where completed_at::date between p_from and p_to),
+    'community', (select jsonb_build_object('posts', count(*), 'authors', count(distinct author_id)) from public.posts where created_at::date between p_from and p_to),
+    'mentorship', (select jsonb_build_object('requests', count(*), 'accepted', count(*) filter (where status = 'accepted')) from public.mentorship_requests where created_at::date between p_from and p_to),
+    'observerships', (select jsonb_build_object('applications', count(*), 'accepted', count(*) filter (where status = 'accepted')) from public.observership_apps where created_at::date between p_from and p_to),
+    'digests_sent', (select count(*) from public.digests where status = 'queued' and queued_at::date between p_from and p_to),
+    'emails_queued', (select count(*) from public.email_outbox where created_at::date between p_from and p_to),
+    'page_views', (select coalesce(sum(views), 0) from public.page_views where day between p_from and p_to),
+    'top_pages', (select coalesce(jsonb_agg(jsonb_build_object('path', path, 'views', v) order by v desc), '[]'::jsonb) from (select path, sum(views) v from public.page_views where day between p_from and p_to group by path order by 2 desc limit 10) s),
+    'errors_7d', (select count(*) from public.client_errors where at > now() - interval '7 days')
+  ) end
+$$;
+revoke execute on function public.council_report(date, date) from public, anon;
+grant execute on function public.council_report(date, date) to authenticated;
+
+-- A chapter for every state and union territory (PART 20, continued)
+insert into public.groups (slug, kind, name, state)
+select 'chapter-' || trim(both '-' from regexp_replace(replace(lower(s), '&', 'and'), '[^a-z0-9]+', '-', 'g')), 'chapter', s || ' chapter', s
+from unnest(array['Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal']) s
+on conflict (slug) do nothing;

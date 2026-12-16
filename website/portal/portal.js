@@ -249,19 +249,25 @@
       drawTabs();
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
+      const X = window.ROAR_EXTRAS;
+      if (X && X.handles(tab, route()[1])) return X.view(portalCtx, tab, route().slice(1));
       if (tab === 'academy') {
         if (!window.ROAR_ACADEMY) throw new Error('The Academy failed to load. Refresh the page.');
         return window.ROAR_ACADEMY.view(portalCtx, route().slice(1));
       }
       if (['home', 'learning', 'mentorship', 'settings'].includes(tab)) {
         if (!window.ROAR_HUB) throw new Error('My ROAR failed to load. Refresh the page.');
-        return window.ROAR_HUB.view(portalCtx, tab, route().slice(1));
+        await window.ROAR_HUB.view(portalCtx, tab, route().slice(1));
+        if (X && tab === 'learning') X.decorate(portalCtx, tab);
+        return;
       }
-      if (tab === 'careers') return careersView();
+      if (tab === 'careers') { await careersView(); if (X) X.decorate(portalCtx, tab); return; }
       if (tab === 'welfare') return welfareView();
       if (tab === 'community') {
         if (!window.ROAR_COMMUNITY) throw new Error('Community failed to load. Refresh the page.');
-        return window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));
+        await window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));
+        if (X && !route()[1]) X.decorate(portalCtx, tab);
+        return;
       }
       member = await API.me(sess);
       if (!member) return (await API.membershipOpen()) ? wizard() : closedView();
