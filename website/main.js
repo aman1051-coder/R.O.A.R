@@ -23,3 +23,9 @@ document.addEventListener('click', e => { if (e.target.closest('[data-signup]'))
 // Current year in footer
 const year = document.getElementById('year');
 if (year) year.textContent = new Date().getFullYear();
+
+// Invite links (membership.html?ref=CODE): remember who invited this visitor for their application
+try {
+  const ref = new URLSearchParams(location.search).get('ref');
+  if (ref && /^[A-Fa-f0-9]{8}$/.test(ref)) localStorage.setItem('roar-ref', JSON.stringify(ref.toUpperCase()));
+} catch (e) { /* private mode */ }

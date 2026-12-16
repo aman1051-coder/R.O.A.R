@@ -2171,3 +2171,149 @@ begin
 end $$;
 revoke execute on function public.queue_digest(uuid) from public, anon;
 grant execute on function public.queue_digest(uuid) to authenticated;
+
+
+-- =====================================================================
+-- PART 19: Renewal reminders, payment receipts and referrals
+-- * Receipts: a numbered receipt is issued automatically whenever a
+--   membership payment is recorded (by the Treasurer or online).
+-- * Renewal reminders: annual members get an email 30 days and 7 days
+--   before their membership ends, and on the day it ends. A daily job
+--   (pg_cron, if available) queues them; founders can also run it.
+-- * Referrals: each account has an invite code; applications made from
+--   an invite link record who invited them.
+-- Safe to run again.
+-- =====================================================================
+create or replace function public.fee_for(p_plan text) returns int
+language sql immutable as $$ select case p_plan when 'annual' then 500 when 'lifetime' then 5000 when 'founding' then 1000 else null end $$;
+
+create sequence if not exists public.receipt_no_seq;
+create table if not exists public.receipts (
+  id           uuid primary key default gen_random_uuid(),
+  receipt_no   text not null unique,
+  member_id    uuid references public.members(id) on delete set null,
+  user_id      uuid references auth.users(id) on delete set null,
+  name         text not null,
+  member_no    text,
+  plan         text not null,
+  amount_inr   int not null check (amount_inr >= 0),
+  period_until date,
+  payment_ref  text,
+  issued_at    timestamptz not null default now(),
+  issued_by    text
+);
+alter table public.receipts enable row level security;
+drop policy if exists receipts_read on public.receipts;
+create policy receipts_read on public.receipts for select to authenticated using (user_id = auth.uid() or public.is_founder());
+revoke all on public.receipts from anon;
+revoke insert, update, delete on public.receipts from authenticated;
+
+create or replace function public.issue_receipt() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.payment_ref is null or new.payment_ref is not distinct from old.payment_ref or new.fee_deferred then return new; end if;
+  insert into public.receipts (receipt_no, member_id, user_id, name, member_no, plan, amount_inr, period_until, payment_ref, issued_by)
+  values ('ROAR-R-' || to_char(now() at time zone 'Asia/Kolkata', 'YYYY') || '-' || lpad(nextval('public.receipt_no_seq')::text, 4, '0'),
+          new.id, new.user_id, new.full_name, new.member_no, new.plan, coalesce(public.fee_for(new.plan), 0),
+          case when new.plan = 'annual' then new.paid_until else null end, new.payment_ref,
+          coalesce(nullif(public.my_email(), ''), 'online payment'));
+  return new;
+end $$;
+drop trigger if exists members_receipt on public.members;
+create trigger members_receipt after update of payment_ref on public.members
+  for each row execute function public.issue_receipt();
+
+-- ---- Renewal reminders
+create table if not exists public.renewal_reminders (
+  member_id  uuid not null references public.members(id) on delete cascade,
+  paid_until date not null,
+  kind       text not null check (kind in ('30d', '7d', '0d')),
+  sent_at    timestamptz not null default now(),
+  primary key (member_id, paid_until, kind)
+);
+alter table public.renewal_reminders enable row level security;
+drop policy if exists renewal_reminders_founders on public.renewal_reminders;
+create policy renewal_reminders_founders on public.renewal_reminders for select to authenticated using (public.is_founder());
+revoke all on public.renewal_reminders from anon;
+
+create or replace function public.queue_renewal_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; today date := (now() at time zone 'Asia/Kolkata')::date; k text;
+begin
+  if auth.uid() is not null and not public.is_founder() then raise exception 'Only the Founders'' Council can run this.'; end if;
+  for r in select m.* from public.members m
+           where m.status = 'approved' and m.plan = 'annual' and not m.fee_deferred and m.user_id is not null
+             and m.paid_until between today and today + 30 loop
+    k := case when r.paid_until = today then '0d' when r.paid_until <= today + 7 then '7d' else '30d' end;
+    if exists (select 1 from public.renewal_reminders x where x.member_id = r.id and x.paid_until = r.paid_until and x.kind = k) then continue; end if;
+    insert into public.renewal_reminders (member_id, paid_until, kind) values (r.id, r.paid_until, k);
+    perform public.queue_email(r.user_id, 'renewal',
+      case k when '0d' then 'Your ROAR membership ends today' else 'Your ROAR membership ends on ' || to_char(r.paid_until, 'FMDD FMMonth YYYY') end,
+      'Dear ' || r.full_name || E',\n\nYour annual ROAR membership (' || coalesce(r.member_no, '') || ') runs until ' || to_char(r.paid_until, 'FMDD FMMonth YYYY')
+        || E'. Renew in My ROAR to keep your access to the full Academy, your certificate and your vote.\n\n'
+        || E'The annual fee is ₹500. Membership lapses if it is not renewed within three months of the end date.',
+      'portal/#membership');
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.queue_renewal_reminders() from public, anon;
+grant execute on function public.queue_renewal_reminders() to authenticated;
+
+-- ---- Referrals
+alter table public.members add column if not exists referred_by text check (referred_by is null or referred_by ~ '^[A-F0-9]{8}$');
+
+create or replace function public.referral_code_for(p_user uuid) returns text
+language sql immutable as $$ select upper(substr(md5(p_user::text || ':roar-invite'), 1, 8)) $$;
+revoke execute on function public.referral_code_for(uuid) from public, anon, authenticated;
+
+create or replace function public.members_referral_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    if not public.is_founder() then new.referred_by := old.referred_by; end if;
+    return new;
+  end if;
+  new.referred_by := upper(nullif(trim(new.referred_by), ''));
+  if new.referred_by is not null and (
+       new.referred_by = public.referral_code_for(auth.uid())
+       or not exists (select 1 from auth.users u where public.referral_code_for(u.id) = new.referred_by)) then
+    new.referred_by := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists members_referral on public.members;
+create trigger members_referral before insert or update on public.members
+  for each row execute function public.members_referral_guard();
+
+create or replace function public.my_referrals() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('code', public.referral_code_for(auth.uid()),
+    'applied', (select count(*) from public.members m where m.referred_by = public.referral_code_for(auth.uid())),
+    'approved', (select count(*) from public.members m where m.referred_by = public.referral_code_for(auth.uid()) and m.status = 'approved'))
+  where auth.uid() is not null
+$$;
+revoke execute on function public.my_referrals() from public, anon;
+grant execute on function public.my_referrals() to authenticated;
+
+-- ---- Daily jobs (renewal reminders), scheduled with pg_cron where the database has it
+create or replace function public.daily_jobs() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.queue_renewal_reminders();
+end $$;
+revoke execute on function public.daily_jobs() from public, anon, authenticated;
+
+do $$
+begin
+  begin
+    create extension if not exists pg_cron;
+  exception when others then
+    raise notice 'pg_cron is not available here; run public.queue_renewal_reminders() from the console instead';
+    return;
+  end;
+  perform cron.unschedule(jobid) from cron.job where jobname = 'roar-daily';
+  perform cron.schedule('roar-daily', '30 2 * * *', 'select public.daily_jobs()');   -- 08:00 IST
+exception when others then
+  raise notice 'Could not schedule the daily job: %', sqlerrm;
+end $$;

@@ -103,6 +103,34 @@
       if (error) throw error;
       return data;
     },
+    async payReceipts(m) {
+      if (!LIVE) {
+        // Demo: one receipt for the payment the Treasurer recorded
+        if (!m.payment_ref || m.fee_deferred) return [];
+        return [{ receipt_no: 'ROAR-R-' + (m.approved_at || m.created_at).slice(0, 4) + '-0001', name: m.full_name, member_no: m.member_no, plan: m.plan,
+          amount_inr: (R.FEES || {})[m.plan] || 0, period_until: m.plan === 'annual' ? m.paid_until : null, payment_ref: m.payment_ref, issued_at: m.approved_at || m.created_at }];
+      }
+      const { data, error } = await sb.from('receipts').select('*').order('issued_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    async referrals(sess) {
+      if (!LIVE) {
+        let h = 0; for (const c of String(sess.email)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+        const code = h.toString(16).toUpperCase().padStart(8, '0').slice(0, 8);
+        const mine = Demo.s.members.filter(x => x.referred_by === code);
+        return { code, applied: mine.length, approved: mine.filter(x => x.status === 'approved').length };
+      }
+      const { data, error } = await sb.rpc('my_referrals');
+      if (error) throw error;
+      return data;
+    },
+    async certificateNo(m) {
+      if (!LIVE) return R.demoCertificateNo(m);
+      const { data, error } = await sb.rpc('my_membership_certificate');
+      if (error) throw error;
+      return data;
+    },
     async update(m, patch) {
       if (!LIVE) { Object.assign(Demo.s.members.find(x => x.id === m.id), patch); Demo.save(); return; }
       const { error } = await sb.from('members').update(patch).eq('id', m.id);
@@ -653,6 +681,7 @@
           pg_start: d.pg_start || null, pg_completion: d.pg_completion || null,
           id_card_path, proof_path, plan: d.plan, fee_deferral_requested: !!d.fee_deferral_requested,
           declarations_at: new Date().toISOString(), redeclared_at: new Date().toISOString(),
+          referred_by: (store.get('roar-ref') || '').toUpperCase().slice(0, 8) || null,
         }, sess);
         store.del(DRAFT_KEY); files = { id_card: null, proof: null };
         toast('Application submitted');
@@ -679,6 +708,64 @@
       });
       rz.open();
     } catch (e) { fail(e); btn.disabled = false; btn.textContent = 'Pay online'; }
+  }
+
+  // ---- Receipts, QR code and card image
+  function printReceipt(r) {
+    const w = window.open('', '_blank');
+    if (!w) { toast('Allow pop-ups for this site to print.', true); return; }
+    const plan = R.PLAN_LABEL[r.plan] ? R.PLAN_LABEL[r.plan].split(' (')[0] : r.plan;
+    w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${esc(r.receipt_no)}</title><style>
+      body{font:14px/1.5 "IBM Plex Sans",Arial,sans-serif;color:#15233f;max-width:640px;margin:40px auto;padding:0 24px}
+      h1{font-size:22px;margin:0}table{width:100%;border-collapse:collapse;margin:24px 0}td{padding:8px 0;border-bottom:1px solid #dde3ea}td:first-child{color:#5b6b80;width:40%}
+      .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #15233f;padding-bottom:16px}.small{font-size:12px;color:#5b6b80}</style></head><body>
+      <div class="top"><div><h1>Receipt</h1><div class="small">Rising Oncologists' Alliance in Radiation Oncology (ROAR), India</div></div><div style="text-align:right"><b>${esc(r.receipt_no)}</b><br><span class="small">${esc(fmt(r.issued_at))}</span></div></div>
+      <table><tr><td>Received from</td><td>${esc(r.name)}</td></tr><tr><td>Member number</td><td>${esc(r.member_no || '')}</td></tr>
+      <tr><td>For</td><td>${esc(plan)} membership${r.period_until ? ', valid until ' + esc(fmt(r.period_until)) : ''}</td></tr>
+      <tr><td>Amount</td><td><b>₹${esc(r.amount_inr)}</b></td></tr><tr><td>Payment reference</td><td>${esc(r.payment_ref || '')}</td></tr></table>
+      <p class="small">This receipt was issued electronically by ROAR and does not need a signature.</p>
+      <script>window.onload=function(){window.print()}<\/script></body></html>`);
+    w.document.close();
+  }
+  async function qrMatrix(text) {
+    if (!window.qrcode) await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+      s.integrity = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
+      s.crossOrigin = 'anonymous'; s.onload = res; s.onerror = () => rej(new Error('QR library did not load'));
+      document.head.appendChild(s);
+    });
+    const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+    const n = q.getModuleCount();
+    return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => q.isDark(r, c)));
+  }
+  function qrSvg(mx) {
+    const n = mx.length, q = 2;
+    let d = '';
+    mx.forEach((row, r) => row.forEach((on, c) => { if (on) d += `M${c + q} ${r + q}h1v1h-1z`; }));
+    return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#15233f"/></svg>`;
+  }
+  function saveCardImage(m, qr, approved, paid, isFounder) {
+    const W = 1012, H = 638, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, W, H); grad.addColorStop(0, '#15233f'); grad.addColorStop(1, '#22365c');
+    g.fillStyle = grad; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 36) : g.rect(0, 0, W, H); g.fill();
+    g.fillStyle = '#fff'; g.font = '600 46px "IBM Plex Sans", Arial, sans-serif'; g.fillText('ROAR', 56, 92);
+    g.fillStyle = '#e8792b'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText("RISING ONCOLOGISTS' ALLIANCE IN RADIATION ONCOLOGY · INDIA", 56, 128);
+    if (m.plan === 'founding') { g.fillStyle = '#e8792b'; g.font = '600 22px "IBM Plex Sans", Arial, sans-serif'; g.fillText('FOUNDING MEMBER', W - 300, 92); }
+    g.fillStyle = '#fff'; g.font = '600 54px "IBM Plex Sans", Arial, sans-serif'; g.fillText(m.full_name, 56, 340, W - 340);
+    g.fillStyle = '#c9d3e2'; g.font = '400 26px "IBM Plex Sans", Arial, sans-serif'; g.fillText(R.CATEGORY_LABEL[m.category] || '', 56, 386, W - 340);
+    const cell = (label, val, x) => { g.fillStyle = '#9fb0c8'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText(label.toUpperCase(), x, 500);
+      g.fillStyle = '#fff'; g.font = '600 32px "IBM Plex Sans", Arial, sans-serif'; g.fillText(val, x, 542); };
+    cell('Member no.', m.member_no || '', 56);
+    cell('Valid until', m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment'), 330);
+    if (qr) {
+      const n = qr.length, size = 220, s = size / (n + 4), x0 = W - 56 - size, y0 = H - 56 - size;
+      g.fillStyle = '#fff'; g.fillRect(x0, y0, size, size); g.fillStyle = '#15233f';
+      qr.forEach((row, r) => row.forEach((on, c) => { if (on) g.fillRect(x0 + (c + 2) * s, y0 + (r + 2) * s, Math.ceil(s), Math.ceil(s)); }));
+    }
+    cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `roar-card-${(m.member_no || 'member').toLowerCase()}.png`; a.click(); }, 'image/png');
   }
 
   async function dashboard() {
@@ -716,7 +803,10 @@
         <div>Valid until<b>${!approved ? '—' : m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment')}</b></div>
         <div>Vote<b>${approved && isFounder ? 'For life' : approved && w && today >= w.from && today <= w.until && ['resident', 'young_ro'].includes(m.category) ? 'Yes' : 'No'}</b></div>
       </div>
-    </div>`;
+      ${approved ? '<div class="mc-qr" id="mc-qr" aria-hidden="true"></div>' : ''}
+    </div>
+    ${approved ? `<div class="mcard-actions"><button class="btn btn-glass small" type="button" id="card-png">Save card as image</button>
+      <span class="muted">The QR code opens your membership certificate, so anyone can check that the card is genuine.</span></div>` : ''}`;
 
     const payPanel = !approved ? '' : `<div class="panel glass">
       <h2>Membership &amp; payment</h2>
@@ -725,9 +815,19 @@
       ${!paid && !m.fee_deferred && approved && LIVE && cfg.payments && cfg.payments.razorpayKeyId
         ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay ₹${esc((R.FEES || {})[m.plan] || '')} online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
         : !paid && !m.fee_deferred ? `<div class="notice" style="margin-top:14px">The Treasurer will email you payment details. Quote your member number <b>${esc(m.member_no)}</b> with your payment.</div>` : ''}
-      ${m.plan === 'annual' && paid && m.paid_until <= R.addMonths(today, 1) ? '<div class="notice warn" style="margin-top:14px">Your membership is due for renewal within a month.</div>' : ''}
+      ${m.plan === 'annual' && m.paid_until && m.paid_until <= R.addMonths(today, 1) ? `<div class="notice warn" style="margin-top:14px">${m.paid_until < today ? `Your membership ended on ${fmt(m.paid_until)}. Renew within three months of that date to keep it.` : `Your membership ends on ${fmt(m.paid_until)}.`}
+        ${LIVE && cfg.payments && cfg.payments.razorpayKeyId ? '<div style="margin-top:10px"><button class="btn btn-primary small" id="pay-online" type="button">Renew online for ₹' + esc((R.FEES || {}).annual) + '</button></div>'
+          : `<br>To renew, pay ₹${esc((R.FEES || {}).annual)} as the Treasurer's email describes, quoting your member number <b>${esc(m.member_no)}</b>. Your receipt appears here once the payment is recorded.`}</div>` : ''}
       <div class="mcert-row" id="mcert-row"></div>
     </div>`;
+
+    const payReceipts = approved ? await API.payReceipts(m).catch(() => []) : [];
+    const receiptsPanel = !payReceipts.length ? '' : `<div class="panel glass" id="receipts">
+      <h2>Receipts</h2>
+      ${payReceipts.map((r, i) => `<div class="hub-row"><div><b>${esc(r.receipt_no)}</b><div class="when">${fmt(r.issued_at)} · ₹${esc(r.amount_inr)} · ${esc(R.PLAN_LABEL[r.plan] ? R.PLAN_LABEL[r.plan].split(' (')[0] : r.plan)}${r.period_until ? ' · until ' + fmt(r.period_until) : ''}</div></div>
+        <button class="btn btn-glass small" type="button" data-receipt="${i}">Print</button></div>`).join('')}
+    </div>`;
+    const invitePanel = `<div class="panel glass" id="invite"><h2>Invite a colleague</h2><p class="muted" style="margin:0">Loading your invite link…</p></div>`;
 
     const vwPanel = !w || m.applying_as === 'honorary' ? '' : (() => {
       const span = Date.parse(w.until) - Date.parse(m.pg_start);
@@ -801,8 +901,8 @@
         <button class="btn btn-glass small" id="out">Sign out</button>
       </div>
       <div class="dash">
-        <div>${statusPanel}${card}${payPanel}${profilePanel}</div>
-        <div>${vwPanel}${ballotsPanel}</div>
+        <div>${statusPanel}${card}${payPanel}${receiptsPanel}${profilePanel}</div>
+        <div>${invitePanel}${vwPanel}${ballotsPanel}</div>
       </div>`;
 
     $('#out').addEventListener('click', async () => { await API.signOut(); render(); });
@@ -816,6 +916,35 @@
       if (no) certRow.innerHTML = `<h3>Membership certificate</h3><p class="muted">A printable certificate with your name and member number. Anyone can check it online with the number <b>${esc(no)}</b>.</p>
         <a class="btn btn-glass small" href="../certificate.html?no=${encodeURIComponent(no)}${LIVE ? "" : "&offline"}" target="_blank" rel="noopener">Open my certificate</a>`;
     })().catch(err => console.warn('certificate', err));
+
+    // Receipts: print one in a new window
+    root.querySelectorAll('[data-receipt]').forEach(b => b.addEventListener('click', () => printReceipt(payReceipts[+b.dataset.receipt])));
+
+    // Invite a colleague
+    (async () => {
+      const r = await API.referrals(sess);
+      const link = new URL('../membership.html?ref=' + r.code, location.href).href;
+      const text = 'I am a member of ROAR, the national body for radiation oncology residents and young radiation oncologists in India. Join here: ' + link;
+      $('#invite').innerHTML = `<h2>Invite a colleague</h2>
+        <p style="margin:0 0 10px">Share your link. Applications made from it are counted here.</p>
+        <div class="invite-link"><input readonly value="${esc(link)}" aria-label="Your invite link" id="inv-link"><button class="btn btn-glass small" type="button" id="inv-copy">Copy</button></div>
+        <p style="margin:10px 0 0"><a class="btn btn-glass small" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+          <a class="btn btn-glass small" href="mailto:?subject=${encodeURIComponent('Join ROAR')}&body=${encodeURIComponent(text)}">Email</a></p>
+        <p class="muted" style="margin:12px 0 0">${r.applied ? `${r.applied} ${r.applied === 1 ? 'colleague has' : 'colleagues have'} applied from your link; ${r.approved} approved.` : 'Nobody has applied from your link yet.'}</p>`;
+      $('#inv-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { $('#inv-link').select(); } });
+    })().catch(err => { const el = $('#invite'); if (el) el.remove(); console.warn('invite', err); });
+
+    // QR code on the card, and the card as an image
+    if (approved) (async () => {
+      const no = await API.certificateNo(m);
+      if (!no) return;
+      const url = new URL('../certificate.html?no=' + encodeURIComponent(no), location.href).href;
+      const qr = await qrMatrix(url);
+      const holder = $('#mc-qr');
+      if (holder && qr) holder.innerHTML = qrSvg(qr);
+      const btn = $('#card-png');
+      if (btn) btn.addEventListener('click', () => saveCardImage(m, qr, approved, paid, isFounder));
+    })().catch(err => console.warn('card qr', err));
 
     const af = $('#appeal-form');
     if (af) af.addEventListener('submit', async e => {

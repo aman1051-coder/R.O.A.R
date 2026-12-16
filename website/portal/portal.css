@@ -255,3 +255,13 @@ a.hub-tile:hover { border-color: rgba(var(--fg), .28); }
 .hub-digest summary { cursor: pointer; color: var(--text); }
 .hub-digest-text { white-space: pre-line; font-size: .9rem; margin-top: 10px; max-height: 420px; overflow: auto; }
 .hub-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid rgba(240,138,60,.45); font-size: .9rem; }
+
+/* Membership card QR code, receipts and invite link */
+.mcard .mc-qr { position: absolute; right: 22px; bottom: 22px; width: 92px; height: 92px; background: #fff; border-radius: 8px; padding: 4px; z-index: 1; }
+.mcard .mc-qr svg { width: 100%; height: 100%; display: block; }
+.mcard-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 22px; font-size: .88rem; }
+.invite-link { display: flex; gap: 8px; }
+.invite-link input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line, #d5dce6); border-radius: 8px; background: var(--bg, #fff); color: inherit; }
+@media (max-width: 520px) { .mcard .mc-qr { width: 70px; height: 70px; right: 14px; bottom: 14px; } }
+.mcard:has(.mc-qr) .mc-name, .mcard:has(.mc-qr) .mc-cat, .mcard:has(.mc-qr) .mc-row { margin-right: 112px; }
+@media (max-width: 520px) { .mcard:has(.mc-qr) .mc-name, .mcard:has(.mc-qr) .mc-cat, .mcard:has(.mc-qr) .mc-row { margin-right: 84px; } }
