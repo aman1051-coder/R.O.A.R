@@ -190,7 +190,7 @@
 
   // My ROAR: the tabs of the members' area. Home, Learning, Mentorship and Settings live in hub.js,
   // Community in community.js; Membership (application, card, ballots), Careers and Welfare are here.
-  const TABS = [['home', 'Home'], ['academy', 'Academy'], ['logbook', 'Logbook'], ['membership', 'Membership'], ['community', 'Community'], ['learning', 'Learning'], ['careers', 'Careers'],
+  const TABS = [['home', 'Home'], ['academy', 'Academy'], ['membership', 'Membership'], ['community', 'Community'], ['learning', 'Learning'], ['careers', 'Careers'],
     ['mentorship', 'Mentorship'], ['welfare', 'Welfare'], ['settings', 'Settings']];
   const ALIAS = { education: 'learning', '': 'home' };   // older links
   const tabsEl = document.getElementById('portal-tabs');
@@ -225,7 +225,7 @@
         if (!window.ROAR_ACADEMY) throw new Error('The Academy failed to load. Refresh the page.');
         return window.ROAR_ACADEMY.view(portalCtx, route().slice(1));
       }
-      if (['home', 'learning', 'mentorship', 'settings', 'logbook'].includes(tab)) {
+      if (['home', 'learning', 'mentorship', 'settings'].includes(tab)) {
         if (!window.ROAR_HUB) throw new Error('My ROAR failed to load. Refresh the page.');
         return window.ROAR_HUB.view(portalCtx, tab, route().slice(1));
       }
@@ -490,7 +490,7 @@
 
   function wantedSection() {
     const t = location.hash.replace('#', '');
-    const label = { academy: 'ROAR Academy', logbook: 'Training logbook', education: 'Learning', learning: 'Learning', careers: 'Careers', welfare: 'Welfare', community: 'ROAR Community', mentorship: 'Mentorship', settings: 'Settings', home: 'My ROAR' }[t.split('/')[0]];
+    const label = { academy: 'ROAR Academy', education: 'Learning', learning: 'Learning', careers: 'Careers', welfare: 'Welfare', community: 'ROAR Community', mentorship: 'Mentorship', settings: 'Settings', home: 'My ROAR' }[t.split('/')[0]];
     return label ? `<div class="notice">${label} is for members. Sign in, or create a free account, to continue.</div>` : '';
   }
 
@@ -726,6 +726,7 @@
         ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay ₹${esc((R.FEES || {})[m.plan] || '')} online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
         : !paid && !m.fee_deferred ? `<div class="notice" style="margin-top:14px">The Treasurer will email you payment details. Quote your member number <b>${esc(m.member_no)}</b> with your payment.</div>` : ''}
       ${m.plan === 'annual' && paid && m.paid_until <= R.addMonths(today, 1) ? '<div class="notice warn" style="margin-top:14px">Your membership is due for renewal within a month.</div>' : ''}
+      <div class="mcert-row" id="mcert-row"></div>
     </div>`;
 
     const vwPanel = !w || m.applying_as === 'honorary' ? '' : (() => {
@@ -805,6 +806,16 @@
       </div>`;
 
     $('#out').addEventListener('click', async () => { await API.signOut(); render(); });
+
+    // Membership certificate: the number has a check code, so it comes from the database
+    const certRow = $('#mcert-row');
+    if (certRow && m.status === 'approved') (async () => {
+      let no = null;
+      if (LIVE) { const { data, error } = await sb.rpc('my_membership_certificate'); if (error) throw error; no = data; }
+      else no = R.demoCertificateNo(m);
+      if (no) certRow.innerHTML = `<h3>Membership certificate</h3><p class="muted">A printable certificate with your name and member number. Anyone can check it online with the number <b>${esc(no)}</b>.</p>
+        <a class="btn btn-glass small" href="../certificate.html?no=${encodeURIComponent(no)}${LIVE ? "" : "&offline"}" target="_blank" rel="noopener">Open my certificate</a>`;
+    })().catch(err => console.warn('certificate', err));
 
     const af = $('#appeal-form');
     if (af) af.addEventListener('submit', async e => {

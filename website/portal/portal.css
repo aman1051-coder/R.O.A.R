@@ -247,19 +247,11 @@ a.hub-tile:hover { border-color: rgba(var(--fg), .28); }
 .hub-steps span { color: var(--muted); font-size: .82rem; }
 @media (max-width: 960px) { .hub-steps { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .hub-steps { grid-template-columns: 1fr; } }
-
-/* Training logbook */
-.hub-list { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
-.hub-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.hub-table th, .hub-table td { padding: 8px; text-align: left; border-bottom: 1px solid rgba(var(--fg), .1); white-space: nowrap; }
-.hub-table thead th { color: var(--muted); font-weight: 600; font-size: .78rem; }
-.hub-table tbody th { color: var(--text); font-weight: 600; }
-.hub-table td { text-align: center; }
-.hub-row-acts { display: flex; gap: 12px; flex: none; }
-.hub-filters { margin: 0 0 8px; }
-.hub-filters > div { display: grid; gap: 4px; }
-.hub-filters label { font-size: .78rem; color: var(--muted); }
-.hub-log-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; align-items: start; }
-.hub-log-grid > div { min-width: 0; }
-@media (max-width: 1100px) { .hub-log-grid { grid-template-columns: minmax(0, 1fr); } }
-.hub-table thead th { white-space: normal; vertical-align: bottom; }
+.mcert-row:not(:empty) { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(var(--fg), .1); }
+.mcert-row h3 { margin: 0 0 4px; font-size: 1rem; }
+.mcert-row p { margin: 0 0 10px; font-size: .9rem; }
+.hub-digest details { border-top: 1px solid rgba(var(--fg), .1); padding: 10px 0; }
+.hub-digest details:first-of-type { border-top: 0; padding-top: 0; }
+.hub-digest summary { cursor: pointer; color: var(--text); }
+.hub-digest-text { white-space: pre-line; font-size: .9rem; margin-top: 10px; max-height: 420px; overflow: auto; }
+.hub-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid rgba(240,138,60,.45); font-size: .9rem; }

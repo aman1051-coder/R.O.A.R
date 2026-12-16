@@ -2068,39 +2068,106 @@ revoke all on public.academy_activity, public.academy_saved, public.academy_pref
 
 
 -- =====================================================================
--- PART 18: Training logbook (members only)
--- Each member records their own contours, plans, brachytherapy and
--- procedures. Only approved members and founders can add or change
--- entries; anyone keeps read and delete access to their own entries
--- (so a lapsed member never loses their record). No patient details.
+-- PART 18: Membership certificate and the quarterly ROAR digest
+-- * Every approved member can print a membership certificate. Its number
+--   (e.g. ROAR-M0001-3F9A2C) includes a check code, so nobody can list
+--   members by guessing member numbers.
+-- * The Founders' Council writes a digest every three months; approved
+--   members get it by email (they can opt out in Settings) and can read
+--   past digests in My ROAR.
+-- * Removes the training logbook table from an earlier draft.
 -- Safe to run again.
 -- =====================================================================
-create table if not exists public.logbook_entries (
-  id         uuid primary key default gen_random_uuid(),
-  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  done_on    date not null,
-  category   text not null check (category in ('Contouring','Planning','Simulation','Brachytherapy','Procedure','Case presentation','Teaching','Other')),
-  site       text check (site is null or char_length(site) <= 60),
-  technique  text check (technique is null or char_length(technique) <= 60),
-  role       text not null check (role in ('Observed','Assisted','Performed under supervision','Performed independently')),
-  quantity   int not null default 1 check (quantity between 1 and 50),
-  supervisor text check (supervisor is null or char_length(supervisor) <= 120),
-  notes      text check (notes is null or char_length(notes) <= 1000),
-  created_at timestamptz not null default now(),
-  check (done_on >= date '1990-01-01' and done_on <= (now() at time zone 'Asia/Kolkata')::date + 1)
-);
-create index if not exists logbook_entries_user on public.logbook_entries (user_id, done_on desc);
+drop table if exists public.logbook_entries;
 
-alter table public.logbook_entries enable row level security;
-drop policy if exists logbook_read   on public.logbook_entries;
-drop policy if exists logbook_insert on public.logbook_entries;
-drop policy if exists logbook_update on public.logbook_entries;
-drop policy if exists logbook_delete on public.logbook_entries;
-create policy logbook_read   on public.logbook_entries for select to authenticated using (user_id = auth.uid());
-create policy logbook_insert on public.logbook_entries for insert to authenticated
-  with check (user_id = auth.uid() and (public.is_member() or public.is_founder()));
-create policy logbook_update on public.logbook_entries for update to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid() and (public.is_member() or public.is_founder()));
-create policy logbook_delete on public.logbook_entries for delete to authenticated using (user_id = auth.uid());
-revoke all on public.logbook_entries from anon;
-grant select, insert, update, delete on public.logbook_entries to authenticated;
+-- ---- Membership certificate
+create or replace function public.membership_certificate_no(m public.members) returns text
+language sql immutable as $$
+  select 'ROAR-M' || substr(m.member_no, 6) || '-' || upper(substr(md5(m.id::text || ':' || m.member_no), 1, 6))
+$$;
+revoke execute on function public.membership_certificate_no(public.members) from public, anon, authenticated;
+
+create or replace function public.my_membership_certificate() returns text
+language sql stable security definer set search_path = public as $$
+  select public.membership_certificate_no(m) from public.members m
+  where m.user_id = auth.uid() and m.status = 'approved' and m.member_no is not null
+  limit 1
+$$;
+revoke execute on function public.my_membership_certificate() from public, anon;
+grant execute on function public.my_membership_certificate() to authenticated;
+
+-- Public check: only an exact certificate number (with its check code) returns anything.
+create or replace function public.verify_membership(p_no text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'certificate_no', public.membership_certificate_no(m),
+    'name', m.full_name, 'member_no', m.member_no,
+    'category', case m.category when 'resident' then 'Ordinary Member (Resident)' when 'young_ro' then 'Ordinary Member (Young Radiation Oncologist)'
+                                when 'senior' then 'Senior Member' when 'honorary' then 'Honorary Member' else 'Member' end,
+    'founding', m.plan = 'founding',
+    'life', m.plan in ('lifetime', 'founding'),
+    'since', coalesce(m.approved_at, m.created_at),
+    'paid_until', m.paid_until,
+    'status', m.status,
+    'current', m.status = 'approved' and (m.fee_deferred
+               or (m.plan in ('lifetime', 'founding') and m.payment_ref is not null)
+               or (m.paid_until is not null and m.paid_until >= (now() at time zone 'Asia/Kolkata')::date)))
+  from public.members m
+  where m.member_no is not null and m.status in ('approved', 'lapsed')
+    and public.membership_certificate_no(m) = upper(trim(p_no))
+  limit 1
+$$;
+grant execute on function public.verify_membership(text) to anon, authenticated;
+
+-- ---- Quarterly digest
+alter table public.alert_prefs add column if not exists email_digest boolean not null default true;
+
+create table if not exists public.digests (
+  id         uuid primary key default gen_random_uuid(),
+  send_on    date not null unique,
+  title      text not null check (char_length(title) between 3 and 150),
+  intro      text check (intro is null or char_length(intro) <= 4000),
+  body       text check (body is null or char_length(body) <= 20000),
+  status     text not null default 'draft' check (status in ('draft', 'ready', 'queued')),
+  updated_by text,
+  updated_at timestamptz not null default now(),
+  queued_at  timestamptz,
+  queued_by  text,
+  recipients int,
+  created_at timestamptz not null default now()
+);
+alter table public.digests enable row level security;
+drop policy if exists digests_founders_read on public.digests;
+drop policy if exists digests_founders_add  on public.digests;
+drop policy if exists digests_founders_edit on public.digests;
+drop policy if exists digests_founders_del  on public.digests;
+drop policy if exists digests_members_read  on public.digests;
+create policy digests_founders_read on public.digests for select to authenticated using (public.is_founder());
+create policy digests_founders_add  on public.digests for insert to authenticated with check (public.is_founder() and status in ('draft', 'ready'));
+create policy digests_founders_edit on public.digests for update to authenticated
+  using (public.is_founder() and status <> 'queued') with check (public.is_founder() and status in ('draft', 'ready'));
+create policy digests_founders_del  on public.digests for delete to authenticated using (public.is_founder() and status <> 'queued');
+create policy digests_members_read  on public.digests for select to authenticated using (status = 'queued' and public.is_member());
+revoke all on public.digests from anon;
+
+-- Send a digest that is marked ready: one email per approved member who hasn't opted out.
+create or replace function public.queue_digest(p_id uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare d public.digests; n int;
+begin
+  if not public.is_founder() then raise exception 'Only the Founders'' Council can send the digest.'; end if;
+  select * into d from public.digests where id = p_id for update;
+  if d.id is null then raise exception 'That digest was not found.'; end if;
+  if d.status = 'queued' then raise exception 'This digest has already been sent.'; end if;
+  if d.status <> 'ready' then raise exception 'Mark the digest as ready before sending it.'; end if;
+  insert into public.email_outbox (to_user, to_email, kind, subject, body, link)
+  select m.user_id, u.email, 'digest', d.title, concat_ws(E'\n\n', nullif(d.intro, ''), nullif(d.body, '')), 'portal/#home'
+  from public.members m join auth.users u on u.id = m.user_id
+  where m.status = 'approved' and u.email not like '%.invalid'
+    and not exists (select 1 from public.alert_prefs p where p.user_id = m.user_id and not p.email_digest);
+  get diagnostics n = row_count;
+  update public.digests set status = 'queued', queued_at = now(), queued_by = public.my_email(), recipients = n where id = p_id;
+  return n;
+end $$;
+revoke execute on function public.queue_digest(uuid) from public, anon;
+grant execute on function public.queue_digest(uuid) to authenticated;

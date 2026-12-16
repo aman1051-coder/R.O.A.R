@@ -135,7 +135,6 @@ The menu lives in `website/js/layout.js` (the `NAV` list).
 Signing in at `/portal/` opens My ROAR, with these tabs:
 - **Home:** a dashboard showing membership, CME hours this year, mentorship, Community, upcoming events, new openings and quick actions. New accounts also see a **Getting started** list (apply, first Academy questions, exam date, Community profile, job alerts, a mentor). It ticks itself off as they go, and each person can hide it.
 - **Academy:** see the ROAR Academy section below.
-- **Logbook:** see the Training logbook section below.
 - **Membership:** the application, card and ballots.
 - **Community.**
 - **Learning:** check in to sessions, certificates, the CME log and the learning library.
@@ -184,13 +183,21 @@ Visitors who are not signed in get a **question of the day** on the Education pa
 
 Tools that need Beacon's server (DVH reading, DICOM, the CT/MRI viewers, NTCP) are not part of the Academy.
 
-## Training logbook (members only)
+## Membership certificate
 
-Members record contours, plans, simulation, brachytherapy, procedures, case presentations and teaching as they do them: date, category, site, technique, their role (observed, assisted, performed under supervision, performed independently), how many, and the supervisor.
-- **Totals:** by category and role, filterable by category and year.
-- **Download and print:** a spreadsheet, or a printed summary with signature lines for the resident and the supervisor or Head of Department.
-- **Who can use it:** approved members and founders can add and edit entries. Everyone keeps read, download and delete access to their own entries, so a lapsed member never loses their record. Nobody else can see a person's logbook, founders included.
-- **Patient privacy:** the form warns against patient details, and refuses notes that look like they contain a hospital number (UHID, MRN, CR No).
+Every approved member can open a printable membership certificate from **My ROAR → Membership**. It shows their name, category, member number, the date they joined and how long the membership runs.
+- **Certificate number:** for example `ROAR-M0001-3F9A2C`. The last part is a check code, so nobody can look up members by guessing member numbers.
+- **Checking a certificate:** anyone can check one at `/certificate.html`, the same page that checks attendance certificates. It says whether the membership is current.
+- **Setting it up:** schema PART 18.
+
+## Quarterly ROAR digest
+
+Approved members get a digest of ROAR's work by email every three months, on 1 January, 1 April, 1 July and 1 October.
+- **Reminder:** from one month before each date, the console's Overview and the founders' My ROAR home remind the Founders' Council to prepare it. Founders' sign-in addresses can't receive email, so the reminder is on screen.
+- **Writing it:** console → **Quarterly digest**. "Fill in suggested content" drafts it from the last three months' news, ROAR sessions, upcoming events, open positions, research projects and new members. Add a note from the Council, save, mark it ready, then **Send to members**.
+- **Sending:** this puts one email per member in the email outbox. They go out once the email service is switched on (see Email notifications).
+- **After sending:** a sent digest can't be changed. Members can read past digests on their My ROAR home, and can turn the email off in **Settings**.
+- **Changing the dates:** edit `DIGEST_MONTHS` in `website/js/rules.js`.
 - **Setting it up:** schema PART 18.
 
 ## Mentorship

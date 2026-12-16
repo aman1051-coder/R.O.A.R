@@ -83,5 +83,30 @@ window.ROAR_RULES = (function () {
 
   const STATES = ['Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
 
-  return { STATES, FEES, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL };
+  // Membership certificate number in demo mode. The live number comes from the database
+  // (public.membership_certificate_no), with an md5 check code instead of this hash.
+  function demoCertificateNo(m) {
+    if (!m || !m.member_no) return null;
+    let h = 0x811c9dc5;
+    const s = String(m.id) + ':' + m.member_no;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return 'ROAR-M' + m.member_no.slice(5) + '-' + h.toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
+  }
+
+  // Quarterly ROAR digest: sent on the 1st of these months. The Founders' Council is
+  // reminded from one month before each date. Change the months here if the schedule changes.
+  const DIGEST_MONTHS = [1, 4, 7, 10];
+  function nextDigest(today = todayIST()) {
+    const y = +today.slice(0, 4);
+    for (const yy of [y, y + 1]) for (const mm of DIGEST_MONTHS) {
+      const s = `${yy}-${String(mm).padStart(2, '0')}-01`;
+      if (s >= today) return s;
+    }
+    return null;
+  }
+  const digestReminderFrom = sendOn => addMonths(sendOn, -1);
+  const digestLabel = sendOn => new Date(sendOn + 'T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  return { STATES, FEES, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
+    demoCertificateNo, DIGEST_MONTHS, nextDigest, digestReminderFrom, digestLabel };
 })();

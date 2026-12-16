@@ -415,6 +415,7 @@
     research: '<path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5-10V3"/><path d="M7 15h10"/>',
     academy: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/><path d="M22 9v6"/>',
     outbox: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+    digest: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
     community: '<circle cx="12" cy="8" r="3.2"/><circle cx="5.5" cy="10" r="2.3"/><circle cx="18.5" cy="10" r="2.3"/><path d="M6.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M1.5 19c.3-2 1.6-3.3 3.6-3.5M22.5 19c-.3-2-1.6-3.3-3.6-3.5"/>',
     surveys: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
     elections: '<path d="M4 21h16M6 17V8l6-5 6 5v9"/><path d="M9.5 12l2 2 3.5-3.5"/>',
@@ -429,7 +430,7 @@
     ['section:Membership'],
     ['members', 'Members'], ['help', 'Career help'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls'], ['community', 'Community'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'],
     ['section:Programmes'],
-    ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['outbox', 'Email outbox'],
+    ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['digest', 'Quarterly digest'], ['outbox', 'Email outbox'],
     ['section:Public website'],
     ['inbox', 'Inbox'], ['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'],
     ['section:Council'],
@@ -692,6 +693,7 @@
       const next = meetings.find(m => new Date(m.starts_at).getTime() > now - 3 * 3600e3);
 
       $('#view').innerHTML = `
+        <div id="digest-notice" style="margin:0 0 18px"></div>
         <div class="grid k4">
           <div class="kpi glass"><div class="n">${pct}%</div><div class="l">Launch tasks done</div><div class="sub">${done} of ${tasks.length}</div></div>
           <div class="kpi glass"><div class="n">${regs.length}</div><div class="l">Interest registrations</div><div class="sub">${regs.filter(r => r.status === 'new').length} new</div></div>
@@ -724,6 +726,7 @@
             </div>
           </div>
         </div>`;
+      if (window.ROAR_DIGEST) window.ROAR_DIGEST.notice($('#digest-notice'));
     },
 
     // ---------------- Launch tracker ----------------

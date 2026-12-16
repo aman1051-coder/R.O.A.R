@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Certificate check – ROAR</title>
-  <meta name="description" content="Check that a ROAR certificate of attendance is genuine.">
+  <meta name="description" content="Check that a ROAR certificate of membership or attendance is genuine.">
   <meta name="robots" content="noindex">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
@@ -27,6 +27,7 @@
     .verify input { flex: 1 1 240px; text-transform: uppercase; }
     .verdict { padding: 14px 18px; border-radius: 16px; margin-bottom: 18px; font-weight: 600; }
     .verdict.ok { background: rgba(63,185,111,.12); border: 1px solid rgba(63,185,111,.45); color: #2f9a5b; }
+    .verdict.warn { background: rgba(232,121,43,.1); border: 1px solid rgba(232,121,43,.45); color: #b4500d; }
     .verdict.bad { background: rgba(229,72,77,.1); border: 1px solid rgba(229,72,77,.4); color: #d4373c; }
     /* The certificate itself: always light, A4 landscape when printed */
     .cert { position: relative; aspect-ratio: 297 / 210; background: #fffdf9; color: #15233f; border-radius: 6px; overflow: hidden;
@@ -35,8 +36,8 @@
     .cert::after { content: ""; position: absolute; inset: 20px; border: 1px solid #e8792b; border-radius: 2px; pointer-events: none; }
     .cert-logo { display: flex; justify-content: center; }
     .cert-logo .brand-full, .cert-logo a { display: block; width: min(300px, 40%); color: #15233f !important; pointer-events: none; }
-    .cert-logo svg { width: 100% !important; height: auto; display: block; color: #15233f; }
-    @media screen and (max-width: 700px) { .cert { aspect-ratio: auto; padding: 40px 28px 30px; gap: 22px; } .cert-logo .brand-full, .cert-logo a { width: 58%; } .cert-foot { flex-direction: column; align-items: stretch; text-align: center; } .cert-no { text-align: center; } }
+    .cert-logo svg { width: min(300px, 40%) !important; height: auto; display: block; color: #15233f; }
+    @media screen and (max-width: 700px) { .cert { aspect-ratio: auto; padding: 40px 28px 30px; gap: 22px; } .cert-logo .brand-full, .cert-logo a, .cert-logo svg { width: 58% !important; } .cert-foot { flex-direction: column; align-items: stretch; text-align: center; } .cert-no { text-align: center; } }
     .cert-body { display: grid; align-content: center; gap: .6em; }
     .cert-kicker { font-size: clamp(.6rem, 1.4vw, .85rem); letter-spacing: .3em; text-transform: uppercase; color: #b4500d; font-weight: 600; }
     .cert-name { font-family: "Fraunces", serif; font-weight: 700; font-size: clamp(1.4rem, 4.6vw, 3rem); margin: .1em 0; color: #15233f; }
@@ -63,13 +64,13 @@
   <div class="wrap">
     <span class="eyebrow">Certificates</span>
     <h1>Check a ROAR certificate.</h1>
-    <p class="lead">Every certificate of attendance for a ROAR session has a unique number. Enter it to confirm that the certificate is genuine.</p>
+    <p class="lead">Every ROAR certificate of membership and of attendance has a unique number. Enter it to confirm that the certificate is genuine.</p>
   </div>
 </section>
 <section class="section-tight">
   <div class="wrap cert-wrap">
     <form class="verify form" id="verify" novalidate>
-      <div style="flex:1 1 260px"><label for="no">Certificate number</label><input id="no" placeholder="ROAR-2026-XXXXXXXX" autocomplete="off" spellcheck="false" maxlength="40"></div>
+      <div style="flex:1 1 260px"><label for="no">Certificate number</label><input id="no" placeholder="ROAR-M0001-XXXXXX or ROAR-2026-XXXXXXXX" autocomplete="off" spellcheck="false" maxlength="40"></div>
       <button class="btn btn-primary" type="submit">Check</button>
     </form>
     <div id="result" aria-live="polite"></div>
@@ -80,13 +81,28 @@
 <script src="js/layout.js"></script>
 <script src="main.js"></script>
 <script src="js/config.js"></script>
+<script src="js/rules.js"></script>
 <script>
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = v => v ? new Date(String(v).length === 10 ? v + 'T00:00:00+05:30' : v).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '';
   const box = document.getElementById('result'), input = document.getElementById('no');
+  const isMembership = no => /^ROAR-M\d+-[0-9A-F]{6}$/.test(no);
+  const CAT = { resident: 'Ordinary Member (Resident)', young_ro: 'Ordinary Member (Young Radiation Oncologist)', senior: 'Senior Member', honorary: 'Honorary Member' };
   async function lookup(no) {
     const cfg = window.ROAR_CONFIG || {};
+    const R = window.ROAR_RULES;
+    if (isMembership(no)) {
+      if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+        const r = await fetch(cfg.supabaseUrl + '/rest/v1/rpc/verify_membership', { method: 'POST', headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_no: no }) });
+        const v = r.ok ? await r.json() : null;
+        return v ? { ...v, type: 'membership' } : null;
+      }
+      const s = JSON.parse(localStorage.getItem('roar-council-demo-v3') || 'null') || {};
+      const m = (s.members || []).find(x => ['approved', 'lapsed'].includes(x.status) && R && R.demoCertificateNo(x) === no);
+      return m ? { type: 'membership', certificate_no: no, name: m.full_name, member_no: m.member_no, category: CAT[m.category] || 'Member', founding: m.plan === 'founding',
+        life: ['lifetime', 'founding'].includes(m.plan), since: m.approved_at || m.created_at, paid_until: m.paid_until, status: m.status, current: m.status === 'approved' && R.isCurrent(m) } : null;
+    }
     if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
       const r = await fetch(cfg.supabaseUrl + '/rest/v1/rpc/verify_certificate', { method: 'POST', headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_no: no }) });
       return r.ok ? r.json() : null;
@@ -103,6 +119,7 @@
     let c = null;
     try { c = await lookup(no); } catch (e) { }
     if (!c) { box.innerHTML = `<div class="verdict bad">No ROAR certificate has the number ${esc(no)}. Check the number and try again.</div>`; return; }
+    if (c.type === 'membership') return showMembership(c);
     const range = c.ends_on && c.ends_on !== c.starts_on ? `${fmt(c.starts_on)} – ${fmt(c.ends_on)}` : fmt(c.starts_on);
     const logo = (document.querySelector('.site-footer .brand-full') || {}).innerHTML || '<b>ROAR</b>';
     box.innerHTML = `<div class="verdict ok">✓ Genuine. This certificate was issued by ROAR on ${fmt(c.issued)}.</div>
@@ -124,10 +141,35 @@
       <div class="cert-actions"><button class="btn btn-primary" onclick="window.print()">Print or save as PDF</button><button class="btn btn-glass" id="copy">Copy link</button></div>`;
     document.getElementById('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); document.getElementById('copy').textContent = 'Link copied'; } catch (e) { } });
   }
+  function showMembership(c) {
+    const logo = (document.querySelector('.site-footer .brand-full') || {}).innerHTML || '<b>ROAR</b>';
+    const verdict = c.current
+      ? `<div class="verdict ok">✓ Genuine. ${esc(c.name)} is a current member of ROAR.</div>`
+      : `<div class="verdict warn">This certificate is genuine, but the membership is not current${c.status === 'lapsed' ? ' (it has lapsed)' : ''}.</div>`;
+    box.innerHTML = `${verdict}
+      <article class="cert" aria-label="Certificate of membership">
+        <div class="cert-logo">${logo}</div>
+        <div class="cert-body">
+          <div class="cert-kicker">Certificate of membership</div>
+          <p class="cert-text">This is to certify that</p>
+          <div class="cert-name">${esc(c.name)}</div>
+          <p class="cert-text">is a member of the</p>
+          <p class="cert-event">Rising Oncologists' Alliance in Radiation Oncology</p>
+          <p class="cert-text">${esc(c.category)}${c.founding ? ' · Founding Member' : ''}</p>
+          <p class="cert-text">Member ${esc(c.member_no)} · member since ${fmt(c.since)} · ${c.life ? 'life membership' : c.paid_until ? 'valid until ' + fmt(c.paid_until) : 'annual membership'}</p>
+        </div>
+        <div class="cert-foot">
+          <div class="cert-sign">Founders' Council<br>Rising Oncologists' Alliance in Radiation Oncology</div>
+          <div class="cert-no">Certificate <b>${esc(c.certificate_no)}</b><br>Check at ${esc(location.host + location.pathname)}</div>
+        </div>
+      </article>
+      <div class="cert-actions"><button class="btn btn-primary" onclick="window.print()">Print or save as PDF</button><button class="btn btn-glass" id="copy">Copy link</button></div>`;
+    document.getElementById('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); document.getElementById('copy').textContent = 'Link copied'; } catch (e) { } });
+  }
   document.getElementById('verify').addEventListener('submit', e => {
     e.preventDefault();
     const no = input.value.trim().toUpperCase();
-    history.replaceState(null, '', '?no=' + encodeURIComponent(no));
+    history.replaceState(null, '', '?no=' + encodeURIComponent(no) + (/[?&]offline\b/.test(location.search) ? '&offline' : ''));
     show(no);
   });
   const start = () => { const no = new URLSearchParams(location.search).get('no'); if (no) { input.value = no; show(no); } };
