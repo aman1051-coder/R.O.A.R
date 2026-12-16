@@ -1997,3 +1997,71 @@ drop policy if exists study_own on public.study_progress;
 drop policy if exists quiz_own on public.quiz_progress;
 create policy study_own on public.study_progress for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy quiz_own on public.quiz_progress for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- =====================================================================
+-- PART 17: ROAR Academy for members (free preview for other accounts) and study tools
+--   * Storage: index.json and preview/ can be read by any signed-in account; the full library,
+--     quiz, constraints and guidelines only by approved members and founders.
+--   * Study tools, each row private to its owner: daily activity (streaks), saved notes with a
+--     private memo, the exam plan, and mock theory papers.
+-- Safe to run again.
+-- =====================================================================
+create or replace function public.is_member() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and exists (select 1 from public.members m where m.user_id = auth.uid() and m.status = 'approved')
+$$;
+revoke all on function public.is_member() from public;
+grant execute on function public.is_member() to authenticated;
+
+drop policy if exists academy_read on storage.objects;
+create policy academy_read on storage.objects for select to authenticated
+  using (bucket_id = 'academy' and auth.uid() is not null
+         and (name = 'index.json' or name like 'preview/%' or public.is_member() or public.is_founder()));
+
+create table if not exists public.academy_activity (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day     date not null default ((now() at time zone 'Asia/Kolkata')::date),
+  answers int  not null default 0 check (answers between 0 and 5000),
+  notes   int  not null default 0 check (notes between 0 and 1000),
+  primary key (user_id, day),
+  check (day <= ((now() at time zone 'Asia/Kolkata')::date + 1))
+);
+create table if not exists public.academy_saved (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  note_key   text not null check (char_length(note_key) between 3 and 160),
+  memo       text check (memo is null or char_length(memo) <= 4000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, note_key)
+);
+create table if not exists public.academy_prefs (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  exam_name  text check (exam_name is null or char_length(exam_name) <= 80),
+  exam_date  date,
+  daily_goal int not null default 10 check (daily_goal between 1 and 200),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.academy_mocks (
+  id        uuid primary key default gen_random_uuid(),
+  user_id   uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  taken_at  timestamptz not null default now(),
+  minutes   int not null check (minutes between 1 and 600),
+  score     numeric(6,1) not null check (score >= 0),
+  max_score int not null check (max_score between 1 and 400),
+  questions jsonb not null default '[]'::jsonb check (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) <= 40),
+  check (score <= max_score)
+);
+create index if not exists academy_mocks_user on public.academy_mocks (user_id, taken_at desc);
+
+alter table public.academy_activity enable row level security;
+alter table public.academy_saved    enable row level security;
+alter table public.academy_prefs    enable row level security;
+alter table public.academy_mocks    enable row level security;
+drop policy if exists academy_activity_own on public.academy_activity;
+drop policy if exists academy_saved_own    on public.academy_saved;
+drop policy if exists academy_prefs_own    on public.academy_prefs;
+drop policy if exists academy_mocks_own    on public.academy_mocks;
+create policy academy_activity_own on public.academy_activity for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy academy_saved_own    on public.academy_saved    for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy academy_prefs_own    on public.academy_prefs    for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy academy_mocks_own    on public.academy_mocks    for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.academy_activity, public.academy_saved, public.academy_prefs, public.academy_mocks from anon;

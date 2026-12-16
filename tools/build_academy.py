@@ -12,6 +12,13 @@
 # (Founders' console -> Academy, or Supabase -> Storage). A copy also goes to website/_academy-local/
 # (git-ignored) so the Academy works in demo mode on your own computer.
 #
+# Two levels of access (enforced by the storage rules in supabase/schema.sql, PART 17):
+#   index.json and preview/   any signed-in account: the library outline, the first note of every chapter
+#                             and the questions from those notes
+#   everything else           approved members and founders
+# website/assets/academy-taster.json (public, committed) holds a few preview questions for the
+# "question of the day" on the Education page.
+#
 # Run with Beacon's Python (it has PyYAML):
 #   ..\IDEAS\constraint-compass\.venv\Scripts\python.exe tools\build_academy.py
 import json, os, re, shutil, sys, datetime
@@ -52,6 +59,8 @@ def build():
         sys.exit(f'Beacon data not found at {DATA}. Set BEACON_DIR to the constraint-compass folder.')
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(os.path.join(OUT, 'notes'), exist_ok=True)
+    os.makedirs(os.path.join(OUT, 'preview', 'notes'), exist_ok=True)
+    preview_quiz = []
     subjects = load_yaml(os.path.join(DATA, 'study', 'subjects.yaml'))
     plan = load_yaml(os.path.join(DATA, 'study', 'plan.yaml')) or []
     index = {'generated': datetime.date.today().isoformat(), 'subjects': []}
@@ -94,11 +103,15 @@ def build():
             if items:
                 with open(os.path.join(OUT, 'notes', f'{skey}--{ckey}.json'), 'w', encoding='utf8') as f:
                     json.dump({'subject': skey, 'chapter': ckey, 'notes': items}, f, ensure_ascii=False, separators=(',', ':'))
+                # Free preview: the first note of each chapter
+                with open(os.path.join(OUT, 'preview', 'notes', f'{skey}--{ckey}.json'), 'w', encoding='utf8') as f:
+                    json.dump({'subject': skey, 'chapter': ckey, 'notes': items[:1]}, f, ensure_ascii=False, separators=(',', ':'))
+                preview_quiz += [q for q in quiz if q['note'] == items[0]['key']]
             chapters_out.append({
                 'key': ckey, 'title': ch.get('title') or ckey, 'blurb': ch.get('blurb') or '',
                 'file': f'notes/{skey}--{ckey}.json' if items else None,
                 'notes': [{'key': n['key'], 'slug': n['slug'], 'title': n['title'], 'summary': n['summary'], 'level': n['level'],
-                           'aliases': n['aliases'][:12], 'nq': len(n['questions'])} for n in items],
+                           'aliases': n['aliases'][:12], 'nq': len(n['questions']), **({'p': 1} if i == 0 else {})} for i, n in enumerate(items)],
                 'planned': [{'slug': p.get('slug'), 'title': p.get('title')} for p in planned],
             })
             totals['notes'] += len(items); totals['questions'] += sum(len(n['questions']) for n in items); totals['planned'] += len(planned)
@@ -140,6 +153,23 @@ def build():
     dump('quiz.json', quiz)
     dump('constraints.json', cons)
     dump('guidelines.json', guides)
+    dump('preview/quiz.json', preview_quiz)
+
+    # Public taster: up to 40 short preview questions, taken in turn from each subject
+    by_subject = {}
+    for q in preview_quiz:
+        if 40 <= len(q['a']) <= 900 and len(q['q']) <= 300:
+            by_subject.setdefault(q['subject'], []).append(q)
+    taster = []
+    while len(taster) < 40 and any(by_subject.values()):
+        for k in list(by_subject):
+            if by_subject[k]:
+                taster.append(by_subject[k].pop(0))
+    taster_out = {'generated': index['generated'], 'totals': index['totals'],
+                  'subjects': [{'title': s['title'], 'notes': sum(len(c['notes']) for c in s['chapters'])} for s in index['subjects']],
+                  'questions': [{k: q[k] for k in ('q', 'a', 'title', 'subject')} for q in taster[:40]]}
+    with open(os.path.join(ROAR, 'website', 'assets', 'academy-taster.json'), 'w', encoding='utf8') as f:
+        json.dump(taster_out, f, ensure_ascii=False, separators=(',', ':'))
 
     shutil.rmtree(LOCAL, ignore_errors=True)
     shutil.copytree(OUT, LOCAL)
@@ -147,6 +177,8 @@ def build():
     files = sum(len(fs) for _, _, fs in os.walk(OUT))
     print(f"Academy built: {totals['notes']} notes, {totals['questions']} questions, {totals['planned']} planned topics, "
           f"{len(cons)} constraints, {len(guides)} guideline sites -> {files} files, {size / 1e6:.1f} MB in academy-build/")
+    print(f"Free preview: {len(os.listdir(os.path.join(OUT, 'preview', 'notes')))} notes, {len(preview_quiz)} questions; "
+          f"public taster: {len(taster_out['questions'])} questions in website/assets/academy-taster.json")
 
 if __name__ == '__main__':
     build()

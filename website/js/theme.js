@@ -9,7 +9,7 @@
     root.setAttribute('data-theme', t);
     var meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
-    meta.content = t === 'light' ? '#f5f2ec' : '#070c18';
+    meta.content = t === 'light' ? '#f4f6f9' : '#0b1222';
   }
   var s = saved();
   apply(s === 'light' || s === 'dark' ? s : (mq && mq.matches ? 'light' : 'dark'));

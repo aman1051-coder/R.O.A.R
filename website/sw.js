@@ -1,9 +1,9 @@
 // ROAR service worker: lets members install the site as an app and open it without a connection.
 // Pages and files always come fresh from the network when online (so updates show at once);
 // the last copy is kept only as an offline fallback. The database and photo storage are never cached.
-const CACHE = 'roar-v1';
+const CACHE = 'roar-v2';
 const CORE = ['./', './index.html', './styles.css', './favicon.svg', './js/layout.js', './js/theme.js', './js/config.js',
-  './main.js', './shader.js', './assets/icons/icon-192.png', './404.html'];
+  './main.js', './assets/icons/icon-192.png', './404.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE).catch(() => { })).then(() => self.skipWaiting()));

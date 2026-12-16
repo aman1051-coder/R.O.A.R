@@ -48,17 +48,7 @@
   const isCur = n => (n.pages || [n.key]).includes(page);
   const root = document.body.dataset.root || '';   // '../' for pages inside a subfolder, e.g. /portal/
 
-  // Background canvas and the liquid-glass refraction filter
-  document.body.insertAdjacentHTML('afterbegin', `
-    <a class="skip-link" href="#main">Skip to content</a>
-    <canvas id="bg-shader" aria-hidden="true"></canvas>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-      <filter id="liquid-refract" x="0" y="0" width="100%" height="100%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/>
-        <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
-        <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
-    </svg>`);
+  document.body.insertAdjacentHTML('afterbegin', `<a class="skip-link" href="#main">Skip to content</a>`);
 
   // ROAR logo: the O is a linac gantry, with five weighted beams converging on the isocentre.
   // Letters follow the text colour, so the same logo works in the light and dark themes.

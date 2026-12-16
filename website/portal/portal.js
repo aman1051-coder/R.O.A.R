@@ -256,7 +256,7 @@
   // Shared with community.js
   const portalCtx = {
     LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(),
-    get sess() { return sess; }, get isFounder() { return isFounder; },
+    get sess() { return sess; }, get isFounder() { return isFounder; }, me: () => API.me(sess),
   };
 
   // ===================================================================

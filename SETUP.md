@@ -144,23 +144,35 @@ Signing in at `/portal/` opens My ROAR, with these tabs:
 
 Founders see a link to the console on Home.
 
-## ROAR Academy (members only)
+## ROAR Academy (members only, with a free preview)
 
 My ROAR → **Academy** brings together the education parts of the Beacon Oncology project (`IDEAS/constraint-compass`):
-- **Study library:** 281 teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics. Each note has a revision card, the full text, self-test questions, cautions and sources. Members mark notes read, to revise or known.
+- **Study library:** 281 teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics. Each note has a revision card, the full text, self-test questions, cautions and sources. Members mark notes read, to revise or known, save notes and keep a private memo on each.
 - **Search:** across notes and questions.
-- **Practice quiz:** 1,859 questions. Members can pick random questions, the ones they missed or new ones, and their results are saved.
-- **Tools:**
-  - the **EQD2/BED and treatment-gap calculator**, ported from Beacon;
-  - the **dose-constraint finder** (637 cited limits);
-  - **site-wise treatment guidelines** (16 sites).
+- **Practice:** 1,859 questions: random, the ones you missed, new ones, or those **due for review**. A missed question comes back the next day; one answered correctly comes back after 2, 4, 8 days and so on (at most 60).
+- **Mock theory paper:** 5 or 10 long-answer questions against the clock (30 minutes to 3 hours), like an MD/DNB theory paper. The member marks each answer out of 10 against the model answer. Only the marks are saved; the written answers stay in the browser.
+- **Exam plan:** the member sets the exam and its date and a daily goal. The Academy works out how many notes a day are needed (keeping the last two weeks for revision) and lists what to read next.
+- **Streaks and a 16-week activity calendar** on the Academy home page.
+- **Tools:** the **EQD2/BED and treatment-gap calculator**, the **dose-constraint finder** (637 cited limits) and **site-wise treatment guidelines** (16 sites).
 
-**Members only:** the content is not on the public website. It lives in the private Supabase storage bucket `academy`, which only signed-in accounts can read (schema PART 16).
+**Who sees what** (enforced by the storage rules in schema PART 17, not only by the page):
+
+| | Free account | Approved member or founder |
+|---|---|---|
+| Library outline | Yes | Yes |
+| Notes | First note of every chapter (47) | All 281 |
+| Questions | From those notes (311) | All 1,859 |
+| Review, streaks, saved notes, exam plan, EQD2 | Yes | Yes |
+| Mock papers, dose constraints, guidelines | No | Yes |
+
+Visitors who are not signed in get a **question of the day** on the Education page (`learn.html#academy`), from 40 preview questions in `website/assets/academy-taster.json`, and a table comparing a free account with membership.
+
+**Private:** the content is not on the public website. It lives in the private Supabase storage bucket `academy`. Each member's progress, streaks, saved notes, exam plan and mock marks are visible only to them (schema PARTs 16 and 17).
 
 **Updating the content:**
 1. On the computer with both projects, run:
    `..\IDEAS\constraint-compass\.venv\Scripts\python.exe tools\build_academy.py`
-   This writes `academy-build/` and a local copy for demo mode; neither is pushed to GitHub.
+   This writes `academy-build/` (the full content plus a `preview/` folder) and a local copy for demo mode; neither is pushed to GitHub. It also refreshes `website/assets/academy-taster.json`, which is public: commit and push it.
 2. In the Founders' console → **ROAR Academy**, choose the `academy-build` folder to upload it.
 
 **Left out on purpose, because they are copyrighted:**
@@ -269,7 +281,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 16. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 17. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
 
 ## Running a ballot
 

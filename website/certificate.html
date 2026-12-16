@@ -18,7 +18,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="js/theme.js"></script>
   <style>
@@ -49,7 +49,7 @@
     .cert-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
     @media print {
       @page { size: A4 landscape; margin: 0; }
-      body > *:not(main), .page-hero, .verify, .verdict, .cert-actions, #bg-shader, .to-top { display: none !important; }
+      body > *:not(main), .page-hero, .verify, .verdict, .cert-actions, .to-top { display: none !important; }
       body { background: #fff !important; }
       main, section, .wrap, .cert-wrap { padding: 0 !important; margin: 0 !important; max-width: none !important; }
       .cert { box-shadow: none; border-radius: 0; width: 297mm; height: 210mm; aspect-ratio: auto; }
@@ -62,7 +62,7 @@
 <section class="page-hero">
   <div class="wrap">
     <span class="eyebrow">Certificates</span>
-    <h1>Check a <span class="glow">ROAR certificate.</span></h1>
+    <h1>Check a ROAR certificate.</h1>
     <p class="lead">Every certificate of attendance for a ROAR session has a unique number. Enter it to confirm that the certificate is genuine.</p>
   </div>
 </section>
@@ -78,7 +78,6 @@
 </main>
 <div id="site-footer"></div>
 <script src="js/layout.js"></script>
-<script src="shader.js"></script>
 <script src="main.js"></script>
 <script src="js/config.js"></script>
 <script>

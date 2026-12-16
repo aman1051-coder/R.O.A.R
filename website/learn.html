@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="js/theme.js"></script>
 </head>
@@ -30,8 +30,8 @@
 <section class="page-hero">
   <div class="wrap">
     <span class="eyebrow">Education</span>
-    <h1>Excellent training for <span class="glow">every resident.</span></h1>
-    <p class="lead">Where you train should not decide what you learn. ROAR's programmes aim to give every radiation oncology resident in India fair exposure to modern practice, good teaching and a research culture.</p>
+    <h1>Teaching, contouring and exam preparation for residents.</h1>
+    <p class="lead">What a resident learns in India still depends a great deal on where they are placed. ROAR adds shared teaching, live contouring, observerships and a members' study library, so residents in smaller centres see modern practice too.</p>
   </div>
 </section>
 <section class="section-tight members-zone" id="members" data-members-zone="education" aria-live="polite">
@@ -51,36 +51,48 @@
 </section>
 <section class="alt" id="academy">
   <div class="wrap">
-    <div class="section-head"><span class="eyebrow">ROAR Academy · members only</span><h2>A study library built for Indian residents.</h2>
-      <p class="lead">Teaching notes written for radiation oncology residents, from the core textbooks, lectures and handouts, each with a revision card, self-test questions, cautions where sources disagree, and its sources.</p></div>
-    <div class="academy-stats">
-      <div class="card"><b>281</b><span>teaching notes</span></div>
-      <div class="card"><b>1,859</b><span>self-test questions</span></div>
-      <div class="card"><b>637</b><span>cited dose constraints</span></div>
-      <div class="card"><b>16</b><span>site-wise guidelines</span></div>
+    <div class="section-head"><span class="eyebrow">ROAR Academy</span><h2>A study library for MD and DNB residents.</h2>
+      <p class="lead">Teaching notes written for radiation oncology residents from the core textbooks, lectures and handouts. Each note has a revision card, self-test questions with model answers, cautions where sources disagree, and its sources.</p></div>
+    <dl class="academy-stats">
+      <div><dt>Teaching notes</dt><dd>281</dd></div>
+      <div><dt>Self-test questions</dt><dd>1,859</dd></div>
+      <div><dt>Cited dose constraints</dt><dd>637</dd></div>
+      <div><dt>Site-wise guidelines</dt><dd>16</dd></div>
+    </dl>
+    <div class="academy-split">
+      <div class="taster card" id="taster" aria-live="polite">
+        <p class="taster-k">Question of the day</p>
+        <p class="muted">Loading…</p>
+      </div>
+      <div>
+        <div class="table-scroll"><table class="compare-table academy-compare">
+          <thead><tr><th scope="col"></th><th scope="col">Free account</th><th scope="col" class="roar-col">ROAR member</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Teaching notes</th><td>First note of every chapter</td><td class="roar-col">All 281</td></tr>
+            <tr><th scope="row">Self-test questions</th><td>From the free notes</td><td class="roar-col">All 1,859</td></tr>
+            <tr><th scope="row">Spaced review, streaks, exam plan</th><td>Yes</td><td class="roar-col">Yes</td></tr>
+            <tr><th scope="row">Mock theory papers</th><td>No</td><td class="roar-col">Yes, with your marks kept</td></tr>
+            <tr><th scope="row">EQD2, BED and gap calculator</th><td>Yes</td><td class="roar-col">Yes</td></tr>
+            <tr><th scope="row">Dose constraints and guidelines</th><td>No</td><td class="roar-col">Yes</td></tr>
+            <tr><th scope="row">Contour Club and CME certificates</th><td>No</td><td class="roar-col">Yes</td></tr>
+          </tbody>
+        </table></div>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="portal/" data-signup>Create a free account</a></p>
+        <p class="note">A study aid for exams and learning, not a treatment protocol. Built with the Beacon Oncology project.</p>
+      </div>
     </div>
-    <ul class="gate-list" style="margin-top:20px">
-      <li class="card"><h3>Six subjects</h3><p>Radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics, in teaching order.</p></li>
-      <li class="card"><h3>Practice quiz</h3><p>Random questions from any subject, or the ones you missed last time, with model answers.</p></li>
-      <li class="card"><h3>Track your progress</h3><p>Mark notes read, to revise or known, and see how far you are through each subject.</p></li>
-      <li class="card"><h3>EQD2 and gap calculator</h3><p>BED, EQD2, iso-effective schedules and treatment-gap correction.</p></li>
-      <li class="card"><h3>Dose constraints</h3><p>Organ-at-risk limits from QUANTEC, TG-101 and site trials, each with its source.</p></li>
-      <li class="card"><h3>Treatment guidelines</h3><p>Indications, dose and fractionation and evidence, site by site.</p></li>
-    </ul>
-    <p style="margin-top:22px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="portal/" data-signup>Create a free account</a></p>
-    <p class="note">A study aid for exams and learning, not a treatment protocol. Built with the Beacon Oncology project.</p>
   </div>
 </section>
 <section>
   <div class="wrap">
-    <div class="section-head"><span class="eyebrow">Our vision</span><h2>Training that does not depend on where you were placed.</h2></div>
-    <div class="cards vcards"><article class="card vcard"><span class="vcard-n">01</span><h3>Equal exposure</h3><p>A minimum exposure standard: the techniques, sites and planning experience every residency should cover, so gaps can be seen and closed.</p></article><article class="card vcard"><span class="vcard-n">02</span><h3>Learning together</h3><p>Live contouring, case discussions and teaching sessions that connect residents across centres with experienced teachers.</p></article><article class="card vcard"><span class="vcard-n">03</span><h3>A research culture</h3><p>Multi-centre resident projects with shared authorship, so every resident can take part in research, not only those at large institutes.</p></article></div>
+    <div class="section-head"><span class="eyebrow">Our vision</span><h2>Closing the gaps between centres.</h2></div>
+    <div class="cards vcards"><article class="card vcard"><span class="vcard-n">01</span><h3>Equal exposure</h3><p>A minimum exposure standard: the techniques, sites and planning experience every residency should cover, so gaps can be seen and closed.</p></article><article class="card vcard"><span class="vcard-n">02</span><h3>Learning together</h3><p>Live contouring, case discussions and teaching sessions that connect residents across centres with experienced teachers.</p></article><article class="card vcard"><span class="vcard-n">03</span><h3>A research culture</h3><p>Multi-centre resident projects with shared authorship, open to residents at small institutes as well as large ones.</p></article></div>
   </div>
 </section>
 <section class="alt">
   <div class="wrap">
     <div class="section-head"><span class="eyebrow">Programmes</span><h2>What we are building for members.</h2></div>
-    <ul class="gate-list"><li class="card"><h3>ROAR Contour Club</h3><p>A monthly live contouring session with expert feedback, with case files to work through afterwards.</p></li><li class="card"><h3>Learning library</h3><p>Guidelines, contouring atlases, courses and exam preparation, chosen by the Academic Society.</p></li><li class="card"><h3>Members' sessions</h3><p>Webinars and Q&amp;As with senior colleagues, with recordings for members who missed them.</p></li><li class="card"><h3>ROAR Passport</h3><p>Structured observerships between Indian centres, so that training does not depend on where you were placed.</p></li><li class="card"><h3>Research Collective</h3><p>Multi-centre resident projects with shared authorship.</p></li><li class="card"><h3>Minimum exposure standard</h3><p>What every residency should cover, and how institutions measure up.</p></li></ul>
+    <ul class="gate-list"><li class="card"><h3>ROAR Contour Club</h3><p>A monthly live contouring session with expert feedback, with case files to work through afterwards.</p></li><li class="card"><h3>Learning library</h3><p>Guidelines, contouring atlases, courses and exam preparation, chosen by the Academic Society.</p></li><li class="card"><h3>Members' sessions</h3><p>Webinars and Q&amp;As with senior colleagues, with recordings for members who missed them.</p></li><li class="card"><h3>ROAR Passport</h3><p>Structured observerships at Indian centres, for residents whose own department lacks a technique.</p></li><li class="card"><h3>Research Collective</h3><p>Multi-centre resident projects with shared authorship.</p></li><li class="card"><h3>Minimum exposure standard</h3><p>What every residency should cover, and how institutions measure up.</p></li></ul>
     
   </div>
 </section>
@@ -88,10 +100,10 @@
 
 <div id="site-footer"></div>
 <script src="js/layout.js"></script>
-<script src="shader.js"></script>
 <script src="main.js"></script>
 <script src="js/config.js"></script>
 <script src="js/public.js"></script>
 <script src="js/members-area.js"></script>
+<script src="js/academy-taster.js"></script>
 </body>
 </html>

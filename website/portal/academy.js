@@ -4,14 +4,18 @@
 //   #academy/s/<subject>           chapters and notes of a subject
 //   #academy/n/<subject>/<slug>    a note: revision card, text, self-test, cautions, sources
 //   #academy/search                search titles, summaries, key terms and questions
-//   #academy/quiz                  practice questions (random, or the ones you missed)
+//   #academy/quiz[/due]            practice questions (random, missed, new, or due for review)
+//   #academy/mock                  a timed mock theory paper, marked against the model answers
+//   #academy/plan                  exam date, daily goal and what to read next
+//   #academy/members               what the full Academy adds (shown to accounts on the free preview)
 //   #academy/eqd2                  BED / EQD2, iso-effective schedules and treatment-gap correction
 //   #academy/constraints           OAR dose constraints, each with its source
 //   #academy/guidelines[/<site>]   site-wise treatment guidelines
-// Content lives in the private "academy" storage bucket (signed-in accounts only), built by tools/build_academy.py.
+// Content lives in the private "academy" storage bucket, built by tools/build_academy.py. Approved members and
+// founders read everything; other signed-in accounts read index.json and preview/ (the first note of each chapter).
 (() => {
   'use strict';
-  let ctx, uid, idx = null;
+  let ctx, uid, idx = null, full = null, fullFor = null;
   const cache = new Map();
   const esc = v => ctx.esc(v);
   const root = () => ctx.root;
@@ -20,6 +24,7 @@
 
   // ---------------------------------------------------------------- content and progress
   async function get(path) {
+    if (!full && path !== 'index.json') path = 'preview/' + path;
     if (cache.has(path)) return cache.get(path);
     const p = (async () => {
       if (ctx.LIVE) {
@@ -50,6 +55,7 @@
     },
     saveDemo() { try { localStorage.setItem('roar-academy-progress', JSON.stringify({ s: this.s, q: this.q })); } catch (e) { } },
     async mark(key, status) {
+      if (status && !this.s[key] && status !== 'revise') Extra.bump('notes');
       if (status) this.s[key] = status; else delete this.s[key];
       if (ctx.LIVE) {
         if (status) await ctx.sb.from('study_progress').upsert({ user_id: uid, note_key: key, status, updated_at: new Date().toISOString() });
@@ -58,11 +64,72 @@
     },
     async answer(id, right) {
       const r = this.q[id] || { question_id: id, right_count: 0, wrong_count: 0 };
-      r[right ? 'right_count' : 'wrong_count']++; r.last_result = right; this.q[id] = r;
+      r[right ? 'right_count' : 'wrong_count']++; r.last_result = right; r.updated_at = new Date().toISOString(); this.q[id] = r;
+      Extra.bump('answers');
       if (ctx.LIVE) await ctx.sb.from('quiz_progress').upsert({ user_id: uid, question_id: id, right_count: r.right_count, wrong_count: r.wrong_count, last_result: right, updated_at: new Date().toISOString() });
       else this.saveDemo();
     },
   };
+  // Study tools: daily activity (streaks), saved notes with a private memo, the exam plan, mock papers
+  const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // date in India
+  const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const Extra = {
+    act: null, saved: null, prefs: null, mocks: null,
+    async load() {
+      if (this.act) return;
+      if (ctx.LIVE) {
+        const from = dayAdd(today(), -120);
+        const [a, s, p, m] = await Promise.all([
+          ctx.sb.from('academy_activity').select('day, answers, notes').eq('user_id', uid).gte('day', from),
+          ctx.sb.from('academy_saved').select('note_key, memo, updated_at').eq('user_id', uid),
+          ctx.sb.from('academy_prefs').select('*').eq('user_id', uid).maybeSingle(),
+          ctx.sb.from('academy_mocks').select('*').eq('user_id', uid).order('taken_at', { ascending: false }).limit(20)]);
+        this.act = Object.fromEntries((a.data || []).map(r => [r.day, r]));
+        this.saved = Object.fromEntries((s.data || []).map(r => [r.note_key, r]));
+        this.prefs = p.data || { daily_goal: 10 };
+        this.mocks = m.data || [];
+      } else {
+        const d = JSON.parse(localStorage.getItem('roar-academy-extra') || '{}');
+        this.act = d.act || {}; this.saved = d.saved || {}; this.prefs = d.prefs || { daily_goal: 10 }; this.mocks = d.mocks || [];
+      }
+    },
+    saveDemo() { try { localStorage.setItem('roar-academy-extra', JSON.stringify({ act: this.act, saved: this.saved, prefs: this.prefs, mocks: this.mocks })); } catch (e) { } },
+    bump(kind) {
+      if (!this.act) return;
+      const d = today(), r = this.act[d] || (this.act[d] = { day: d, answers: 0, notes: 0 });
+      r[kind]++;
+      if (ctx.LIVE) ctx.sb.from('academy_activity').upsert({ user_id: uid, day: d, answers: r.answers, notes: r.notes }).then(({ error }) => error && console.warn(error));
+      else this.saveDemo();
+    },
+    streak() {
+      let d = today(), n = 0;
+      if (!this.active(d)) d = dayAdd(d, -1);          // today not started yet: count up to yesterday
+      while (this.active(d)) { n++; d = dayAdd(d, -1); }
+      return n;
+    },
+    active(d) { const r = this.act[d]; return !!r && (r.answers + r.notes) > 0; },
+    async save(key, memo) {
+      if (memo === null) delete this.saved[key]; else this.saved[key] = { note_key: key, memo, updated_at: new Date().toISOString() };
+      if (ctx.LIVE) {
+        const { error } = memo === null ? await ctx.sb.from('academy_saved').delete().eq('user_id', uid).eq('note_key', key)
+          : await ctx.sb.from('academy_saved').upsert({ user_id: uid, note_key: key, memo: memo || null, updated_at: new Date().toISOString() });
+        if (error) throw error;
+      } else this.saveDemo();
+    },
+    async setPrefs(p) {
+      Object.assign(this.prefs, p);
+      if (ctx.LIVE) { const { error } = await ctx.sb.from('academy_prefs').upsert({ user_id: uid, exam_name: this.prefs.exam_name || null, exam_date: this.prefs.exam_date || null, daily_goal: this.prefs.daily_goal, updated_at: new Date().toISOString() }); if (error) throw error; }
+      else this.saveDemo();
+    },
+    async addMock(m) {
+      if (ctx.LIVE) { const { data, error } = await ctx.sb.from('academy_mocks').insert({ user_id: uid, ...m }).select().single(); if (error) throw error; this.mocks.unshift(data); }
+      else { this.mocks.unshift({ id: String(Date.now()), taken_at: new Date().toISOString(), ...m }); this.saveDemo(); }
+    },
+  };
+  // Spaced review: a missed question comes back the next day; one you got right comes back after 2, 4, 8 ... days (at most 60)
+  const dueAt = r => Date.parse(r.updated_at || 0) + (r.last_result === false ? 1 : Math.min(60, 2 ** Math.max(1, r.right_count - r.wrong_count))) * 864e5;
+  const isDue = r => !!r && Date.now() >= dueAt(r);
+
   const lastRead = { get() { try { return JSON.parse(localStorage.getItem('roar-academy-last') || 'null'); } catch (e) { return null; } },
     set(v) { try { localStorage.setItem('roar-academy-last', JSON.stringify(v)); } catch (e) { } } };
 
@@ -124,12 +191,13 @@
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const statusLabel = { read: 'Read', revise: 'Revise', known: 'Known' };
   const nav = active => `<nav class="ac-nav" aria-label="Academy">
-      ${[['', 'Library'], ['search', 'Search'], ['quiz', 'Practice quiz'], ['eqd2', 'EQD2 & gaps'], ['constraints', 'Dose constraints'], ['guidelines', 'Guidelines']]
+      ${[['', 'Library'], ['quiz', 'Practice'], ['mock', 'Mock paper'], ['plan', 'Exam plan'], ['search', 'Search'], ['eqd2', 'EQD2 & gaps'], ['constraints', 'Dose constraints'], ['guidelines', 'Guidelines']]
         .map(([k, l]) => `<a href="#academy${k ? '/' + k : ''}" class="${active === k ? 'on' : ''}"${active === k ? ' aria-current="page"' : ''}>${l}</a>`).join('')}
     </nav>`;
   const page = (active, crumbs, body) => {
     root().innerHTML = `<div class="ac">
-      <div class="dash-head"><div><span class="eyebrow">ROAR Academy · members only</span>${crumbs}</div></div>
+      <div class="dash-head"><div><span class="eyebrow">ROAR Academy${full ? '' : ' · free preview'}</span>${crumbs}</div></div>
+      ${full ? '' : `<div class="ac-preview-bar"><span>You're using the free preview: the first note of each chapter and its questions. Members get all ${idx ? idx.totals.notes : ''} notes, ${idx ? idx.totals.questions.toLocaleString('en-IN') : 'all'} questions, mock papers and the clinical tools.</span><a class="btn btn-primary small" href="#academy/members">See membership</a></div>`}
       ${nav(active)}${body}</div>`;
   };
   const loading = active => page(active, '<h1>Academy</h1>', '<div class="card empty-state">Loading…</div>');
@@ -140,17 +208,26 @@
     ctx = c;
     uid = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
     const [what, a, b] = route;
-    const active = ['search', 'quiz', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
+    const active = ['search', 'quiz', 'mock', 'plan', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
+    if (fullFor !== uid) {
+      full = null; fullFor = uid; idx = null; cache.clear(); Progress.s = null; Extra.act = null;
+      try { const m = ctx.isFounder ? null : await ctx.me(); full = ctx.isFounder || !!(m && m.status === 'approved'); }
+      catch (e) { full = false; }
+    }
     if (what === 'eqd2') return eqd2();
     loading(active);
     try {
       idx = idx || await get('index.json');
-      await Progress.load();
+      await Promise.all([Progress.load(), Extra.load()]);
     } catch (e) { return problem(active, e); }
+    if (what === 'members') return members();
+    if (!full && ['constraints', 'guidelines', 'mock'].includes(what)) return members(what);
     if (what === 's' && a) return subject(a);
     if (what === 'n' && a && b) return note(`${a}/${b}`);
     if (what === 'search') return search();
-    if (what === 'quiz') return quiz();
+    if (what === 'quiz') return quiz(a);
+    if (what === 'mock') return mock();
+    if (what === 'plan') return plan();
     if (what === 'constraints') return constraints();
     if (what === 'guidelines') return guidelines(a);
     return home();
@@ -161,9 +238,19 @@
     const notes = allNotes(), t = idx.totals;
     const done = notes.filter(n => Progress.s[n.key] === 'known' || Progress.s[n.key] === 'read').length;
     const revise = notes.filter(n => Progress.s[n.key] === 'revise');
-    const last = lastRead.get(), lastNote = last && findNote(last.key);
+    const last = lastRead.get(), lastNote = last && findNote(last.key) && (full || findNote(last.key).p) ? findNote(last.key) : null;
     const asked = Object.values(Progress.q), right = asked.reduce((n, r) => n + r.right_count, 0), wrong = asked.reduce((n, r) => n + r.wrong_count, 0);
+    const due = Object.values(Progress.q).filter(isDue).length;
+    const goal = Extra.prefs.daily_goal || 10, todayN = (Extra.act[today()] || {}).answers || 0, streak = Extra.streak();
+    const saved = Object.keys(Extra.saved).map(findNote).filter(Boolean);
+    const exam = Extra.prefs.exam_date ? Math.ceil((Date.parse(Extra.prefs.exam_date) - Date.parse(today())) / 864e5) : null;
     page('', `<h1>Study library</h1>`, `
+      <div class="ac-today panel glass">
+        <div><span class="ac-k">Streak</span><b>${streak} ${streak === 1 ? 'day' : 'days'}</b><span class="ac-s">${Extra.active(today()) ? 'Studied today' : streak ? 'Study today to keep it going' : 'Answer a question to start one'}</span></div>
+        <div><span class="ac-k">Today</span><b>${todayN} / ${goal}</b><span class="ac-bar" aria-label="${pct(todayN, goal)}% of today's goal"><i style="width:${Math.min(100, pct(todayN, goal))}%"></i></span><span class="ac-s">questions toward your daily goal</span></div>
+        <div><span class="ac-k">Due for review</span><b>${due}</b>${due ? '<a class="btn btn-primary small" href="#academy/quiz/due">Review now</a>' : '<span class="ac-s">Questions come back on a schedule as you answer them</span>'}</div>
+        <div><span class="ac-k">${exam !== null && exam >= 0 ? esc(Extra.prefs.exam_name || 'Exam') : 'Exam plan'}</span><b>${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'}` : '—'}</b><a class="ac-s" href="#academy/plan">${exam !== null && exam >= 0 ? 'See your plan →' : 'Set your exam date →'}</a></div>
+      </div>
       <p class="lead ac-lead">${t.notes} in-depth teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy and biostatistics, with ${t.questions.toLocaleString('en-IN')} self-test questions, ${t.constraints} cited dose constraints and site-wise guidelines.</p>
       <div class="hub-tiles">
         <div class="hub-tile glass static"><span class="hub-tile-l">Your progress</span><b>${done} / ${notes.length}</b><span class="hub-tile-s">notes read (${pct(done, notes.length)}%)</span></div>
@@ -179,6 +266,8 @@
           <span class="ac-subject-m">${ns.length} notes · ${s.chapters.filter(c => c.notes.length).length} chapters${planned ? ` · ${planned} planned` : ''}</span>
           <span class="ac-bar" aria-label="${pct(d, ns.length)}% read"><i style="width:${pct(d, ns.length)}%"></i></span></a>`;
       }).join('')}</div>
+      ${saved.length ? `<div class="panel glass"><h2>Saved notes</h2>${saved.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${Extra.saved[n.key].memo ? esc(Extra.saved[n.key].memo.slice(0, 120)) : esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
+      ${heatmap()}
       ${revise.length ? `<div class="panel glass"><h2>Marked to revise</h2>${revise.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
       <p class="ac-disclaimer">${DISCLAIMER} Content from the Beacon Oncology study library, updated ${esc(idx.generated)}.</p>`);
   }
@@ -191,7 +280,7 @@
       <p class="lead ac-lead">${esc(s.blurb)}</p>
       ${s.chapters.filter(c => c.notes.length || c.planned.length).map((c, i) => `<section class="panel glass ac-chapter">
         <div class="ac-ch-head"><span class="ac-ch-n">${String(i + 1).padStart(2, '0')}</span><div><h2>${esc(c.title)}</h2>${c.blurb ? `<p>${esc(c.blurb)}</p>` : ''}</div></div>
-        ${c.notes.map(n => `<a class="ac-note" href="#academy/n/${esc(n.key)}">
+        ${c.notes.map(n => !full && !n.p ? `<a class="ac-note locked" href="#academy/members"><span class="ac-lock" aria-hidden="true">${LOCK}</span><span><b>${esc(n.title)}</b><span class="ac-sum">${esc(n.summary)}</span></span><span class="ac-meta"><small>Members</small></span></a>` : `<a class="ac-note" href="#academy/n/${esc(n.key)}">
             <span class="ac-dot ${esc(Progress.s[n.key] || '')}" aria-hidden="true"></span>
             <span><b>${esc(n.title)}</b><span class="ac-sum">${esc(n.summary)}</span></span>
             <span class="ac-meta">${Progress.s[n.key] ? `<span class="pill ${esc(Progress.s[n.key])}">${statusLabel[Progress.s[n.key]]}</span>` : ''}${n.nq ? `<small>${n.nq} Q</small>` : ''}</span></a>`).join('')}
@@ -203,6 +292,7 @@
   async function note(key) {
     const meta = findNote(key);
     if (!meta) return home();
+    if (!full && !meta.p) return members('note');
     loading('');
     let n;
     try { n = (await get(meta.file)).notes.find(x => x.key === key); } catch (e) { return problem('', e); }
@@ -229,6 +319,12 @@
             <div class="ac-status" role="group" aria-label="Mark this note">${['read', 'revise', 'known'].map(s => `<button type="button" data-st="${s}" class="${st === s ? 'on' : ''}" aria-pressed="${st === s}">${statusLabel[s]}</button>`).join('')}</div>
             ${n.questions.length ? `<a class="btn btn-glass small" href="#academy/quiz" data-quiz-note="${esc(key)}" style="margin-top:12px">Quiz me on this note</a>` : ''}
           </div>
+          <div class="panel glass"><h2>Your notes</h2>
+            <button type="button" class="btn btn-glass small" id="ac-save" aria-pressed="${!!Extra.saved[key]}">${Extra.saved[key] ? 'Saved ✓' : 'Save this note'}</button>
+            <label for="ac-memo" class="ac-memo-l">Private memo (only you see it)</label>
+            <textarea id="ac-memo" rows="4" maxlength="4000" placeholder="Mnemonics, your unit's practice, exam tips…">${esc((Extra.saved[key] || {}).memo || '')}</textarea>
+            <span class="ac-s" id="ac-memo-st"></span>
+          </div>
           ${toc.length ? `<div class="panel glass ac-toc"><h2>On this page</h2>${toc.map(t => `<a href="#" data-jump="ac-${esc(t.id)}">${inline(t.text)}</a>`).join('')}${n.questions.length ? '<a href="#" data-jump="ac-self-test">Self-test</a>' : ''}</div>` : ''}
           ${n.related.length ? `<div class="panel glass"><h2>Related</h2>${n.related.map(r => { const x = findNote(r); return x ? `<a class="ac-row" href="#academy/n/${esc(x.key)}"><b>${esc(x.title)}</b><span>${esc(x.subjectTitle)}</span></a>` : ''; }).join('')}</div>` : ''}
         </aside>
@@ -239,6 +335,17 @@
       catch (e) { ctx.fail(e); }
     }));
     root().querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById(a.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    const saveBtn = $('#ac-save'), memo = $('#ac-memo'), memoSt = $('#ac-memo-st');
+    const drawSave = () => { const on = !!Extra.saved[key]; saveBtn.textContent = on ? 'Saved ✓' : 'Save this note'; saveBtn.setAttribute('aria-pressed', on); };
+    saveBtn.addEventListener('click', async () => {
+      try { await Extra.save(key, Extra.saved[key] ? null : memo.value.trim()); if (!Extra.saved[key]) memo.value = ''; drawSave(); ctx.toast(Extra.saved[key] ? 'Saved to your library' : 'Removed from saved notes'); }
+      catch (e) { ctx.fail(e); }
+    });
+    let mt;
+    memo.addEventListener('input', () => {
+      clearTimeout(mt); memoSt.textContent = '';
+      mt = setTimeout(async () => { try { await Extra.save(key, memo.value.trim()); drawSave(); memoSt.textContent = 'Saved'; } catch (e) { ctx.fail(e); } }, 700);
+    });
     const qn = root().querySelector('[data-quiz-note]');
     if (qn) qn.addEventListener('click', () => { quizState.only = key; });
     window.scrollTo({ top: 0 });
@@ -275,10 +382,15 @@
 
   // ---------------------------------------------------------------- practice quiz
   const quizState = { subjects: [], mode: 'random', count: 10, only: null };
-  async function quiz() {
+  async function quiz(sub) {
     loading('quiz');
     let all;
     try { all = await get('quiz.json'); } catch (e) { return problem('quiz', e); }
+    const dueQs = all.filter(q => isDue(Progress.q[q.id]));
+    if (sub === 'due') {
+      if (!dueQs.length) { ctx.toast('Nothing is due for review.'); location.hash = '#academy/quiz'; return; }
+      return runQuiz(dueQs.sort(() => Math.random() - .5).slice(0, 30), 'Review');
+    }
     if (quizState.only) {
       const only = quizState.only; quizState.only = null;
       return runQuiz(all.filter(q => q.note === only).sort(() => Math.random() - .5), findNote(only) ? findNote(only).title : 'This note');
@@ -286,11 +398,12 @@
     const missed = all.filter(q => Progress.q[q.id] && Progress.q[q.id].last_result === false);
     page('quiz', '<h1>Practice quiz</h1>', `
       <form class="panel glass pform ac-quizset" id="ac-qform">
+        ${dueQs.length ? `<p class="notice" style="margin-top:0"><b>${dueQs.length} ${dueQs.length === 1 ? 'question is' : 'questions are'} due for review.</b> <a href="#academy/quiz/due">Review them now →</a></p>` : ''}
         <p style="margin-top:0">Questions are the self-test questions from the notes. Answer in your head (or on paper), reveal the model answer, then mark yourself honestly.</p>
         <label>Subjects</label>
         <div class="hub-checks">${idx.subjects.map(s => `<label><input type="checkbox" name="qs" value="${esc(s.key)}"${!quizState.subjects.length || quizState.subjects.includes(s.key) ? ' checked' : ''}> ${esc(s.title)}</label>`).join('')}</div>
         <div class="row" style="margin-top:14px">
-          <div><label for="ac-qmode">Questions</label><select id="ac-qmode"><option value="random">Random</option><option value="missed"${quizState.mode === 'missed' ? ' selected' : ''}${missed.length ? '' : ' disabled'}>The ones I missed (${missed.length})</option><option value="new">Ones I haven't tried</option></select></div>
+          <div><label for="ac-qmode">Questions</label><select id="ac-qmode"><option value="random">Random</option><option value="missed"${quizState.mode === 'missed' ? ' selected' : ''}${missed.length ? '' : ' disabled'}>The ones I missed (${missed.length})</option><option value="new">Ones I haven't tried</option><option value="due"${quizState.mode === 'due' ? ' selected' : ''}${dueQs.length ? '' : ' disabled'}>Due for review (${dueQs.length})</option></select></div>
           <div><label for="ac-qcount">How many</label><select id="ac-qcount">${[5, 10, 20, 30].map(n => `<option${quizState.count === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
         </div>
         <button class="btn btn-primary" type="submit">Start</button>
@@ -302,6 +415,7 @@
       let pool = all.filter(q => !quizState.subjects.length || quizState.subjects.includes(q.subject));
       if (quizState.mode === 'missed') pool = pool.filter(q => Progress.q[q.id] && Progress.q[q.id].last_result === false);
       if (quizState.mode === 'new') pool = pool.filter(q => !Progress.q[q.id]);
+      if (quizState.mode === 'due') pool = pool.filter(q => isDue(Progress.q[q.id]));
       if (!pool.length) return ctx.toast('No questions match that choice', true);
       runQuiz(pool.sort(() => Math.random() - .5).slice(0, quizState.count), null);
     });
@@ -312,7 +426,7 @@
     const draw = () => {
       if (i >= qs.length) {
         page('quiz', '<h1>Practice quiz</h1>', `<div class="panel glass ac-done"><h2>${right} of ${qs.length} right</h2>
-          <p>${right === qs.length ? 'Excellent. Every one.' : 'Revisit the notes for the ones you missed:'}</p>
+          <p>${right === qs.length ? 'All correct.' : 'The ones you missed come back for review tomorrow. The notes they come from:'}</p>
           ${missed.map(q => `<a class="ac-row" href="#academy/n/${esc(q.note)}"><b>${esc(q.title)}</b><span>${esc(q.q.slice(0, 100))}${q.q.length > 100 ? '…' : ''}</span></a>`).join('')}
           <div class="hub-dacts" style="justify-content:flex-start;margin-top:16px"><a class="btn btn-primary small" href="#academy/quiz" id="ac-again">Another round</a><a class="btn btn-glass small" href="#academy">Library</a></div></div>`);
         const again = $('#ac-again'); if (again) again.addEventListener('click', e => { e.preventDefault(); quiz(); });
@@ -338,6 +452,149 @@
       }));
     };
     draw();
+  }
+
+  // ---------------------------------------------------------------- activity calendar (last 16 weeks)
+  const LOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  function heatmap() {
+    const end = today(), dow = (new Date(end + 'T00:00:00Z').getUTCDay() + 6) % 7;   // Monday = 0
+    const start = dayAdd(end, -(15 * 7 + dow));
+    const cells = [];
+    let total = 0, days = 0;
+    for (let d = start; d <= end; d = dayAdd(d, 1)) {
+      const r = Extra.act[d], n = r ? r.answers + r.notes * 3 : 0;
+      if (n) { total += r.answers; days++; }
+      const lvl = !n ? 0 : n < 5 ? 1 : n < 15 ? 2 : n < 30 ? 3 : 4;
+      cells.push(`<i class="l${lvl}" title="${d}: ${r ? `${r.answers} answers, ${r.notes} notes` : 'no study'}"></i>`);
+    }
+    return `<div class="panel glass ac-heat"><div class="ac-heat-h"><h2>Your study, last 16 weeks</h2><span class="ac-s">${days} study ${days === 1 ? 'day' : 'days'} · ${total} answers</span></div>
+      <div class="ac-heat-g" role="img" aria-label="Study activity calendar: ${days} study days in the last 16 weeks">${cells.join('')}</div></div>`;
+  }
+
+  // ---------------------------------------------------------------- what members get (free preview)
+  function members(what) {
+    const t = idx.totals;
+    const why = { constraints: 'The dose-constraint finder is for members.', guidelines: 'The site-wise guidelines are for members.', mock: 'Mock theory papers are for members.', note: 'This note is for members.' }[what] || 'The full Academy is for members.';
+    page(what === 'note' ? '' : (what || ''), `<h1>${why}</h1>`, `
+      <div class="panel glass ac-members">
+        <p class="lead" style="margin-top:0">Your free account opens the first note of every chapter and its questions, the EQD2 calculator, streaks, saved notes and the exam plan. ROAR members get the whole library:</p>
+        <ul class="ac-get">
+          <li><b>${t.notes} teaching notes</b> across ${idx.subjects.length} subjects, each with a revision card, self-test, cautions and sources</li>
+          <li><b>${t.questions.toLocaleString('en-IN')} self-test questions</b> with model answers, and review that brings back the ones you missed</li>
+          <li><b>Mock theory papers</b>: up to ten questions against the clock, marked against the model answers, with your scores kept</li>
+          <li><b>${t.constraints} dose constraints</b> with their sources, and <b>treatment guidelines for ${t.guideline_sites} sites</b></li>
+          <li>Contour Club, members' sessions with CME certificates, mentoring, careers help and the welfare desks</li>
+        </ul>
+        <div class="hub-dacts" style="justify-content:flex-start"><a class="btn btn-primary" href="#membership">Apply for membership</a><a class="btn btn-glass" href="#academy">Back to the preview</a></div>
+        <p class="ac-s" style="margin:14px 0 0">Membership is open to radiation oncology residents and young radiation oncologists in India. The Founders' Council checks each application.</p>
+      </div>`);
+  }
+
+  // ---------------------------------------------------------------- mock theory paper
+  const mockState = { subjects: [], n: 10, minutes: 180 };
+  async function mock() {
+    loading('mock');
+    let all;
+    try { all = await get('quiz.json'); } catch (e) { return problem('mock', e); }
+    const hist = Extra.mocks;
+    page('mock', '<h1>Mock theory paper</h1>', `
+      <form class="panel glass pform" id="ac-mform">
+        <p style="margin-top:0">Set like an MD/DNB theory paper: long-answer questions against the clock. Write your answers here or on paper, then mark each one out of 10 against the model answer. Your answers stay on this device; only the marks are saved.</p>
+        <label>Subjects</label>
+        <div class="hub-checks">${idx.subjects.map(s => `<label><input type="checkbox" name="ms" value="${esc(s.key)}"${!mockState.subjects.length || mockState.subjects.includes(s.key) ? ' checked' : ''}> ${esc(s.title)}</label>`).join('')}</div>
+        <div class="row" style="margin-top:14px">
+          <div><label for="ac-mn">Questions</label><select id="ac-mn">${[5, 10].map(n => `<option${mockState.n === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div><label for="ac-mt">Time</label><select id="ac-mt">${[[30, '30 minutes'], [90, '1½ hours'], [180, '3 hours (full paper)']].map(([v, l]) => `<option value="${v}"${mockState.minutes === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        </div>
+        <button class="btn btn-primary" type="submit">Start the paper</button>
+      </form>
+      ${hist.length ? `<div class="panel glass"><h2>Your papers</h2><div class="table-scroll"><table class="ac-mtable"><thead><tr><th>Date</th><th>Questions</th><th>Time</th><th>Mark</th></tr></thead><tbody>
+        ${hist.map(m => `<tr><td>${esc(ctx.fmt(m.taken_at))}</td><td>${(m.questions || []).length}</td><td>${m.minutes} min</td><td><b>${pct(+m.score, m.max_score)}%</b> (${+m.score} / ${m.max_score})</td></tr>`).join('')}</tbody></table></div></div>` : ''}`);
+    $('#ac-mform').addEventListener('submit', e => {
+      e.preventDefault();
+      mockState.subjects = [...root().querySelectorAll('[name="ms"]:checked')].map(x => x.value);
+      mockState.n = +$('#ac-mn').value; mockState.minutes = +$('#ac-mt').value;
+      // Long-answer questions only, at most one per note, across the chosen subjects
+      const pool = all.filter(q => (!mockState.subjects.length || mockState.subjects.includes(q.subject)) && q.a.length > 250).sort(() => Math.random() - .5);
+      const seen = new Set(), qs = [];
+      for (const q of pool) { if (seen.has(q.note)) continue; seen.add(q.note); qs.push(q); if (qs.length === mockState.n) break; }
+      if (qs.length < 3) return ctx.toast('Not enough long-answer questions in those subjects. Choose more subjects.', true);
+      sitPaper(qs, mockState.minutes);
+    });
+  }
+  function sitPaper(qs, minutes) {
+    const ends = Date.now() + minutes * 60e3, started = Date.now();
+    page('mock', '<h1>Mock theory paper</h1>', `<div class="ac-paper">
+      <div class="ac-clock panel glass"><span>${qs.length} questions · 10 marks each</span><b id="ac-time"></b><button class="btn btn-primary small" type="button" id="ac-finish">Finish and mark</button></div>
+      ${qs.map((q, i) => `<div class="panel glass ac-pq"><p class="ac-qfrom">Q${i + 1} · ${esc(q.title)}</p><div class="ac-qtext">${inline(q.q)}</div>
+        <label class="sr-only" for="ac-pa${i}">Your answer to question ${i + 1}</label><textarea id="ac-pa${i}" rows="6" placeholder="Your answer (or write on paper)"></textarea></div>`).join('')}
+    </div>`);
+    let timer;
+    const answers = () => qs.map((_, i) => { const el = $('#ac-pa' + i); return el ? el.value : ''; });
+    const finish = () => { clearInterval(timer); markPaper(qs, answers(), Math.max(1, Math.round((Date.now() - started) / 60e3))); };
+    const tick = () => {
+      const el = $('#ac-time');
+      if (!el) return clearInterval(timer);                 // the member left the paper
+      const left = Math.max(0, ends - Date.now());
+      el.textContent = `${Math.floor(left / 3600e3)}:${String(Math.floor(left / 60e3) % 60).padStart(2, '0')}:${String(Math.floor(left / 1e3) % 60).padStart(2, '0')} left`;
+      if (!left) { ctx.toast('Time is up. Mark your answers now.'); finish(); }
+    };
+    timer = setInterval(tick, 1000); tick();
+    $('#ac-finish').addEventListener('click', () => { if (confirm('Finish the paper and mark your answers?')) finish(); });
+    window.scrollTo({ top: 0 });
+  }
+  function markPaper(qs, ans, minutes) {
+    page('mock', '<h1>Mark your paper</h1>', `<p class="lead ac-lead">Compare each answer with the model answer and give yourself a mark out of 10, as strictly as an examiner would.</p>
+      ${qs.map((q, i) => `<div class="panel glass ac-pq"><p class="ac-qfrom">Q${i + 1} · <a href="#academy/n/${esc(q.note)}" target="_blank">${esc(q.title)}</a></p><div class="ac-qtext">${inline(q.q)}</div>
+        <div class="ac-mark2"><div><h3>Your answer</h3>${ans[i].trim() ? `<div class="ac-yours">${esc(ans[i])}</div>` : '<p class="muted">Written on paper.</p>'}</div><div><h3>Model answer</h3><div class="ac-a">${md(q.a).html}</div></div></div>
+        <label for="ac-sc${i}">Your mark</label><select id="ac-sc${i}" class="ac-sc">${Array.from({ length: 11 }, (_, k) => `<option value="${k}"${k === 5 ? ' selected' : ''}>${k} / 10</option>`).join('')}</select></div>`).join('')}
+      <div class="panel glass"><button class="btn btn-primary" type="button" id="ac-msave">Save my marks</button></div>`);
+    $('#ac-msave').addEventListener('click', async () => {
+      const sc = qs.map((_, i) => +$('#ac-sc' + i).value), total = sc.reduce((a, b) => a + b, 0);
+      try {
+        await Extra.addMock({ minutes, score: total, max_score: qs.length * 10, questions: qs.map((q, i) => ({ id: q.id, s: sc[i] })) });
+        for (let i = 0; i < qs.length; i++) await Progress.answer(qs[i].id, sc[i] >= 5);
+        ctx.toast(`Saved: ${total} / ${qs.length * 10}`);
+        mock();
+      } catch (e) { ctx.fail(e); }
+    });
+    window.scrollTo({ top: 0 });
+  }
+
+  // ---------------------------------------------------------------- exam plan
+  function plan() {
+    const p = Extra.prefs, notes = allNotes().filter(n => full || n.p);
+    const unread = notes.filter(n => !Progress.s[n.key]);
+    const left = p.exam_date ? Math.ceil((Date.parse(p.exam_date) - Date.parse(today())) / 864e5) : null;
+    const studyDays = left !== null ? Math.max(1, left - 14) : null;          // the last two weeks are kept for revision
+    const perDay = studyDays ? Math.ceil(unread.length / studyDays) : null;
+    const next = unread.slice(0, Math.max(5, Math.min(15, (perDay || 2) * 7)));
+    const revise = notes.filter(n => Progress.s[n.key] === 'revise');
+    const exams = ['MD Radiation Oncology final', 'DNB Radiation Oncology final', 'DNB practical', 'FRCR or another international exam', 'Other'];
+    page('plan', '<h1>Exam plan</h1>', `
+      <div class="dash"><div>
+        ${left !== null && left >= 0 ? `<div class="panel glass ac-plan-sum">
+          <div><b>${left}</b><span>${left === 1 ? 'day' : 'days'} to ${esc(p.exam_name || 'your exam')}</span></div>
+          <div><b>${unread.length}</b><span>notes not yet read${full ? '' : ' in the preview'}</span></div>
+          <div><b>${perDay}</b><span>${perDay === 1 ? 'note' : 'notes'} a day, keeping the last two weeks for revision</span></div>
+        </div>` : left !== null ? '<div class="notice">Your exam date has passed. Set the next one.</div>' : ''}
+        <div class="panel glass"><h2>${left !== null && left >= 0 ? 'Read next' : 'Start here'}</h2>
+          ${next.length ? next.map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.subjectTitle)} · ${esc(n.chapterTitle)}</span></a>`).join('') : '<p class="muted" style="margin:0">You have read every note. Use review and mock papers to keep it fresh.</p>'}
+        </div>
+        ${revise.length ? `<div class="panel glass"><h2>Marked to revise (${revise.length})</h2>${revise.slice(0, 10).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
+      </div><div>
+        <form class="panel glass pform" id="ac-pform"><h2>Your exam</h2>
+          <label for="ac-en">Exam</label><select id="ac-en"><option value="">Choose…</option>${exams.map(x => `<option${p.exam_name === x ? ' selected' : ''}>${x}</option>`).join('')}</select>
+          <label for="ac-ed">Date of the exam</label><input type="date" id="ac-ed" value="${esc(p.exam_date || '')}" min="${today()}">
+          <label for="ac-eg">Daily goal (questions)</label><select id="ac-eg">${[5, 10, 20, 30, 50].map(n => `<option${(p.daily_goal || 10) === n ? ' selected' : ''}>${n}</option>`).join('')}</select>
+          <button class="btn btn-primary" type="submit">Save</button>
+        </form>
+      </div></div>`);
+    $('#ac-pform').addEventListener('submit', async e => {
+      e.preventDefault();
+      try { await Extra.setPrefs({ exam_name: $('#ac-en').value || null, exam_date: $('#ac-ed').value || null, daily_goal: +$('#ac-eg').value }); ctx.toast('Plan saved'); plan(); }
+      catch (err) { ctx.fail(err); }
+    });
   }
 
   // ---------------------------------------------------------------- EQD2, BED and gap correction (ported from Beacon's bed-eqd2 tool)

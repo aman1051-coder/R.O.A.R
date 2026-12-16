@@ -17,7 +17,7 @@ HEAD = """<!doctype html>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="js/theme.js"></script>
 </head>
@@ -30,7 +30,6 @@ FOOT = """</main>
 
 <div id="site-footer"></div>
 <script src="js/layout.js"></script>
-<script src="shader.js"></script>
 <script src="main.js"></script>
 <script src="js/config.js"></script>
 <script src="js/public.js"></script>
@@ -91,24 +90,36 @@ def grid(eyebrow, h2, items, extra='', alt=False):
 
 ACADEMY = """<section class="alt" id="academy">
   <div class="wrap">
-    <div class="section-head"><span class="eyebrow">ROAR Academy · members only</span><h2>A study library built for Indian residents.</h2>
-      <p class="lead">Teaching notes written for radiation oncology residents, from the core textbooks, lectures and handouts, each with a revision card, self-test questions, cautions where sources disagree, and its sources.</p></div>
-    <div class="academy-stats">
-      <div class="card"><b>281</b><span>teaching notes</span></div>
-      <div class="card"><b>1,859</b><span>self-test questions</span></div>
-      <div class="card"><b>637</b><span>cited dose constraints</span></div>
-      <div class="card"><b>16</b><span>site-wise guidelines</span></div>
+    <div class="section-head"><span class="eyebrow">ROAR Academy</span><h2>A study library for MD and DNB residents.</h2>
+      <p class="lead">Teaching notes written for radiation oncology residents from the core textbooks, lectures and handouts. Each note has a revision card, self-test questions with model answers, cautions where sources disagree, and its sources.</p></div>
+    <dl class="academy-stats">
+      <div><dt>Teaching notes</dt><dd>281</dd></div>
+      <div><dt>Self-test questions</dt><dd>1,859</dd></div>
+      <div><dt>Cited dose constraints</dt><dd>637</dd></div>
+      <div><dt>Site-wise guidelines</dt><dd>16</dd></div>
+    </dl>
+    <div class="academy-split">
+      <div class="taster card" id="taster" aria-live="polite">
+        <p class="taster-k">Question of the day</p>
+        <p class="muted">Loading…</p>
+      </div>
+      <div>
+        <div class="table-scroll"><table class="compare-table academy-compare">
+          <thead><tr><th scope="col"></th><th scope="col">Free account</th><th scope="col" class="roar-col">ROAR member</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Teaching notes</th><td>First note of every chapter</td><td class="roar-col">All 281</td></tr>
+            <tr><th scope="row">Self-test questions</th><td>From the free notes</td><td class="roar-col">All 1,859</td></tr>
+            <tr><th scope="row">Spaced review, streaks, exam plan</th><td>Yes</td><td class="roar-col">Yes</td></tr>
+            <tr><th scope="row">Mock theory papers</th><td>No</td><td class="roar-col">Yes, with your marks kept</td></tr>
+            <tr><th scope="row">EQD2, BED and gap calculator</th><td>Yes</td><td class="roar-col">Yes</td></tr>
+            <tr><th scope="row">Dose constraints and guidelines</th><td>No</td><td class="roar-col">Yes</td></tr>
+            <tr><th scope="row">Contour Club and CME certificates</th><td>No</td><td class="roar-col">Yes</td></tr>
+          </tbody>
+        </table></div>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="portal/" data-signup>Create a free account</a></p>
+        <p class="note">A study aid for exams and learning, not a treatment protocol. Built with the Beacon Oncology project.</p>
+      </div>
     </div>
-    <ul class="gate-list" style="margin-top:20px">
-      <li class="card"><h3>Six subjects</h3><p>Radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics, in teaching order.</p></li>
-      <li class="card"><h3>Practice quiz</h3><p>Random questions from any subject, or the ones you missed last time, with model answers.</p></li>
-      <li class="card"><h3>Track your progress</h3><p>Mark notes read, to revise or known, and see how far you are through each subject.</p></li>
-      <li class="card"><h3>EQD2 and gap calculator</h3><p>BED, EQD2, iso-effective schedules and treatment-gap correction.</p></li>
-      <li class="card"><h3>Dose constraints</h3><p>Organ-at-risk limits from QUANTEC, TG-101 and site trials, each with its source.</p></li>
-      <li class="card"><h3>Treatment guidelines</h3><p>Indications, dose and fractionation and evidence, site by site.</p></li>
-    </ul>
-    <p style="margin-top:22px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="portal/" data-signup>Create a free account</a></p>
-    <p class="note">A study aid for exams and learning, not a treatment protocol. Built with the Beacon Oncology project.</p>
   </div>
 </section>
 """
@@ -116,29 +127,29 @@ ACADEMY = """<section class="alt" id="academy">
 PAGES = {
   'learn.html': dict(page='learn', title='Education',
     desc="ROAR's vision for radiation oncology training in India: fair exposure for every resident, Contour Club, observerships, a curated learning library and members' sessions.",
-    body=hero('Education', 'Excellent training for <span class="glow">every resident.</span>',
-              "Where you train should not decide what you learn. ROAR's programmes aim to give every radiation oncology resident in India fair exposure to modern practice, good teaching and a research culture.")
+    body=hero('Education', 'Teaching, contouring and exam preparation for residents.',
+              "What a resident learns in India still depends a great deal on where they are placed. ROAR adds shared teaching, live contouring, observerships and a members' study library, so residents in smaller centres see modern practice too.")
       + zone('education', 'Your learning library and sessions', 'Members see the learning library, upcoming sessions and case files right here. Creating an account is free for radiation oncology residents and radiation oncologists in India.', '#learning')
       + ACADEMY
-      + pillars('Our vision', 'Training that does not depend on where you were placed.', [
+      + pillars('Our vision', 'Closing the gaps between centres.', [
           ('Equal exposure', 'A minimum exposure standard: the techniques, sites and planning experience every residency should cover, so gaps can be seen and closed.'),
           ('Learning together', 'Live contouring, case discussions and teaching sessions that connect residents across centres with experienced teachers.'),
-          ('A research culture', 'Multi-centre resident projects with shared authorship, so every resident can take part in research, not only those at large institutes.')])
+          ('A research culture', 'Multi-centre resident projects with shared authorship, open to residents at small institutes as well as large ones.')])
       + grid('Programmes', 'What we are building for members.', [
           ('ROAR Contour Club', 'A monthly live contouring session with expert feedback, with case files to work through afterwards.'),
           ('Learning library', 'Guidelines, contouring atlases, courses and exam preparation, chosen by the Academic Society.'),
           ("Members' sessions", 'Webinars and Q&amp;As with senior colleagues, with recordings for members who missed them.'),
-          ('ROAR Passport', 'Structured observerships between Indian centres, so that training does not depend on where you were placed.'),
+          ('ROAR Passport', 'Structured observerships at Indian centres, for residents whose own department lacks a technique.'),
           ('Research Collective', 'Multi-centre resident projects with shared authorship.'),
           ('Minimum exposure standard', 'What every residency should cover, and how institutions measure up.')], alt=True)),
 
   'opportunities.html': dict(page='opportunities', title='Careers',
     desc="ROAR's vision for careers in radiation oncology: transparent job and fellowship listings, one-to-one guidance and mentorship, and fair contracts for young radiation oncologists.",
-    body=hero('Careers', 'Your next post, <span class="glow">fellowship or observership.</span>',
-              'No young radiation oncologist should have to find their way alone. ROAR brings openings into the open and connects every member with someone who has walked the path before.')
+    body=hero('Careers', 'Your next post, fellowship or observership.',
+              'ROAR lists senior residency, consultant, fellowship and observership openings for members, and puts them in touch with colleagues who have applied for the same posts.')
       + zone('careers', 'Open positions and one-to-one help', "Members see current job, fellowship and observership listings here, and can ask founders and mentors for help with a CV, a fellowship or a contract.", '#careers')
-      + pillars('Our vision', 'Careers built on information, not on who you know.', [
-          ('Openings in the open', 'Senior residency and consultant posts, fellowships and observerships in one place, so opportunity reaches every resident.'),
+      + pillars('Our vision', 'Open listings and practical advice.', [
+          ('Openings in the open', 'Senior residency and consultant posts, fellowships and observerships in one place, so residents outside the large centres hear about them too.'),
           ('A mentor for everyone', 'One-to-one guidance from founders and mentors for CVs, fellowship applications, exams and research.'),
           ('Fair terms', 'Clear advice on contracts, bonds, notice periods, duty hours and pay, and benchmarks that show what fair looks like.')])
       + grid('How we help', 'What members get.', [
@@ -152,8 +163,8 @@ PAGES = {
 
   'desks.html': dict(page='desks', title='Welfare',
     desc="ROAR's Member Welfare Charter: confidential support on training, working conditions and wellbeing for radiation oncology residents and young radiation oncologists in India.",
-    body=hero('Welfare', 'Supporting <span class="glow">every member.</span>',
-              'Good patient care starts with residents who are trained well, treated fairly and looked after. The Member Welfare Charter sets out how ROAR stands with every member, in confidence.')
+    body=hero('Welfare', 'Confidential support on training, pay and wellbeing.',
+              'The Member Welfare Charter sets out what ROAR does when a member raises a problem with their training, stipend, working hours or safety, and how it keeps their identity private.')
       + zone('welfare', 'Confidential support for members', 'Members can raise a concern in confidence and follow their requests here. Everything shared with ROAR is anonymised, and no member or institution is ever named without written consent.', '#welfare')
       + pillars('Our promise', 'The Member Welfare Charter.', [
           ('Anonymised', 'Concerns and survey answers are anonymised (Article 8G).'),
@@ -170,14 +181,14 @@ PAGES = {
 
   'community.html': dict(page='community', title='ROAR Community',
     desc="ROAR Community: a members-only space where India's radiation oncology residents and young consultants ask questions, share articles and cases, follow colleagues and learn together.",
-    body=hero('ROAR Community', 'Learn from each other, <span class="glow">every day.</span>',
-              "A members-only space where India's radiation oncology residents and young consultants ask questions, discuss cases, share articles and keep up with each other, across every centre and state.")
+    body=hero('ROAR Community', 'A members-only forum for radiation oncology.',
+              "A members-only space where India's radiation oncology residents and young consultants ask questions, discuss cases, share articles and keep up with colleagues at other centres.")
       + zone('community', 'Join the conversation', 'Members see the latest questions, cases and articles here, and can open Community to post, comment and follow colleagues. Creating an account is free.', '#community')
-      + pillars('Our vision', 'One department, as big as India.', [
+      + pillars('Our vision', 'What Community is for.', [
           ('Ask anyone', 'A resident in a small centre can put a question to peers and seniors across the country, and get a considered answer.'),
           ('Learn from real cases', 'Anonymised case discussions and planning questions, with the best answers marked so they are easy to find later.'),
           ('Stay connected', 'Follow colleagues, topics and hashtags, and keep up with what ROAR is doing.')])
-      + grid('Inside Community', 'Made for radiation oncology.', [
+      + grid('Inside Community', 'What you can do in Community.', [
           ('Topics', 'Head &amp; Neck, Breast, CNS, SBRT &amp; SRS, Brachytherapy, Physics &amp; Planning, Contouring, Exams, Careers, Wellbeing and more.'),
           ('Questions and accepted answers', 'Threaded answers with up and down votes; the person who asked marks the answer that helped.'),
           ('Case discussions with photos', 'Up to four photos per post, resized and stripped of location data, with a patient-privacy check before posting.'),
@@ -190,15 +201,15 @@ PAGES = {
 
 PAGES['mentorship.html'] = dict(page='mentorship', title='Mentorship',
     desc="ROAR Mentorship: one-to-one guidance for India's radiation oncology residents from experienced colleagues, on CVs, fellowships, exams, research and careers.",
-    body=hero('Mentorship', 'Someone who has <span class="glow">walked the path.</span>',
-              "Every young radiation oncologist deserves a mentor. ROAR matches residents with senior residents, consultants and alumni who give an hour a month to help with a CV, a fellowship, an exam or a first research project.")
+    body=hero('Mentorship', 'One-to-one mentoring from experienced colleagues.',
+              "ROAR matches residents with senior residents, consultants and alumni who give an hour a month to help with a CV, a fellowship, an exam or a first research project.")
       + zone('mentorship', 'Find your mentor', 'Members can browse mentors by area and the help they offer, and send a request. Mentors approved by the Founders\' Council appear here.', '#mentorship')
       + pillars('How it works', 'Three steps.', [
           ('Find a mentor', 'Browse mentors by area (Head &amp; Neck, SBRT, Brachytherapy and more) and by what they help with: CVs, fellowships, exams, research or careers.'),
           ('Send a request', 'Say where you are in training, what you are aiming for and any deadlines. Up to three requests can wait for an answer at a time.'),
           ('Meet', 'When a mentor accepts, you both see each other\'s email and agree how to meet. Mark the request done when you have what you need.')])
       + grid('Mentors', 'Why mentor with ROAR.', [
-          ('Give back', 'Help the next generation avoid the mistakes you made, an hour a month.'),
+          ('Give back', 'An hour a month with a resident facing decisions you have already made.'),
           ('On your terms', 'Choose the areas and kinds of help you offer, how many mentees you take, and pause at any time.'),
           ('Approved and listed', 'The Founders\' Council approves every mentor, so members know who they are talking to.'),
           ('Recognised', 'Mentors are acknowledged in ROAR\'s annual report (with their permission).'),
@@ -208,8 +219,8 @@ PAGES['mentorship.html'] = dict(page='mentorship', title='Mentorship',
 
 PAGES['research.html'] = dict(page='research', title='Research',
     desc="The ROAR Research Collective: multi-centre research led by radiation oncology residents across India, with shared authorship and mentorship.",
-    body=hero('Research', 'Research by residents, <span class="glow">across India.</span>',
-              "The ROAR Research Collective brings residents from many centres together on questions that matter to Indian patients and trainees, with shared authorship, mentorship and support from the Research Society.")
+    body=hero('Research', 'Multi-centre research led by residents.',
+              "The ROAR Research Collective brings residents from many centres together on questions about Indian patients and Indian training, with shared authorship, mentorship and support from the Research Society.")
       + """<section class="section-tight" id="projects">
   <div class="wrap">
     <div class="section-head"><span class="eyebrow">Projects</span><h2>Open projects.</h2><p class="lead">Express interest to join as a site or a contributor. Members see a short form; the project lead gets in touch.</p></div>
@@ -217,7 +228,7 @@ PAGES['research.html'] = dict(page='research', title='Research',
   </div>
 </section>
 """
-      + pillars('Our approach', 'Research that includes everyone.', [
+      + pillars('Our approach', 'How the Collective works.', [
           ('Multi-centre by design', 'Large centres and small ones contribute equally, so results reflect practice across India.'),
           ('Shared authorship', 'Clear authorship rules agreed at the start, so every contributor is credited.'),
           ('Mentored', 'Each project has a senior adviser, and new researchers learn methods as they go.')])
@@ -230,7 +241,8 @@ PAGES['research.html'] = dict(page='research', title='Research',
           ('Publish', 'Guidance on journals, reporting standards and presenting at conferences.')], alt=True))
 
 for name, p in PAGES.items():
-    html = HEAD.format(**p) + p['body'] + FOOT.replace('{extra_js}', '\n<script src="js/research.js"></script>' if name == 'research.html' else '')
+    extra_js = {'research.html': '\n<script src="js/research.js"></script>', 'learn.html': '\n<script src="js/academy-taster.js"></script>'}.get(name, '')
+    html = HEAD.format(**p) + p['body'] + FOOT.replace('{extra_js}', extra_js)
     open(os.path.join(ROOT, name), 'w', encoding='utf8').write(html)
     print('wrote', name)
 
