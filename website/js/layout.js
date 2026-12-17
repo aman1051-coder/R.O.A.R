@@ -11,17 +11,17 @@
     { key: 'about', label: 'About', href: 'about.html', pages: ['about', 'news', 'contact', 'status', 'privacy'],
       blurb: ['A national body for young radiation oncologists', 'Founded on 5 November 2026 by nine residents and young consultants. Registration as a Society is under way.', 'about.html', 'Who we are'],
       cols: [
-        ['ROAR', [['Who we are', 'about.html', 'Vision, mission and principles'], ['Governance', 'about.html#governance', 'How ROAR is run'], ['Leadership', 'about.html#leadership', "The Founders' Council and cabinet"], ['Partnerships', 'about.html#partners', 'Other societies we work with']]],
+        ['ROAR', [['Who we are', 'about.html', 'Vision, mission and principles'], ['Governance', 'about.html#governance', 'How ROAR is run'], ['Leadership', 'about.html#leadership', "The Founders' Council and cabinet"], ['Partnerships', 'about.html#partners', 'Other societies we work with'], ['Principles', 'about.html#principles', 'Independence and open books'], ['Legal status', 'about.html#status', 'Registration as a Society']]],
         ['Keep in touch', [['News', 'news.html', 'Announcements and updates'], ['Contact', 'contact.html', 'Questions, partnerships and media'], ['Service status', 'status.html', 'Is the site working?']]],
       ] },
     { key: 'membership', label: 'Membership', href: 'membership.html', pages: ['membership', 'certificate'],
-      blurb: ['Join from your first year of PG', 'Residents, young consultants and physicists can apply online. A free account gives you a preview first.', 'membership.html#join-steps', 'How to join'],
+      blurb: ['Join from your first year of PG', 'Residents and young radiation oncologists apply online; a founder verifies each application.', 'membership.html#join-steps', 'How to join'],
       cols: [
         ['Joining', [['Why join', 'membership.html', 'What membership includes'], ['Who can join', 'membership.html#categories', 'Categories and your voting window'], ['Fees', 'membership.html#fees', 'Annual, lifetime and founding'], ['FAQ', 'membership.html#faq', 'Common questions']]],
         ['For members', [['My ROAR', 'portal/', 'Your dashboard'], ['Card, certificate and receipts', 'portal/#membership', 'Proof of membership and payments'], ['Invite a colleague', 'portal/#membership', 'Your invite link'], ['Check a certificate', 'certificate.html', 'Confirm one is genuine']]],
       ] },
     { key: 'learn', label: 'Education', href: 'learn.html', pages: ['learn', 'events'],
-      blurb: ['ROAR Academy', '281 study notes and 1,859 practice questions for MD and DNB, with a free preview.', 'learn.html#academy', 'See the Academy'],
+      blurb: ['ROAR Academy', '281 study notes and 1,859 practice questions for MD and DNB, for members.', 'learn.html#academy', 'See the Academy'],
       cols: [
         ['Programmes', [['Education at ROAR', 'learn.html', 'Contour Club, Passport and sessions'], ['Events calendar', 'events.html', 'Conferences, courses and deadlines'], ['Learning between sessions', 'learn.html#members-learning', 'What members can use']]],
         ['For members', [['ROAR Academy', 'portal/#academy', 'Notes, quiz and calculators'], ['Recorded sessions', 'portal/#learning/recordings', 'With chapters and CME'], ['Journal club', 'portal/#learning/journal-club', 'A paper a month'], ['Exam groups', 'portal/#learning/exam-groups', 'Plan and countdown'], ['Image questions', 'portal/#learning/images', 'CT, MRI, contours and DVHs'], ['CME log', 'portal/#learning', 'Certificates and hours']]],
@@ -268,11 +268,12 @@
   });
 
   // Site-wide search (js/search.js)
+  const ver = ((document.querySelector('script[src*="js/layout.js"]') || {}).src || '').split('?')[1] || '';   // same release as this file
   const sc = document.createElement('script');
-  sc.src = root + 'js/search.js';
+  sc.src = root + 'js/search.js' + (ver ? '?' + ver : '');
   document.body.appendChild(sc);
   const pp = document.createElement('script');
-  pp.src = root + 'js/popup.js';
+  pp.src = root + 'js/popup.js' + (ver ? '?' + ver : '');
   document.body.appendChild(pp);
 
   // Social links are placeholders until the accounts exist: hide them rather than show dead links

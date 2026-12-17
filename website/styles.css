@@ -1003,3 +1003,50 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 .dropdown a, .dropdown a b, .dropdown a span { white-space: normal; }
 @media (min-width: 1024px) { .mega-feature { align-self: start; } }
 .members-zone .mz-guest > div:first-child { flex: 1 1 460px; }
+.academy-includes { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.academy-includes li { padding: 12px 16px 12px 40px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--glass-line); position: relative; }
+.academy-includes li::before { content: ""; position: absolute; left: 16px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+
+/* ---------- Home page hero: dose-distribution shader (js/hero-shader.js) ---------- */
+.hero-dose { position: relative; overflow: hidden; margin-top: -88px; padding: 150px 0 0; color: #e8edf5; isolation: isolate;
+  background: radial-gradient(60% 70% at 74% 50%, rgba(42,100,166,.55), transparent 70%), radial-gradient(18% 22% at 74% 50%, rgba(240,138,60,.55), transparent 70%), #0b1222; }
+#hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; opacity: 0; transition: opacity 1.2s ease; }
+#hero-canvas.on { opacity: 1; }
+.hero-dose::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(11,18,34,.92) 0%, rgba(11,18,34,.78) 38%, rgba(11,18,34,.15) 68%, rgba(11,18,34,0) 100%), linear-gradient(0deg, rgba(11,18,34,.85), transparent 30%); }
+.hero-dose h1 { color: #fff; font-size: clamp(2.2rem, 4.6vw, 3.5rem); line-height: 1.08; letter-spacing: -.015em; max-width: 15ch; }
+.hero-dose .eyebrow { color: #ffb27a; }
+.hero-dose .lead { color: #c8d2e2; max-width: 54ch; }
+.hero-dose .hero-status { color: #c8d2e2; border-color: rgba(255,255,255,.2); background: rgba(11,18,34,.5); }
+.hero-dose .btn-glass { color: #fff; border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.06); }
+.hero-dose .btn-glass:hover { background: rgba(255,255,255,.14); }
+.hero-dose .hero-grid { align-items: end; padding-bottom: 40px; }
+.hero-dose .vision-panel { background: rgba(11,18,34,.72); border: 1px solid rgba(255,255,255,.16); color: #e8edf5; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.hero-dose .vision-panel .panel-label, .hero-dose .vision-src { color: #ffb27a; }
+.hero-dose .vision-quote { color: #fff; }
+.hero-figures { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-top: 1px solid rgba(255,255,255,.14); }
+.hero-figures > div { padding: 22px 0 26px; border-left: 1px solid rgba(255,255,255,.1); padding-left: 22px; }
+.hero-figures > div:first-child { border-left: 0; padding-left: 0; }
+.hero-figures dt { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: #8ea0bb; order: 2; }
+.hero-figures dd { margin: 0 0 4px; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 600; color: #fff; }
+.hero-figures > div { display: flex; flex-direction: column-reverse; }
+:root[data-theme="light"] .hero-dose + .quick { background: transparent; }
+@media (max-width: 960px) {
+  .hero-dose { padding-top: 120px; }
+  .hero-dose::after { background: linear-gradient(180deg, rgba(11,18,34,.55), rgba(11,18,34,.85) 60%, rgba(11,18,34,.95)); }
+}
+@media (max-width: 760px) {
+  .hero-dose { margin-top: -120px; padding-top: 150px; }
+  .hero-figures { grid-template-columns: 1fr 1fr; }
+  .hero-figures > div:nth-child(3) { border-left: 0; padding-left: 0; }
+  .hero-figures > div:nth-child(n+3) { border-top: 1px solid rgba(255,255,255,.1); }
+}
+.hero-dose + .quick { margin-top: 0; padding-top: 40px; }
+:root[data-theme] .hero-dose .vision-quote, :root[data-theme] .hero-dose h1, :root[data-theme] .hero-dose b { color: #fff; }
+:root[data-theme] .hero-dose .btn-glass { color: #fff; border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.06); }
+.hero-dose .hero-grid { grid-template-columns: minmax(0, 620px); padding-bottom: 28px; }
+.hero-vision { margin: 0 0 0 auto; max-width: 560px; padding: 18px 0 22px 22px; border-left: 3px solid #f08a3c; }
+.hero-vision blockquote { margin: 0; font-size: clamp(1.05rem, 1.6vw, 1.25rem); line-height: 1.5; color: #fff; }
+.hero-vision figcaption { margin-top: 8px; font-size: .76rem; letter-spacing: .1em; text-transform: uppercase; color: #ffb27a; }
+@media (max-width: 960px) { .hero-vision { margin-left: 0; } }
+@media (max-width: 760px) { .hero-dose { padding-top: 176px; } .hero-dose h1 { font-size: 2rem; } }

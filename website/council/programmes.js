@@ -185,7 +185,7 @@
     const total = files.reduce((n, f) => n + ((f.metadata && f.metadata.size) || 0), 0);
     const updated = files.reduce((m, f) => (f.updated_at > m ? f.updated_at : m), '');
     view().innerHTML = `
-      <p class="lead" style="margin-top:-6px">The Academy's notes, quiz, dose constraints and guidelines come from the Beacon Oncology study library. Approved members and founders can read all of it; other signed-in accounts get a free preview (the outline, the first note of each chapter and its questions). To publish an update, run <code>tools/build_academy.py</code> on the computer that has the Beacon project, then upload the <code>academy-build</code> folder here.</p>
+      <p class="lead" style="margin-top:-6px">The Academy's notes, quiz, dose constraints and guidelines come from the Beacon Oncology study library. Only approved members and founders can read it. To publish an update, run <code>tools/build_academy.py</code> on the computer that has the Beacon project, then upload the <code>academy-build</code> folder here.</p>
       <div class="grid k4" style="margin-bottom:20px">
         <div class="kpi glass"><div class="n">${files.length}</div><div class="l">Files online</div></div>
         <div class="kpi glass"><div class="n">${(total / 1e6).toFixed(1)} MB</div><div class="l">Content</div></div>

@@ -41,7 +41,7 @@
     ['EQD2 and gap calculator', 'portal/#academy/eqd2', 'EQD2 BED linear quadratic alpha beta fractionation iso-effective treatment gap correction repopulation'],
     ['Membership certificate', 'portal/#membership', 'membership certificate member number print pdf proof of membership verify check'],
     ['Quarterly ROAR digest', 'portal/#settings', 'digest newsletter quarterly email news update every three months'],
-    ['Membership benefits', 'membership.html#benefits', 'benefits what members get membership includes free account compare'],
+    ['Membership benefits', 'membership.html#benefits', 'benefits what members get membership includes member account'],
     ['Dose constraints', 'portal/#academy/constraints', 'dose constraints QUANTEC TG-101 organ at risk OAR limits cord parotid heart lung rectum'],
     ['Treatment guidelines by site', 'portal/#academy/guidelines', 'treatment guidelines site dose fractionation breast head neck lung prostate cervix'],
     ['Mentorship', 'mentorship.html', 'mentor mentorship find a mentor offer to mentor guidance CV fellowship exam research career'],

@@ -26,7 +26,7 @@
       '<div class="taster-a" id="taster-a" hidden><p class="taster-k">Model answer</p>' + md(q.a) + '</div>' +
       '<div class="taster-btns"><button class="btn btn-primary" type="button" id="taster-show">Show the model answer</button>' +
       '<button class="btn btn-glass" type="button" id="taster-next">Another question</button></div>' +
-      '<p class="note">From the free preview of ROAR Academy. Members get all ' + data.totals.questions.toLocaleString('en-IN') + ' questions.</p>';
+      '<p class="note">A sample from ROAR Academy. Members get all ' + data.totals.questions.toLocaleString('en-IN') + ' questions.</p>';
     document.getElementById('taster-show').addEventListener('click', function () {
       document.getElementById('taster-a').hidden = false; this.hidden = true;
     });

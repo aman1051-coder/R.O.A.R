@@ -43,7 +43,7 @@ try {
     } catch (e) { /* never break the page */ }
   };
   const path = () => {
-    const base = (document.querySelector('script[src$="main.js"]') || {}).src || '';
+    const base = (document.querySelector('script[src*="main.js"]') || {}).src || '';
     const root = base ? new URL('.', base).pathname : '/';
     let p = location.pathname.startsWith(root) ? '/' + location.pathname.slice(root.length) : location.pathname;
     return p.endsWith('/') ? p + 'index.html' : p;

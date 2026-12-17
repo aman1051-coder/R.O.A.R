@@ -21,8 +21,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <script src="js/theme.js?v=dev"></script>
 </head>
 <body data-page="home">
 <div id="site-header"></div>
@@ -30,7 +30,8 @@
 <main id="main">
 
 <!-- ============ HERO ============ -->
-<section class="hero">
+<section class="hero hero-dose">
+  <canvas id="hero-canvas" aria-hidden="true"></canvas>
   <div class="wrap hero-grid">
     <div>
       <span class="eyebrow">Rising Oncologists' Alliance in Radiation Oncology · India</span>
@@ -42,11 +43,18 @@
       </div>
       <div class="hero-status"><span class="dot"></span> Founded 5 November 2026 · Registration as a Society is under way</div>
     </div>
-    <aside class="hero-panel vision-panel" aria-label="Our vision">
-      <div class="panel-label">Our vision</div>
-      <p class="vision-quote">One united platform where every radiation oncology resident in India gets the same quality of training, exposure and respect, whatever their institution or State.</p>
-      <div class="vision-src">ROAR Constitution, Article 6</div>
-    </aside>
+  </div>
+  <div class="wrap">
+    <figure class="hero-vision">
+      <blockquote>One united platform where every radiation oncology resident in India gets the same quality of training, exposure and respect, whatever their institution or State.</blockquote>
+      <figcaption>Our vision · ROAR Constitution, Article 6</figcaption>
+    </figure>
+    <dl class="hero-figures">
+      <div><dt>Study notes</dt><dd>281</dd></div>
+      <div><dt>Practice questions</dt><dd>1,859</dd></div>
+      <div><dt>Fellowships listed</dt><dd>23</dd></div>
+      <div><dt>State chapters</dt><dd>36</dd></div>
+    </dl>
   </div>
 </section>
 
@@ -300,9 +308,10 @@
 
 <div id="site-footer"></div>
 
-<script src="js/layout.js"></script>
-<script src="main.js"></script>
-<script src="js/config.js"></script>
-<script src="js/public.js"></script>
+<script src="js/layout.js?v=dev"></script>
+<script src="main.js?v=dev"></script>
+<script src="js/hero-shader.js?v=dev" defer></script>
+<script src="js/config.js?v=dev"></script>
+<script src="js/public.js?v=dev"></script>
 </body>
 </html>

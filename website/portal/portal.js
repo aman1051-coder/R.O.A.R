@@ -88,7 +88,17 @@
       return !!(data && data.value === true);
     },
     async me(sess) {
-      if (!LIVE) return Demo.s.members.find(m => m.email === sess.email) || null;
+      if (!LIVE) {
+        let m = Demo.s.members.find(x => x.email === sess.email) || null;
+        const f = !m && (Demo.s.founders || []).find(x => x.email === sess.email);
+        if (f) {   // as on the live database: every Founders' Council member is an approved founding member
+          const n = Demo.s.members.filter(x => x.member_no).length + 1;
+          m = { id: uid(), user_id: 'demo:' + sess.email, email: sess.email, full_name: f.name, applying_as: 'post_pg', plan: 'founding', status: 'approved', category: null,
+            member_no: 'ROAR-' + String(n).padStart(4, '0'), approved_at: new Date().toISOString(), created_at: new Date().toISOString(), paid_until: null, notes: `Founders' Council member (${f.founder_id || ''})` };
+          Demo.s.members.push(m); Demo.save();
+        }
+        return m;
+      }
       const { data, error } = await sb.from('members').select('*').eq('user_id', sess.id).maybeSingle();
       if (error) throw error;
       return data;
@@ -214,7 +224,7 @@
   // ===================================================================
   // Router
   // ===================================================================
-  let sess = null, member = null, isFounder = false;
+  let sess = null, member = null, isFounder = false, full = false;
 
   // My ROAR: the tabs of the members' area. Home, Learning, Mentorship and Settings live in hub.js,
   // Community in community.js; Membership (application, card, ballots), Careers and Welfare are here.
@@ -227,14 +237,13 @@
   const FOUNDER_DOMAIN = '@' + (cfg.founderLoginDomain || 'founders.roar.invalid');
   const shownName = s => s.email.endsWith(FOUNDER_DOMAIN) ? s.email.slice(0, -FOUNDER_DOMAIN.length) : s.email;
   function drawTabs() {
-    if (!sess) { tabsEl.hidden = true; return; }
+    if (!sess || !full) { tabsEl.hidden = true; return; }   // applicants see only their application
     tabsEl.hidden = false;
     const t = currentTab();
+    // Sign out and the Founders' console are in the account menu at the top right of every page
     tabsEl.innerHTML = `<div class="wrap area-bar">
       <nav class="area-tabs" aria-label="My ROAR">${TABS.map(([k, l]) => `<a href="#${k}"${k === t ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
-      <div class="area-user">${isFounder ? '<a class="btn btn-glass small" href="../council/">Founders\' console</a>' : `<span>${esc(shownName(sess))}</span>`}<button class="btn btn-glass small" id="tab-out">Sign out</button></div>
     </div>`;
-    tabsEl.querySelector('#tab-out').addEventListener('click', async () => { await API.signOut(); location.hash = ''; render(); });
     const strip = tabsEl.querySelector('.area-tabs'), on = strip && strip.querySelector('.on');   // keep the current tab in view on phones
     if (on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }
@@ -246,9 +255,15 @@
       sess = await API.session();
       isFounder = sess ? await API.amFounder(sess) : false;
       if (sess) shareAccount();
+      if (sess) { member = await API.me(sess); full = isFounder || !!(member && member.status === 'approved'); } else full = false;
       drawTabs();
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
+      if (!full) {   // no free accounts: until an application is approved, only the application itself is open
+        if (tab !== 'membership') history.replaceState(null, '', '#membership');
+        if (!member) return (await API.membershipOpen()) ? wizard() : closedView();
+        return dashboard();
+      }
       const X = window.ROAR_EXTRAS;
       if (X && X.handles(tab, route()[1])) return X.view(portalCtx, tab, route().slice(1));
       if (tab === 'academy') {
@@ -265,8 +280,7 @@
       if (tab === 'welfare') return welfareView();
       if (tab === 'community') {
         if (!window.ROAR_COMMUNITY) throw new Error('Community failed to load. Refresh the page.');
-        await window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));
-        if (X && !route()[1]) X.decorate(portalCtx, tab);
+        await window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));   // its own left menu links to groups, experts and the directory
         return;
       }
       member = await API.me(sess);
@@ -438,19 +452,20 @@
       return;
     }
     if (!LIVE) return demoAuth();
-    const title = { signin: 'Member login', signup: 'Create your account', reset: 'Reset your password', newpass: 'Choose a new password' }[mode];
+    const title = { signin: 'Member login', signup: 'Apply for membership', reset: 'Reset your password', newpass: 'Choose a new password' }[mode];
     root.innerHTML = `<div class="auth glass pform">
       <span class="eyebrow">Member portal</span>
       <h1>${title}</h1>
       ${wantedSection()}
       ${mode === 'signin' || mode === 'signup' ? `<div class="tabs" role="tablist">
         <button type="button" class="${mode === 'signin' ? 'on' : ''}" data-mode="signin">Sign in</button>
-        <button type="button" class="${mode === 'signup' ? 'on' : ''}" data-mode="signup">Create account</button></div>` : '<p class="muted">We\'ll email you a link.</p>'}
+        <button type="button" class="${mode === 'signup' ? 'on' : ''}" data-mode="signup">Apply for membership</button></div>` : '<p class="muted">We\'ll email you a link.</p>'}
       <form id="auth-form" novalidate>
-        ${mode === 'signup' ? '<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name"></div></div>' : ''}
+        ${mode === 'signup' ? '<p class="muted" style="margin:0 0 14px">ROAR accounts are member accounts. Set your login here, then fill in the application. My ROAR opens once a founder has verified it.</p>' : ''}
+      ${mode === 'signup' ? '<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name"></div></div>' : ''}
         ${mode !== 'newpass' ? `<div class="row one"><div><label for="a-email">${mode === 'signin' ? 'Email, or Founder username / ID' : 'Email'}</label><input id="a-email" type="${mode === 'signin' ? 'text' : 'email'}" required autocomplete="${mode === 'signin' ? 'username' : 'email'}" autocapitalize="none" spellcheck="false"></div></div>` : ''}
         ${mode !== 'reset' ? `<div class="row one"><div><label for="a-pass">${mode === 'signin' ? 'Password' : 'Password (at least 10 characters)'}</label><input id="a-pass" type="password"${mode === 'signin' ? '' : ' required minlength="10"'} autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}"></div></div>` : ''}
-        <button class="btn btn-primary wide" type="submit">${{ signin: 'Sign in', signup: 'Create account', reset: 'Send reset link', newpass: 'Save password' }[mode]}</button>
+        <button class="btn btn-primary wide" type="submit">${{ signin: 'Sign in', signup: 'Continue to the application', reset: 'Send reset link', newpass: 'Save password' }[mode]}</button>
         <p class="msg" id="a-msg" role="status"></p>
       </form>
       ${mode === 'signin' ? '<p style="margin:6px 0 0;font-size:.9rem"><button class="linklike" data-mode="reset">Forgot your password?</button></p>' : ''}
@@ -525,7 +540,7 @@
   function wantedSection() {
     const t = location.hash.replace('#', '');
     const label = { academy: 'ROAR Academy', education: 'Learning', learning: 'Learning', careers: 'Careers', welfare: 'Welfare', community: 'ROAR Community', mentorship: 'Mentorship', settings: 'Settings', home: 'My ROAR' }[t.split('/')[0]];
-    return label ? `<div class="notice">${label} is for members. Sign in, or create a free account, to continue.</div>` : '';
+    return label ? `<div class="notice">${label} is for ROAR members. Sign in with your member account, or apply for membership.</div>` : '';
   }
 
   function demoAuth() {
@@ -761,7 +776,7 @@
     g.fillStyle = '#e8792b'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText("RISING ONCOLOGISTS' ALLIANCE IN RADIATION ONCOLOGY · INDIA", 56, 128);
     if (m.plan === 'founding') { g.fillStyle = '#e8792b'; g.font = '600 22px "IBM Plex Sans", Arial, sans-serif'; g.fillText('FOUNDING MEMBER', W - 300, 92); }
     g.fillStyle = '#fff'; g.font = '600 54px "IBM Plex Sans", Arial, sans-serif'; g.fillText(m.full_name, 56, 340, W - 340);
-    g.fillStyle = '#c9d3e2'; g.font = '400 26px "IBM Plex Sans", Arial, sans-serif'; g.fillText(R.CATEGORY_LABEL[m.category] || '', 56, 386, W - 340);
+    g.fillStyle = '#c9d3e2'; g.font = '400 26px "IBM Plex Sans", Arial, sans-serif'; g.fillText(R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : ''), 56, 386, W - 340);
     const cell = (label, val, x) => { g.fillStyle = '#9fb0c8'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText(label.toUpperCase(), x, 500);
       g.fillStyle = '#fff'; g.font = '600 32px "IBM Plex Sans", Arial, sans-serif'; g.fillText(val, x, 542); };
     cell('Member no.', m.member_no || '', 56);
@@ -803,7 +818,7 @@
     const card = `<div class="mcard${approved ? '' : ' pending'}" aria-label="Membership card">
       <div class="mc-top"><span class="brand" style="color:#fff"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#e8792b" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#e8792b" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#e8792b" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#e8792b" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#e8792b" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#e8792b" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#e8792b" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#e8792b" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#e8792b" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#e8792b" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#e8792b" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#e8792b"/></svg></span>${m.plan === 'founding' ? '<span class="fm">Founding Member</span>' : ''}</div>
       <div class="mc-name">${esc(m.full_name)}</div>
-      <div class="mc-cat">${approved ? esc(R.CATEGORY_LABEL[m.category] || '') : 'Pending verification'}${m.institution ? ' · ' + esc(m.institution) : ''}</div>
+      <div class="mc-cat">${approved ? esc(R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : '')) : 'Pending verification'}${m.institution ? ' · ' + esc(m.institution) : ''}</div>
       <div class="mc-row">
         <div>Member no.<b>${esc(m.member_no || '—')}</b></div>
         <div>Valid until<b>${!approved ? '—' : m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment')}</b></div>

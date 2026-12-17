@@ -3165,3 +3165,135 @@ insert into public.groups (slug, kind, name, state)
 select rtrim(left('chapter-' || trim(both '-' from regexp_replace(replace(lower(s), '&', 'and'), '[^a-z0-9]+', '-', 'g')), 40), '-'), 'chapter', s || ' chapter', s
 from unnest(array['Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal']) s
 on conflict (slug) do nothing;
+
+-- =====================================================================
+-- PART 21: Members only (no free accounts); founders are members
+-- * Signing up is the first step of applying for membership. Until a founder
+--   approves the application, an account can only see and edit its own
+--   application: no Academy preview, Community, mentorship or members' listings.
+-- * Every founder with a login gets an approved Founding Member record
+--   (ROAR-0001 ... in Founder ID order), created when they first sign in.
+-- Safe to run again.
+-- =====================================================================
+
+create or replace function public.sync_founder_members_all() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int := 0; f record; uid uuid; mid uuid;
+begin
+  perform set_config('roar.trusted', '1', true);
+  for f in select * from public.founders order by founder_id nulls last, sort loop
+    select id into uid from auth.users where lower(email) = f.email;
+    if uid is null then continue; end if;
+    select id into mid from public.members where user_id = uid or email = f.email limit 1;
+    if mid is null then
+      insert into public.members (user_id, email, full_name, applying_as, plan, status, approved_at, reviewed_by, member_no, declarations_at, notes)
+      values (uid, f.email, f.name, 'post_pg', 'founding', 'approved', now(), 'system',
+              'ROAR-' || lpad(nextval('public.member_no_seq')::text, 4, '0'), now(), 'Founders'' Council member (' || coalesce(f.founder_id, '') || ')');
+      n := n + 1;
+    else
+      update public.members set user_id = uid, email = f.email, plan = 'founding', status = 'approved',
+             approved_at = coalesce(approved_at, now()), reviewed_by = coalesce(reviewed_by, 'system'),
+             member_no = coalesce(member_no, 'ROAR-' || lpad(nextval('public.member_no_seq')::text, 4, '0'))
+       where id = mid and (status <> 'approved' or plan <> 'founding' or user_id is distinct from uid or email <> f.email);
+      if found then n := n + 1; end if;
+    end if;
+  end loop;
+  perform set_config('roar.trusted', '', true);
+  return n;
+end $$;
+revoke all on function public.sync_founder_members_all() from public, anon, authenticated;
+
+create or replace function public.sync_founder_members() returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_founder() then raise exception 'Founders only'; end if;
+  return public.sync_founder_members_all();
+end $$;
+revoke all on function public.sync_founder_members() from public, anon;
+grant execute on function public.sync_founder_members() to authenticated;
+
+-- When a founder's login is created (first sign-in) or renamed, keep their membership in step
+create or replace function public.founder_member_on_auth() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.founders where email = lower(new.email)) then perform public.sync_founder_members_all(); end if;
+  return new;
+end $$;
+drop trigger if exists roar_founder_member on auth.users;
+create trigger roar_founder_member after insert or update of email on auth.users
+  for each row execute function public.founder_member_on_auth();
+
+select public.sync_founder_members_all();
+
+-- Members' listings: members_only items for approved members and founders (not any signed-in account)
+do $$
+declare t text;
+begin
+  foreach t in array array['events','opportunities','resources'] loop
+    execute format('drop policy if exists %1$s_public on public.%1$s', t);
+    execute format('create policy %1$s_public on public.%1$s for select to anon, authenticated using (published and (not members_only or public.can_learn()))', t);
+  end loop;
+end $$;
+
+-- ROAR Academy: no preview for non-members
+drop policy if exists academy_read on storage.objects;
+create policy academy_read on storage.objects for select to authenticated
+  using (bucket_id = 'academy' and public.can_learn());
+
+-- Community: approved members and founders only
+drop policy if exists profiles_read on public.profiles;
+drop policy if exists profiles_own  on public.profiles;
+create policy profiles_read on public.profiles for select to authenticated using (public.can_learn() or id = auth.uid());
+create policy profiles_own  on public.profiles for insert to authenticated with check (id = auth.uid() and public.can_learn());
+drop policy if exists posts_read   on public.posts;
+drop policy if exists posts_insert on public.posts;
+create policy posts_read   on public.posts for select to authenticated using (public.can_learn() and (not hidden or author_id = auth.uid() or public.is_founder()));
+create policy posts_insert on public.posts for insert to authenticated with check (author_id = auth.uid() and public.can_learn());
+drop policy if exists comments_read   on public.comments;
+drop policy if exists comments_insert on public.comments;
+create policy comments_read   on public.comments for select to authenticated using (public.can_learn() and (not hidden or author_id = auth.uid() or public.is_founder()));
+create policy comments_insert on public.comments for insert to authenticated with check (author_id = auth.uid() and public.can_learn()
+  and exists (select 1 from public.posts p where p.id = post_id and not p.hidden));
+drop policy if exists likes_read   on public.post_likes;
+drop policy if exists likes_insert on public.post_likes;
+create policy likes_read   on public.post_likes for select to authenticated using (public.can_learn());
+create policy likes_insert on public.post_likes for insert to authenticated with check (user_id = auth.uid() and public.can_learn());
+drop policy if exists cvotes_read on public.comment_votes;
+drop policy if exists cvotes_own  on public.comment_votes;
+create policy cvotes_read on public.comment_votes for select to authenticated using (public.can_learn());
+create policy cvotes_own  on public.comment_votes for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_learn());
+drop policy if exists follows_read   on public.follows;
+drop policy if exists follows_insert on public.follows;
+create policy follows_read   on public.follows for select to authenticated using (public.can_learn());
+create policy follows_insert on public.follows for insert to authenticated with check (follower_id = auth.uid() and public.can_learn());
+drop policy if exists stories_read   on public.stories;
+drop policy if exists stories_insert on public.stories;
+create policy stories_read   on public.stories for select to authenticated using (public.can_learn() and (expires_at > now() or author_id = auth.uid() or public.is_founder()));
+create policy stories_insert on public.stories for insert to authenticated with check (author_id = auth.uid() and public.can_learn());
+drop policy if exists pvotes_insert on public.poll_votes;
+create policy pvotes_insert on public.poll_votes for insert to authenticated with check (user_id = auth.uid() and public.can_learn()
+  and exists (select 1 from public.posts p where p.id = post_id and p.poll is not null and not p.hidden
+    and option < jsonb_array_length(p.poll->'options')
+    and (p.poll->>'ends_at' is null or (p.poll->>'ends_at')::timestamptz > now())));
+drop policy if exists reports_insert on public.post_reports;
+create policy reports_insert on public.post_reports for insert to authenticated with check (reporter_id = auth.uid() and status = 'open' and public.can_learn());
+drop policy if exists bookmarks_own on public.bookmarks;
+create policy bookmarks_own on public.bookmarks for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_learn());
+drop policy if exists community_read on storage.objects;
+drop policy if exists community_insert on storage.objects;
+create policy community_read on storage.objects for select to authenticated
+  using (bucket_id = 'community' and (public.can_learn() or (storage.foldername(name))[1] = auth.uid()::text));
+create policy community_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'community' and (storage.foldername(name))[1] = auth.uid()::text and public.can_learn());
+
+-- Mentorship and groups: members only
+drop policy if exists mentors_read on public.mentors;
+drop policy if exists mentors_own  on public.mentors;
+create policy mentors_read on public.mentors for select to authenticated using (user_id = auth.uid() or public.is_founder() or (status = 'approved' and public.can_learn()));
+create policy mentors_own  on public.mentors for insert to authenticated with check (user_id = auth.uid() and public.can_learn());
+drop policy if exists mreq_insert on public.mentorship_requests;
+create policy mreq_insert on public.mentorship_requests for insert to authenticated with check (mentee_id = auth.uid() and public.can_learn());
+drop policy if exists groups_read on public.groups;
+create policy groups_read on public.groups for select to authenticated using (public.can_learn());
+drop policy if exists gm_join on public.group_members;
+create policy gm_join on public.group_members for insert to authenticated with check (user_id = auth.uid() and public.can_learn());

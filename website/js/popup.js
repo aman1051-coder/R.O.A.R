@@ -84,10 +84,10 @@
     open({
       eyebrow: "Members' area",
       title: esc(name),
-      body: `<p><b>${esc(name)}</b> is in My ROAR, the members' area. Sign in to open it.</p>
-        <ul class="popup-list"><li><b>New here?</b> A free account lets you look around and try the Academy preview.</li>
-        <li><b>Approved members</b> get everything: the full Academy, recordings and CME, the fellowship directory and templates, Community, mentorship and the welfare desk.</li></ul>`,
-      actions: [{ label: 'Sign in', href, primary: true }, { label: 'Create a free account', href, signup: true }, { label: 'What members get', href: root + 'membership.html#benefits' }],
+      body: `<p><b>${esc(name)}</b> is in My ROAR, for ROAR members. Sign in with your member account to open it.</p>
+        <ul class="popup-list"><li><b>Members</b> get the full Academy, recordings and CME, the fellowship directory and templates, Community, mentorship and the welfare desk.</li>
+        <li><b>Not a member yet?</b> Apply online. A founder verifies your application, and then everything opens.</li></ul>`,
+      actions: [{ label: 'Sign in', href, primary: true }, { label: 'Apply for membership', href: root + 'membership.html#join-steps' }, { label: 'What members get', href: root + 'membership.html#benefits' }],
     }, a);
   }
 
