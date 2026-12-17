@@ -1100,3 +1100,48 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 .join-founding { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--accent); }
 .join-founding b { color: var(--text); }
 @media (max-width: 900px) { .founding-grid { grid-template-columns: 1fr; gap: 24px; } }
+
+/* ---------- Founders' Council: 3D cards (js/founder-cards.js) ---------- */
+.founders[data-founder-deck] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; perspective: 1100px; }
+.founders[data-founder-deck] .founder {
+  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 30%;
+  position: relative; overflow: hidden; isolation: isolate; gap: 4px;
+  padding: 30px 20px 24px; border-radius: 18px; border: 1px solid rgba(255,255,255,.1);
+  background: linear-gradient(160deg, #18245a 0%, #0A1230 62%, #070d24 100%);
+  box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 18px 40px -18px rgba(5,10,30,.65), 0 4px 12px -6px rgba(5,10,30,.4);
+  transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform .5s cubic-bezier(.2,.8,.2,1), box-shadow .4s ease, border-color .3s ease;
+  will-change: transform;
+}
+.founders[data-founder-deck] .founder.tilting { transition: transform .08s linear, box-shadow .4s ease, border-color .3s ease; }
+.founders[data-founder-deck] .founder:hover, .founders[data-founder-deck] .founder:focus-visible {
+  border-color: rgba(242,85,58,.55);
+  box-shadow: 0 1px 0 rgba(255,255,255,.1) inset, 0 30px 60px -22px rgba(5,10,30,.75), 0 0 0 1px rgba(242,85,58,.25);
+}
+/* coral beam across the top and a soft glare that follows the pointer */
+.founders[data-founder-deck] .founder::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, transparent, #F2553A 30%, #ff9c8a 50%, #F2553A 70%, transparent); opacity: .85; }
+.founders[data-founder-deck] .founder::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .3s ease;
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(255,255,255,.14), transparent 45%), radial-gradient(260px circle at 50% 0%, rgba(242,85,58,.18), transparent 60%); }
+.founders[data-founder-deck] .founder:hover::after, .founders[data-founder-deck] .founder:focus-visible::after { opacity: 1; }
+.founders[data-founder-deck] .fc-mark { position: absolute; right: -26px; bottom: -26px; width: 120px; height: 120px; fill: none; stroke: rgba(255,255,255,.06); stroke-width: 1; z-index: -1; transform: translateZ(10px); }
+.founders[data-founder-deck] .fc-id { position: absolute; top: 16px; left: 16px; font-size: .7rem; font-weight: 600; letter-spacing: .12em; color: #ff9c8a; padding: 3px 8px; border: 1px solid rgba(242,85,58,.4); border-radius: 999px; background: rgba(242,85,58,.08); transform: translateZ(30px); }
+.founders[data-founder-deck] .founder .avatar {
+  flex: 0 0 104px; width: 104px; height: 104px; margin: 8px 0 14px; font-size: 1.6rem; color: #fff;
+  border: 3px solid rgba(255,255,255,.9); box-shadow: 0 0 0 6px rgba(242,85,58,.18), 0 14px 28px -10px rgba(0,0,0,.6);
+  background-color: #2a4a8a; background-size: cover; background-position: center; transform: translateZ(50px);
+}
+.founders[data-founder-deck] .founder b { color: #fff; font-size: 1.05rem; transform: translateZ(35px); }
+.founders[data-founder-deck] .founder span:not(.avatar) { color: #b4c0d3; font-size: .84rem; transform: translateZ(25px); }
+/* scroll: rise into place, one after another */
+.founders.fc-reveal .founder { opacity: 0; translate: 0 36px; transition: opacity .7s ease, translate .8s cubic-bezier(.2,.8,.2,1), transform .5s cubic-bezier(.2,.8,.2,1), box-shadow .4s ease, border-color .3s ease; transition-delay: calc(var(--i, 0) * 70ms); }
+.founders.fc-reveal .founder:not(.in) { --rx: 18deg; }
+.founders.fc-reveal .founder.in { opacity: 1; translate: 0 0; }
+.founders.fc-reveal .founder.in:hover, .founders.fc-reveal .founder.in.tilting, .founders.fc-reveal .founder.in:focus-visible { transition-delay: 0s; }
+@media (max-width: 900px) { .founders[data-founder-deck] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+/* phones: a row of cards to swipe through */
+@media (max-width: 620px) {
+  .founders[data-founder-deck] { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; margin: 0 -20px; padding: 10px 20px 22px; scrollbar-width: none; perspective: none; }
+  .founders[data-founder-deck]::-webkit-scrollbar { display: none; }
+  .founders[data-founder-deck] .founder { flex: 0 0 74%; scroll-snap-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .founders[data-founder-deck] .founder { transition: none; transform: none; } }
