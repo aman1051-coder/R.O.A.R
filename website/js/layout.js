@@ -17,7 +17,7 @@
     { key: 'membership', label: 'Membership', href: 'membership.html', pages: ['membership', 'certificate'],
       blurb: ['Join from your first year of PG', 'Residents and young radiation oncologists apply online; a founder verifies each application.', 'membership.html#join-steps', 'How to join'],
       cols: [
-        ['Joining', [['Why join', 'membership.html', 'What membership includes'], ['Who can join', 'membership.html#categories', 'Categories and your voting window'], ['Fees', 'membership.html#fees', 'Annual, lifetime and founding'], ['FAQ', 'membership.html#faq', 'Common questions']]],
+        ['Joining', [['Why join', 'membership.html', 'What membership includes'], ['Who can join', 'membership.html#categories', 'Categories and your voting window'], ['Membership types', 'membership.html#fees', 'Annual, lifetime and founding'], ['FAQ', 'membership.html#faq', 'Common questions']]],
         ['For members', [['My ROAR', 'portal/', 'Your dashboard'], ['Card, certificate and receipts', 'portal/#membership', 'Proof of membership and payments'], ['Invite a colleague', 'portal/#membership', 'Your invite link'], ['Check a certificate', 'certificate.html', 'Confirm one is genuine']]],
       ] },
     { key: 'learn', label: 'Education', href: 'learn.html', pages: ['learn', 'events'],

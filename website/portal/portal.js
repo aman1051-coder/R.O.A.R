@@ -635,14 +635,14 @@
         <label class="drop"><b>PG allotment letter or degree certificate</b><input type="file" id="w-proof" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.proof ? `<div class="file-ok">✓ ${esc(files.proof.name)}</div>` : ''}</label>`,
       () => `<h2>Plan &amp; declarations</h2>
         ${foundingOnly ? `<div class="choice-grid one">
-          <label class="choice-card"><input type="radio" name="w-plan" value="founding" checked><div class="price">₹1,000</div><b>Founding Member</b><span>${left} of 20 places left. Lifetime membership, recognised permanently as one of ROAR's first 20 members.</span></label>
+          <label class="choice-card"><input type="radio" name="w-plan" value="founding" checked><b>Founding Member</b><span>${left} of 20 places left. Lifetime membership, recognised permanently as one of ROAR's first 20 members.</span></label>
         </div>
         <p class="muted" style="margin:10px 0 0">Annual and lifetime membership open later, once ROAR is registered.</p>` : `<div class="choice-grid">
-          <label class="choice-card"><input type="radio" name="w-plan" value="annual"${d.plan === 'annual' ? ' checked' : ''}><div class="price">₹500</div><b>Annual</b><span>Renew each year.</span></label>
-          <label class="choice-card"><input type="radio" name="w-plan" value="lifetime"${d.plan === 'lifetime' ? ' checked' : ''}><div class="price">₹5,000</div><b>Lifetime</b><span>Pay once, member for life.</span></label>
-          <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><div class="price">₹1,000</div><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently.` : 'All 20 places are taken.'}</span></label>
+          <label class="choice-card"><input type="radio" name="w-plan" value="annual"${d.plan === 'annual' ? ' checked' : ''}><b>Annual</b><span>Renew each year.</span></label>
+          <label class="choice-card"><input type="radio" name="w-plan" value="lifetime"${d.plan === 'lifetime' ? ' checked' : ''}><b>Lifetime</b><span>Pay once, member for life.</span></label>
+          <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently.` : 'All 20 places are taken.'}</span></label>
         </div>`}
-        <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. Your membership starts once payment is received.</div>
+        <div class="notice">You don't pay now. After verification, the Treasurer will send the fee and payment details. Your membership starts once payment is received.</div>
         ${isHon ? '' : `<div class="check"><input type="checkbox" id="w-defer"${d.fee_deferral_requested ? ' checked' : ''}><label for="w-defer">My stipend has been unpaid or delayed for 3 months or more. I'd like to join free with the fee deferred (Article 8J).</label></div>`}
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
         <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's Code of Conduct (Article 39).</label></div>
@@ -857,11 +857,11 @@
       <dl class="kv"><dt>Plan</dt><dd>${esc(R.PLAN_LABEL[m.plan])}</dd>
         <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : 'Paid for life') : 'Awaiting payment'}</dd></dl>
       ${!paid && !m.fee_deferred && approved && LIVE && cfg.payments && cfg.payments.razorpayKeyId
-        ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay ₹${esc((R.FEES || {})[m.plan] || '')} online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
+        ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
         : !paid && !m.fee_deferred ? `<div class="notice" style="margin-top:14px">The Treasurer will email you payment details. Quote your member number <b>${esc(m.member_no)}</b> with your payment.</div>` : ''}
       ${m.plan === 'annual' && m.paid_until && m.paid_until <= R.addMonths(today, 1) ? `<div class="notice warn" style="margin-top:14px">${m.paid_until < today ? `Your membership ended on ${fmt(m.paid_until)}. Renew within three months of that date to keep it.` : `Your membership ends on ${fmt(m.paid_until)}.`}
-        ${LIVE && cfg.payments && cfg.payments.razorpayKeyId ? '<div style="margin-top:10px"><button class="btn btn-primary small" id="pay-online" type="button">Renew online for ₹' + esc((R.FEES || {}).annual) + '</button></div>'
-          : `<br>To renew, pay ₹${esc((R.FEES || {}).annual)} as the Treasurer's email describes, quoting your member number <b>${esc(m.member_no)}</b>. Your receipt appears here once the payment is recorded.`}</div>` : ''}
+        ${LIVE && cfg.payments && cfg.payments.razorpayKeyId ? '<div style="margin-top:10px"><button class="btn btn-primary small" id="pay-online" type="button">Renew online</button></div>'
+          : `<br>To renew, pay the annual fee as the Treasurer's email describes, quoting your member number <b>${esc(m.member_no)}</b>. Your receipt appears here once the payment is recorded.`}</div>` : ''}
       <div class="mcert-row" id="mcert-row"></div>
     </div>`;
 

@@ -53,7 +53,7 @@ window.ROAR_RULES = (function () {
     resident: 'Ordinary – Resident', young_ro: 'Ordinary – Young Radiation Oncologist',
     senior: 'Senior Member (non-voting)', honorary: 'Honorary Member (non-voting)',
   };
-  const PLAN_LABEL = { annual: 'Annual (₹500/year)', lifetime: 'Lifetime (₹5,000)', founding: 'Founding Member (₹1,000, life)' };
+  const PLAN_LABEL = { annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding Member' };   // no amounts on the site while fees may change
   const STATUS_LABEL = { submitted: 'Submitted', under_review: 'Under verification', approved: 'Approved', rejected: 'Not approved', lapsed: 'Lapsed' };
 
   function isCurrent(m, today = todayIST()) {

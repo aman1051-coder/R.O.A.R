@@ -14,9 +14,9 @@
   deck.querySelectorAll('.founder').forEach(c => io.observe(c));
 
   // Hover: tilt towards the pointer (mouse and pen only; touch scrolls normally)
-  const MAX = 12;
+  const MAX = 7;
   deck.querySelectorAll('.founder').forEach(card => {
-    let raf = 0, px = 0, py = 0;
+    let raf = 0, px = 0.5, py = 0;
     const paint = () => {
       raf = 0;
       card.style.setProperty('--ry', ((px - 0.5) * 2 * MAX).toFixed(2) + 'deg');

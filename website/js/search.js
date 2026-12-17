@@ -20,7 +20,7 @@
     ['Founding Member registration', 'membership.html#founding', 'founding members 20 places register now first members join apply 1000 lifetime open'],
     ['Membership', 'membership.html', 'join apply who can join categories resident young radiation oncologist honorary senior mentor'],
     ['Voting window', 'membership.html#calc', 'vote voting rights eligibility calculator PG start completion six years pause clock'],
-    ['Membership fees', 'membership.html#fees', 'fees annual lifetime founding member deferred stipend unpaid refund'],
+    ['Membership types', 'membership.html#fees', 'fees types annual lifetime founding member deferred stipend unpaid'],
     ['Membership FAQ', 'membership.html#faq', 'questions first year consultant vote after six years stipend unpaid medical oncologist pathologist radiologist refund'],
     ['Events calendar', 'events.html', 'events conferences workshops webinars courses contouring sessions deadlines calendar'],
     ['Careers', 'opportunities.html', 'jobs senior residency consultant fellowships observerships research scholarships hiring career help CV'],
@@ -118,7 +118,7 @@
   const input = dlg.querySelector('input'), box = dlg.querySelector('.search-results');
   let active = -1, shown = [];
 
-  const SUGGEST = ['Voting window', 'Membership fees', 'Events calendar', 'National survey', 'Partnerships', 'Member portal'];
+  const SUGGEST = ['Voting window', 'Founding Member registration', 'Events calendar', 'National survey', 'Partnerships', 'Member portal'];
   async function draw() {
     const q = norm(input.value).trim();
     const terms = q.split(/\s+/).filter(Boolean);
