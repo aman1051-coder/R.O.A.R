@@ -393,3 +393,12 @@ ROAR has no free accounts. Every login is either an approved member's or a found
 - **Founders' Council:** every founder is an approved member with a member number and the founding plan. `sync_founder_members()` creates these rows; it also runs by itself when a founder's login is created, so a new founder needs no extra step. Their card reads "Founders' Council" in place of a category.
 - **Public pages:** "Create a free account" buttons are now "Apply for membership". The members' boxes on Education, Careers, Welfare, Community and Mentorship fill in only for approved members and founders.
 - **Cache:** every style and script link carries `?v=dev`, which the Pages workflow replaces with the commit id on each deploy, so browsers never mix a new page with an old style sheet.
+
+## Founding Member registration (schema PART 22)
+
+ROAR opens registration in two stages:
+1. **Founding Members first.** 20 places, on top of the nine Founders' Council members (who don't use a place). While general membership is closed, anyone who signs up can apply only as a Founding Member (₹1,000 once, for life). The database enforces this and refuses the 21st application; refusing an application frees its place.
+2. **General membership later** (annual and lifetime), shown as "coming soon" on the site until then.
+
+- **Approvals:** any member of the Founders' Council can approve or refuse in the console → Members. A refusal needs reasons.
+- **Switches (console → Members, admins only):** "Open/Close Founding Member registration" (`founding_open`) and "Open/Close general membership" (`membership_open`). `registration_mode()` reports `founding`, `open` or `closed`, and `founding_places_left()` the places left; the Membership and home pages show both live (`js/founding.js`).

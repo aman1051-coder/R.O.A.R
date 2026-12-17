@@ -3297,3 +3297,96 @@ drop policy if exists groups_read on public.groups;
 create policy groups_read on public.groups for select to authenticated using (public.can_learn());
 drop policy if exists gm_join on public.group_members;
 create policy gm_join on public.group_members for insert to authenticated with check (user_id = auth.uid() and public.can_learn());
+
+-- ======================================================================================
+-- PART 22: Founding Member registration first (2026-12-17)
+-- 20 Founding Member places, on top of the nine Founders' Council members (who don't use a place).
+-- While general membership is closed, new sign-ups can apply only as Founding Members; any founder approves them.
+-- Safe to run again.
+-- ======================================================================================
+insert into public.settings (key, value) values ('founding_open', 'true') on conflict (key) do nothing;
+
+create or replace function public.setting_on(p_key text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select value = 'true'::jsonb from public.settings where key = p_key), false)
+$$;
+revoke all on function public.setting_on(text) from public, anon, authenticated;
+
+-- Founding places in use: applications not refused, not counting the Founders' Council
+create or replace function public.founding_taken(p_except uuid) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.members m
+   where m.plan = 'founding' and m.status <> 'rejected'
+     and (p_except is null or m.id <> p_except)
+     and not exists (select 1 from public.founders f where f.email = m.email)
+$$;
+revoke all on function public.founding_taken(uuid) from public, anon, authenticated;
+
+create or replace function public.founding_places_left() returns int
+language sql stable security definer set search_path = public as $$ select greatest(0, 20 - public.founding_taken(null)) $$;
+grant execute on function public.founding_places_left() to anon, authenticated;
+
+-- 'open' (everyone), 'founding' (Founding Members only) or 'closed'
+create or replace function public.registration_mode() returns text
+language sql stable security definer set search_path = public as $$
+  select case when public.setting_on('membership_open') then 'open'
+              when public.setting_on('founding_open') and public.founding_taken(null) < 20 then 'founding'
+              else 'closed' end
+$$;
+grant execute on function public.registration_mode() to anon, authenticated;
+
+create or replace function public.protect_member_fields() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if current_setting('roar.trusted', true) = '1' then return new; end if;   -- set only by record_online_payment()
+  if public.is_founder() then
+    if tg_op = 'UPDATE' and new.status = 'approved' and old.status is distinct from 'approved' then
+      new.approved_at := coalesce(new.approved_at, now());
+      new.reviewed_by := public.my_email();
+      if new.member_no is null then new.member_no := 'ROAR-' || lpad(nextval('public.member_no_seq')::text, 4, '0'); end if;
+    end if;
+    if new.status = 'rejected' and coalesce(trim(new.rejection_reason), '') = '' then
+      raise exception 'A refusal must give reasons (Article 10)';
+    end if;
+    if new.plan = 'founding' and new.status <> 'rejected' and not exists (select 1 from public.founders f where f.email = new.email)
+       and public.founding_taken(new.id) >= 20 then
+      raise exception 'All 20 Founding Member places are taken';
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.user_id := auth.uid();
+    new.email := public.my_email();
+    new.status := 'submitted'; new.category := null; new.member_no := null; new.approved_at := null;
+    new.reviewed_by := null; new.rejection_reason := null; new.paid_until := null; new.payment_ref := null;
+    new.fee_deferred := false; new.clock_pause_months := 0; new.notes := null;
+    -- Who may register: everyone once membership opens; before that, Founding Members only, while places last
+    if public.setting_on('membership_open') then
+      if new.plan = 'founding' and public.founding_taken(null) >= 20 then new.plan := 'lifetime'; end if;
+    elsif public.setting_on('founding_open') and public.founding_taken(null) < 20 then
+      new.plan := 'founding';
+    else
+      raise exception 'Membership registration is not open yet';
+    end if;
+    return new;
+  end if;
+
+  -- UPDATE by the member themself
+  new.user_id := old.user_id; new.email := old.email; new.category := old.category; new.member_no := old.member_no;
+  new.approved_at := old.approved_at; new.reviewed_by := old.reviewed_by; new.paid_until := old.paid_until;
+  new.payment_ref := old.payment_ref; new.fee_deferred := old.fee_deferred; new.clock_pause_months := old.clock_pause_months;
+  new.notes := old.notes; new.rejection_reason := old.rejection_reason;
+  if old.status = 'approved' then
+    -- training dates and plan are locked once verified
+    new.pg_start := old.pg_start; new.pg_completion := old.pg_completion; new.plan := old.plan;
+    new.id_card_path := old.id_card_path; new.proof_path := old.proof_path; new.applying_as := old.applying_as;
+    new.status := old.status;
+  elsif old.status = 'rejected' and new.status = 'submitted' then
+    null; -- resubmitting or appealing is allowed
+  else
+    new.status := old.status;
+  end if;
+  if new.plan = 'founding' and old.plan <> 'founding' then new.plan := old.plan; end if;
+  return new;
+end $$;

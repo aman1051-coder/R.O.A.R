@@ -1087,3 +1087,16 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 .join-amb { padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--radius) var(--radius) 0; }
 .join-amb b { display: block; margin-bottom: 4px; color: var(--accent-deep); }
 :root:not([data-theme="light"]) .join-amb b { color: #ff9c8a; }
+
+/* ---------- Founding Member registration (js/founding.js) ---------- */
+.founding-band { padding-top: 48px; }
+.founding-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.founding-card { padding: 28px; border-top: 4px solid var(--accent); }
+.founding-left { display: flex; align-items: baseline; gap: 10px; margin-bottom: 18px; }
+.founding-left b { font-size: 3rem; line-height: 1; color: var(--text); }
+.founding-left span { color: var(--muted); }
+.founding-card .note { margin: 12px 0 0; font-size: .9rem; }
+.btn.wide { width: 100%; justify-content: center; }
+.join-founding { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--accent); }
+.join-founding b { color: var(--text); }
+@media (max-width: 900px) { .founding-grid { grid-template-columns: 1fr; gap: 24px; } }

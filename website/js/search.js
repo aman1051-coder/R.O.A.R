@@ -17,6 +17,7 @@
     ['Leadership & founders', 'about.html#leadership', 'founders cabinet president chairman general secretary additional secretary Akash Bellige Aman Gupta Kratika Bhatia Shriya Dhingra Deepika Sharma Arshida P Arsheya Gupta Honey Sharma Abhishek Bhadri'],
     ['Principles', 'about.html#principles', 'independent industry sponsorship audited accounts welfare budget conflict of interest terms'],
     ['Legal status', 'about.html#status', 'registration society societies registration act New Delhi constitution draft'],
+    ['Founding Member registration', 'membership.html#founding', 'founding members 20 places register now first members join apply 1000 lifetime open'],
     ['Membership', 'membership.html', 'join apply who can join categories resident young radiation oncologist honorary senior mentor'],
     ['Voting window', 'membership.html#calc', 'vote voting rights eligibility calculator PG start completion six years pause clock'],
     ['Membership fees', 'membership.html#fees', 'fees annual lifetime founding member deferred stipend unpaid refund'],

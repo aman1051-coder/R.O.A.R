@@ -87,6 +87,17 @@
       const { data } = await sb.from('settings').select('value').eq('key', 'membership_open').maybeSingle();
       return !!(data && data.value === true);
     },
+    // 'open' (everyone), 'founding' (Founding Members only, while places last) or 'closed'
+    async regMode() {
+      if (!LIVE) {
+        const on = k => { const s = Demo.s.settings.find(x => x.key === k); return !!(s && s.value); };
+        if (on('membership_open')) return 'open';
+        return on('founding_open') && (await API.foundingLeft()) > 0 ? 'founding' : 'closed';
+      }
+      const { data, error } = await sb.rpc('registration_mode');
+      if (error) throw error;
+      return data || 'closed';
+    },
     async me(sess) {
       if (!LIVE) {
         let m = Demo.s.members.find(x => x.email === sess.email) || null;
@@ -106,7 +117,10 @@
     async create(row, sess) {
       if (!LIVE) {
         const r = { ...row, id: uid(), user_id: 'demo:' + sess.email, email: sess.email, created_at: new Date().toISOString(), status: 'submitted', category: null, member_no: null, approved_at: null, paid_until: null, payment_ref: null, fee_deferred: false, clock_pause_months: 0 };
-        if (r.plan === 'founding' && (await API.foundingLeft()) <= 0) r.plan = 'lifetime';
+        const mode = await API.regMode();   // mirrors the database rule
+        if (mode === 'closed') throw new Error('Membership registration is not open yet');
+        if (mode === 'founding') r.plan = 'founding';
+        else if (r.plan === 'founding' && (await API.foundingLeft()) <= 0) r.plan = 'lifetime';
         Demo.s.members.push(r); Demo.save(); return r;
       }
       const { data, error } = await sb.from('members').insert(row).select().single();
@@ -155,7 +169,10 @@
       return path;
     },
     async foundingLeft() {
-      if (!LIVE) return Math.max(0, R.FOUNDING_LIMIT - Demo.s.members.filter(m => m.plan === 'founding' && m.status !== 'rejected').length);
+      if (!LIVE) {   // the Founders' Council doesn't use a place
+        const fc = new Set((Demo.s.founders || []).map(f => f.email));
+        return Math.max(0, R.FOUNDING_LIMIT - Demo.s.members.filter(m => m.plan === 'founding' && m.status !== 'rejected' && !fc.has(m.email)).length);
+      }
       const { data } = await sb.rpc('founding_places_left');
       return data ?? 0;
     },
@@ -261,7 +278,7 @@
       const tab = currentTab();
       if (!full) {   // no free accounts: until an application is approved, only the application itself is open
         if (tab !== 'membership') history.replaceState(null, '', '#membership');
-        if (!member) return (await API.membershipOpen()) ? wizard() : closedView();
+        if (!member) return (await API.regMode()) !== 'closed' ? wizard() : closedView();
         return dashboard();
       }
       const X = window.ROAR_EXTRAS;
@@ -284,7 +301,7 @@
         return;
       }
       member = await API.me(sess);
-      if (!member) return (await API.membershipOpen()) ? wizard() : closedView();
+      if (!member) return (await API.regMode()) !== 'closed' ? wizard() : closedView();
       return dashboard();
     } catch (e) { fail(e); root.innerHTML = `<div class="card empty-state">Couldn't load the portal: ${esc(e.message || e)}</div>`; }
   }
@@ -569,8 +586,8 @@
   function closedView() {
     root.innerHTML = `<div class="auth glass" style="max-width:620px;text-align:center">
       <span class="eyebrow">Membership</span>
-      <h1>Applications open soon.</h1>
-      <p>ROAR opens membership once it is legally registered and has a bank account. Your account is ready: we'll email you the moment you can apply.</p>
+      <h1>Membership opens soon.</h1>
+      <p>Founding Member registration is closed and general membership hasn't opened yet. ROAR opens membership once it is legally registered and has a bank account. Your login is ready: we'll email you the moment you can apply.</p>
       <p><a class="btn btn-glass" href="../membership.html">How membership works</a></p>
       <p style="margin:0"><button class="linklike" id="out">Sign out</button></p>
     </div>`;
@@ -586,7 +603,10 @@
   async function wizard(step = 0) {
     const d = store.get(DRAFT_KEY) || { full_name: (sess.name || ''), applying_as: 'resident', course: 'MD', plan: 'annual' };
     const save = patch => { Object.assign(d, patch); store.set(DRAFT_KEY, d); };
-    const left = step === 3 ? await API.foundingLeft() : null;
+    const mode = await API.regMode();
+    const foundingOnly = mode === 'founding';
+    if (foundingOnly) { d.plan = 'founding'; if (d.applying_as === 'honorary') d.applying_as = 'resident'; }
+    const left = step === 3 || foundingOnly ? await API.foundingLeft() : null;
     const isHon = d.applying_as === 'honorary';
 
     const bodies = [
@@ -595,7 +615,7 @@
           <div><label for="w-phone">WhatsApp number</label><input id="w-phone" type="tel" value="${esc(d.phone)}" autocomplete="tel"></div></div>
         <label>I am applying as</label>
         <div class="choice-grid">
-          ${[['resident', 'RO resident', 'Currently in MD/DNB Radiation Oncology'], ['post_pg', 'Young RO', 'Completed PG (MD/DNB) in radiation oncology'], ['honorary', 'Honorary member', 'RO more than 6 years after PG, or an allied oncology specialist']].map(([v, b, s]) =>
+          ${[['resident', 'RO resident', 'Currently in MD/DNB Radiation Oncology'], ['post_pg', 'Young RO', 'Completed PG (MD/DNB) in radiation oncology'], ...(foundingOnly ? [] : [['honorary', 'Honorary member', 'RO more than 6 years after PG, or an allied oncology specialist']])].map(([v, b, s]) =>
             `<label class="choice-card"><input type="radio" name="w-as" value="${v}"${d.applying_as === v ? ' checked' : ''}><b>${b}</b><span>${s}</span></label>`).join('')}
         </div>
         <div class="row one" id="w-spec-row"${isHon ? '' : ' hidden'}><div><label for="w-spec">Specialty</label>
@@ -614,11 +634,14 @@
         <label class="drop"><b>PG college identity card</b><input type="file" id="w-id" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.id_card ? `<div class="file-ok">✓ ${esc(files.id_card.name)}</div>` : ''}</label>
         <label class="drop"><b>PG allotment letter or degree certificate</b><input type="file" id="w-proof" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.proof ? `<div class="file-ok">✓ ${esc(files.proof.name)}</div>` : ''}</label>`,
       () => `<h2>Plan &amp; declarations</h2>
-        <div class="choice-grid">
+        ${foundingOnly ? `<div class="choice-grid one">
+          <label class="choice-card"><input type="radio" name="w-plan" value="founding" checked><div class="price">₹1,000</div><b>Founding Member</b><span>${left} of 20 places left. Lifetime membership, recognised permanently as one of ROAR's first 20 members.</span></label>
+        </div>
+        <p class="muted" style="margin:10px 0 0">Annual and lifetime membership open later, once ROAR is registered.</p>` : `<div class="choice-grid">
           <label class="choice-card"><input type="radio" name="w-plan" value="annual"${d.plan === 'annual' ? ' checked' : ''}><div class="price">₹500</div><b>Annual</b><span>Renew each year.</span></label>
           <label class="choice-card"><input type="radio" name="w-plan" value="lifetime"${d.plan === 'lifetime' ? ' checked' : ''}><div class="price">₹5,000</div><b>Lifetime</b><span>Pay once, member for life.</span></label>
           <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><div class="price">₹1,000</div><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently.` : 'All 20 places are taken.'}</span></label>
-        </div>
+        </div>`}
         <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. Your membership starts once payment is received.</div>
         ${isHon ? '' : `<div class="check"><input type="checkbox" id="w-defer"${d.fee_deferral_requested ? ' checked' : ''}><label for="w-defer">My stipend has been unpaid or delayed for 3 months or more. I'd like to join free with the fee deferred (Article 8J).</label></div>`}
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
@@ -627,8 +650,8 @@
     ];
 
     root.innerHTML = `<div class="wizard">
-      <span class="eyebrow">Membership application</span>
-      <h1 style="font-size:clamp(2rem,4.5vw,3rem);margin:0">Join ROAR</h1>
+      <span class="eyebrow">${foundingOnly ? `Founding Member registration · ${left} of 20 places left` : 'Membership application'}</span>
+      <h1 style="font-size:clamp(2rem,4.5vw,3rem);margin:0">${foundingOnly ? 'Become a Founding Member' : 'Join ROAR'}</h1>
       <ol class="stepper">${STEPS.map((s, i) => `<li class="${i < step ? 'done' : i === step ? 'on' : ''}"><span>${i + 1}. ${s}</span></li>`).join('')}</ol>
       <form class="step-card glass pform" id="w-form" novalidate>
         ${bodies[step]()}
@@ -674,7 +697,7 @@
       const v = s => { const el = $(s); return el ? el.value.trim() : undefined; };
       if (step === 0) save({ full_name: v('#w-name'), phone: v('#w-phone'), applying_as: (root.querySelector('[name="w-as"]:checked') || {}).value || 'resident', specialty: v('#w-spec') });
       if (step === 1) save({ course: v('#w-course'), institution: v('#w-inst'), city: v('#w-city'), state: v('#w-state'), pg_start: v('#w-start'), pg_completion: v('#w-end') });
-      if (step === 3) save({ plan: (root.querySelector('[name="w-plan"]:checked') || {}).value || 'annual', fee_deferral_requested: !!(root.querySelector('#w-defer') || {}).checked });
+      if (step === 3) save({ plan: foundingOnly ? 'founding' : (root.querySelector('[name="w-plan"]:checked') || {}).value || 'annual', fee_deferral_requested: !!(root.querySelector('#w-defer') || {}).checked });
     }
 
     $('#w-form').addEventListener('submit', async ev => {

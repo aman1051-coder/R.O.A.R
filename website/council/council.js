@@ -974,13 +974,14 @@
     // ---------------- Members (Article 10 verification) ----------------
     async members() {
       const R = window.ROAR_RULES;
-      const [rows, open] = await Promise.all([DB.list('members', ['created_at', false]), DB.setting('membership_open')]);
+      const [rows, open, fopen] = await Promise.all([DB.list('members', ['created_at', false]), DB.setting('membership_open'), DB.setting('founding_open')]);
       const today = R.todayIST();
       const age = r => Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5);
       const pending = rows.filter(r => r.status === 'submitted' || r.status === 'under_review');
       const overdue = pending.filter(r => age(r) > R.VERIFY_DAYS);
-      const founding = rows.filter(r => r.plan === 'founding' && r.status !== 'rejected').length;
       const isF = r => founders.some(f => f.email === r.email);
+      const founding = rows.filter(r => r.plan === 'founding' && r.status !== 'rejected' && !isF(r)).length;   // the Founders' Council doesn't use a place
+      const regState = open ? 'Membership is open to everyone' : fopen && founding < 20 ? 'Founding Member registration is open' : 'Registration is closed';
       const voters = rows.filter(r => R.canVote(r, null, { isFounder: isF(r) }).ok);
       const AS = { resident: 'RO resident', post_pg: 'Young RO', honorary: 'Honorary' };
 
@@ -997,12 +998,12 @@
 
       await crudView({
         table: 'members', order: ['created_at', false], eyebrow: 'Part III · verification within 30 days', title: 'Members',
-        intro: 'Check each applicant’s PG college ID card and allotment letter or degree certificate, then approve or refuse. A refusal must give reasons, and the applicant can appeal to the Executive Council.',
+        intro: 'Check each applicant’s PG college ID card and allotment letter or degree certificate, then approve or refuse. Any member of the Founders’ Council can decide. A refusal must give reasons, and the applicant can appeal to the Executive Council. Until general membership opens, new sign-ups can apply only as one of the 20 Founding Members; the Founders’ Council doesn’t use a place.',
         before: `<div class="grid k4" style="margin-bottom:18px">
           <div class="kpi glass"><div class="n">${pending.length}</div><div class="l">Awaiting verification</div><div class="sub">${overdue.length ? overdue.length + ' past 30 days' : 'none overdue'}</div></div>
           <div class="kpi glass"><div class="n">${rows.filter(r => r.status === 'approved').length}</div><div class="l">Approved members</div><div class="sub">${rows.filter(r => r.status === 'approved' && !R.isCurrent(r, today)).length} awaiting payment or renewal</div></div>
-          <div class="kpi glass"><div class="n">${founding}/20</div><div class="l">Founding Member places</div><div class="sub">${20 - founding} left</div></div>
-          <div class="kpi glass"><div class="n">${voters.length}</div><div class="l">On the electoral roll today</div><div class="sub">Applications are ${open ? 'open' : 'closed'}</div></div>
+          <div class="kpi glass"><div class="n">${founding}/20</div><div class="l">Founding Member places</div><div class="sub">${Math.max(0, 20 - founding)} left · ${fopen ? 'registration open' : 'registration closed'}</div></div>
+          <div class="kpi glass"><div class="n">${voters.length}</div><div class="l">On the electoral roll today</div><div class="sub">${regState}</div></div>
         </div>`,
         columns: [
           { key: 'full_name', label: 'Name' },
@@ -1055,7 +1056,7 @@
           if (v.status === 'rejected' && !(v.rejection_reason || '').trim()) return 'A refusal must give reasons (Article 10).';
           const pause = +v.clock_pause_months || 0;
           if (pause < 0 || pause > 24) return 'The clock pause can be at most 24 months in total.';
-          if (v.plan === 'founding' && r.plan !== 'founding' && founding >= 20) return 'All 20 Founding Member places are taken.';
+          if (v.plan === 'founding' && r.plan !== 'founding' && !isF(r) && founding >= 20) return 'All 20 Founding Member places are taken.';
           if (v.status === 'approved' && (!r.id_card_path || !r.proof_path)) return 'Both documents are required before approval.';
           return null;
         },
@@ -1069,7 +1070,11 @@
           return v;
         },
         actions: () => [
-          ...(me.is_admin ? [{ label: open ? 'Close applications' : 'Open applications', onClick: async () => {
+          ...(me.is_admin && !open ? [{ label: fopen ? 'Close Founding Member registration' : 'Open Founding Member registration', onClick: async () => {
+            if (!confirm(fopen ? 'Stop accepting Founding Member registrations?' : 'Open registration for the 20 Founding Member places? General membership stays closed.')) return;
+            try { await DB.setSetting('founding_open', !fopen); toast(fopen ? 'Founding Member registration closed' : 'Founding Member registration open'); route(); } catch (e) { fail(e); }
+          } }] : []),
+          ...(me.is_admin ? [{ label: open ? 'Close general membership' : 'Open general membership', onClick: async () => {
             if (!confirm(open ? 'Stop accepting new membership applications?' : 'Open membership applications on the website? Do this only after registration and opening the bank account.')) return;
             try { await DB.setSetting('membership_open', !open); toast(open ? 'Applications closed' : 'Applications open'); route(); } catch (e) { fail(e); }
           } }] : []),

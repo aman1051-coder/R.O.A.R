@@ -340,3 +340,4 @@ a.x-card:hover { border-color: rgba(242,85,58,.5); }
 @media (max-width: 860px) {
   .x-two, .x-iq-grid { grid-template-columns: 1fr; }
 }
+.choice-grid.one { grid-template-columns: minmax(0, 420px); }
