@@ -9,7 +9,6 @@
     ['Home', 'index.html', 'ROAR national community radiation oncology residents young radiation oncologists India mission vision'],
     ['Our vision and mission', 'index.html#mission', 'unity equal exposure IMRT VMAT IGRT SBRT SRS brachytherapy contouring planning education wellbeing dignity'],
     ['Member Welfare Charter', 'desks.html', 'working hours stipend index senior resident pay benchmark education standards desk dignity safety dosimetry mental health evidence surveys'],
-    ['Roadmap', 'index.html#roadmap', 'first two years registration ambassadors trademark logo survey first election'],
     ['Get involved', 'index.html#join', 'register interest institutional ambassador keep me updated volunteer'],
     ['About ROAR', 'about.html', 'about vision mission objectives'],
     ['Partnerships', 'about.html#partners', 'AROI YROF ICRO association of brachytherapy ESTRO ASTRO FARO MoU collaboration societies'],
