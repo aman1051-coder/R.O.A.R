@@ -723,7 +723,7 @@
       await new Promise((res, rej) => { if (window.Razorpay) return res(); const sc = document.createElement('script'); sc.src = 'https://checkout.razorpay.com/v1/checkout.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not load Razorpay.')); document.head.appendChild(sc); });
       const rz = new window.Razorpay({
         key: data.key_id, order_id: data.order_id, amount: data.amount, currency: data.currency, name: 'ROAR', description: 'Membership fee',
-        prefill: { email: data.email }, theme: { color: '#e8792b' },
+        prefill: { email: data.email }, theme: { color: '#F2553A' },
         handler: () => { toast('Payment received. Your membership will update in a minute.'); setTimeout(render, 4000); },
         modal: { ondismiss: () => { btn.disabled = false; btn.textContent = 'Pay online'; } },
       });
@@ -737,9 +737,9 @@
     if (!w) { toast('Allow pop-ups for this site to print.', true); return; }
     const plan = R.PLAN_LABEL[r.plan] ? R.PLAN_LABEL[r.plan].split(' (')[0] : r.plan;
     w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${esc(r.receipt_no)}</title><style>
-      body{font:14px/1.5 "IBM Plex Sans",Arial,sans-serif;color:#15233f;max-width:640px;margin:40px auto;padding:0 24px}
+      body{font:14px/1.5 "IBM Plex Sans",Arial,sans-serif;color:#0A1230;max-width:640px;margin:40px auto;padding:0 24px}
       h1{font-size:22px;margin:0}table{width:100%;border-collapse:collapse;margin:24px 0}td{padding:8px 0;border-bottom:1px solid #dde3ea}td:first-child{color:#5b6b80;width:40%}
-      .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #15233f;padding-bottom:16px}.small{font-size:12px;color:#5b6b80}</style></head><body>
+      .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0A1230;padding-bottom:16px}.small{font-size:12px;color:#5b6b80}</style></head><body>
       <div class="top"><div><h1>Receipt</h1><div class="small">Rising Oncologists' Alliance in Radiation Oncology (ROAR), India</div></div><div style="text-align:right"><b>${esc(r.receipt_no)}</b><br><span class="small">${esc(fmt(r.issued_at))}</span></div></div>
       <table><tr><td>Received from</td><td>${esc(r.name)}</td></tr><tr><td>Member number</td><td>${esc(r.member_no || '')}</td></tr>
       <tr><td>For</td><td>${esc(plan)} membership${r.period_until ? ', valid until ' + esc(fmt(r.period_until)) : ''}</td></tr>
@@ -764,17 +764,17 @@
     const n = mx.length, q = 2;
     let d = '';
     mx.forEach((row, r) => row.forEach((on, c) => { if (on) d += `M${c + q} ${r + q}h1v1h-1z`; }));
-    return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#15233f"/></svg>`;
+    return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0A1230"/></svg>`;
   }
   function saveCardImage(m, qr, approved, paid, isFounder) {
     const W = 1012, H = 638, cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
-    const grad = g.createLinearGradient(0, 0, W, H); grad.addColorStop(0, '#15233f'); grad.addColorStop(1, '#22365c');
+    const grad = g.createLinearGradient(0, 0, W, H); grad.addColorStop(0, '#0A1230'); grad.addColorStop(1, '#22365c');
     g.fillStyle = grad; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 36) : g.rect(0, 0, W, H); g.fill();
     g.fillStyle = '#fff'; g.font = '600 46px "IBM Plex Sans", Arial, sans-serif'; g.fillText('ROAR', 56, 92);
-    g.fillStyle = '#e8792b'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText("RISING ONCOLOGISTS' ALLIANCE IN RADIATION ONCOLOGY · INDIA", 56, 128);
-    if (m.plan === 'founding') { g.fillStyle = '#e8792b'; g.font = '600 22px "IBM Plex Sans", Arial, sans-serif'; g.fillText('FOUNDING MEMBER', W - 300, 92); }
+    g.fillStyle = '#F2553A'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText("RISING ONCOLOGISTS' ALLIANCE IN RADIATION ONCOLOGY · INDIA", 56, 128);
+    if (m.plan === 'founding') { g.fillStyle = '#F2553A'; g.font = '600 22px "IBM Plex Sans", Arial, sans-serif'; g.fillText('FOUNDING MEMBER', W - 300, 92); }
     g.fillStyle = '#fff'; g.font = '600 54px "IBM Plex Sans", Arial, sans-serif'; g.fillText(m.full_name, 56, 340, W - 340);
     g.fillStyle = '#c9d3e2'; g.font = '400 26px "IBM Plex Sans", Arial, sans-serif'; g.fillText(R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : ''), 56, 386, W - 340);
     const cell = (label, val, x) => { g.fillStyle = '#9fb0c8'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText(label.toUpperCase(), x, 500);
@@ -783,7 +783,7 @@
     cell('Valid until', m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment'), 330);
     if (qr) {
       const n = qr.length, size = 220, s = size / (n + 4), x0 = W - 56 - size, y0 = H - 56 - size;
-      g.fillStyle = '#fff'; g.fillRect(x0, y0, size, size); g.fillStyle = '#15233f';
+      g.fillStyle = '#fff'; g.fillRect(x0, y0, size, size); g.fillStyle = '#0A1230';
       qr.forEach((row, r) => row.forEach((on, c) => { if (on) g.fillRect(x0 + (c + 2) * s, y0 + (r + 2) * s, Math.ceil(s), Math.ceil(s)); }));
     }
     cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `roar-card-${(m.member_no || 'member').toLowerCase()}.png`; a.click(); }, 'image/png');
@@ -816,7 +816,7 @@
     </div>`;
 
     const card = `<div class="mcard${approved ? '' : ' pending'}" aria-label="Membership card">
-      <div class="mc-top"><span class="brand" style="color:#fff"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#e8792b" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#e8792b" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#e8792b" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#e8792b" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#e8792b" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#e8792b" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#e8792b" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#e8792b" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#e8792b" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#e8792b" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#e8792b" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#e8792b"/></svg></span>${m.plan === 'founding' ? '<span class="fm">Founding Member</span>' : ''}</div>
+      <div class="mc-top"><span class="brand" style="color:#fff"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#F2553A" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#F2553A" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#F2553A" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#F2553A" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#F2553A" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#F2553A" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#F2553A" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#F2553A" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#F2553A" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#F2553A" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#F2553A" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#F2553A"/></svg></span>${m.plan === 'founding' ? '<span class="fm">Founding Member</span>' : ''}</div>
       <div class="mc-name">${esc(m.full_name)}</div>
       <div class="mc-cat">${approved ? esc(R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : '')) : 'Pending verification'}${m.institution ? ' · ' + esc(m.institution) : ''}</div>
       <div class="mc-row">
