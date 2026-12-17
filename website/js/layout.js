@@ -4,47 +4,54 @@
 (function () {
   // Top-level menu items. Each item links to its page; "items" become its dropdown.
   const page = document.body.dataset.page || '';
-  // Seven areas, like the big professional bodies (ESTRO, ASTRO, RCR). "pages" lists the pages that light the item up.
+  // Seven areas, grouped the way large professional bodies (ESTRO, ASTRO, RCR, ESMO) group theirs:
+  // each menu opens a panel with the public pages on the left and the members' tools on the right.
+  // "pages" lists the data-page values that light the item up. A link marked {pop: '...'} opens a pop-up (js/popup.js).
   const NAV = [
-    { key: 'about', label: 'About', href: 'about.html', pages: ['about', 'news', 'contact'], items: [
-      ['Who we are', 'about.html', 'Our vision, mission and principles'],
-      ['Governance', 'about.html#governance', 'How ROAR is run and decisions are made'],
-      ['Leadership', 'about.html#leadership', "The Founders' Council and first cabinet"],
-      ['Partnerships', 'about.html#partners', 'Working with national and international societies'],
-      ['News', 'news.html', 'Announcements and updates'],
-      ['Contact', 'contact.html', 'Questions, partnerships and media'],
-    ] },
-    { key: 'membership', label: 'Membership', href: 'membership.html', pages: ['membership', 'portal'], items: [
-      ['Why join', 'membership.html', 'What membership gives you'],
-      ['Who can join', 'membership.html#categories', 'Categories, voting and your voting window'],
-      ['Fees', 'membership.html#fees', 'Annual, lifetime and founding membership'],
-      ['How to join', 'membership.html#join-steps', 'Four steps, all online'],
-      ['FAQ', 'membership.html#faq', 'Common questions about membership'],
-      ['My ROAR', 'portal/', 'Your dashboard, card, ballots and settings'],
-    ] },
-    { key: 'learn', label: 'Education', href: 'learn.html', pages: ['learn', 'events', 'certificate'], items: [
-      ['Programmes', 'learn.html', 'Contour Club, Passport, members\' sessions'],
-      ['ROAR Academy', 'portal/#academy', 'Study notes, quiz and teaching tools for members'],
-      ['Events calendar', 'events.html', 'Conferences, courses, webinars and deadlines'],
-      ['Learning library', 'portal/#learning', 'Guidelines, atlases and exam preparation'],
-      ['CME and certificates', 'portal/#learning', 'Check in to sessions and keep your CME log'],
-      ['Check a certificate', 'certificate.html', 'Confirm that a ROAR certificate is genuine'],
-    ] },
-    { key: 'opportunities', label: 'Careers', href: 'opportunities.html', pages: ['opportunities', 'mentorship'], items: [
-      ['Jobs and fellowships', 'opportunities.html', 'Posts, fellowships and observerships'],
-      ['Mentorship', 'mentorship.html', 'One-to-one help from experienced colleagues'],
-      ['Career help', 'portal/#careers', 'CV review, fellowship and contract advice'],
-      ['Job alerts', 'portal/#settings', 'An email when a matching opening is posted'],
-    ] },
-    { key: 'desks', label: 'Welfare', href: 'desks.html', pages: ['desks', 'survey'], items: [
-      ['Member Welfare Charter', 'desks.html', 'Our promise to every member'],
-      ['Support desks', 'desks.html#members', 'Confidential help with training and work'],
-      ['National survey', 'survey/', 'The anonymous national survey'],
-      ['Need help now?', 'desks.html', 'Tele-MANAS 14416, free and 24-hour'],
-    ] },
-    { key: 'research', label: 'Research', href: 'research.html', pages: ['research'] },
-    { key: 'community', label: 'Community', href: 'community.html', pages: ['community'] },
+    { key: 'about', label: 'About', href: 'about.html', pages: ['about', 'news', 'contact', 'status', 'privacy'],
+      blurb: ['A national body for young radiation oncologists', 'Founded on 5 November 2026 by nine residents and young consultants. Registration as a Society is under way.', 'about.html', 'Who we are'],
+      cols: [
+        ['ROAR', [['Who we are', 'about.html', 'Vision, mission and principles'], ['Governance', 'about.html#governance', 'How ROAR is run'], ['Leadership', 'about.html#leadership', "The Founders' Council and cabinet"], ['Partnerships', 'about.html#partners', 'Other societies we work with']]],
+        ['Keep in touch', [['News', 'news.html', 'Announcements and updates'], ['Contact', 'contact.html', 'Questions, partnerships and media'], ['Service status', 'status.html', 'Is the site working?']]],
+      ] },
+    { key: 'membership', label: 'Membership', href: 'membership.html', pages: ['membership', 'certificate'],
+      blurb: ['Join from your first year of PG', 'Residents, young consultants and physicists can apply online. A free account gives you a preview first.', 'membership.html#join-steps', 'How to join'],
+      cols: [
+        ['Joining', [['Why join', 'membership.html', 'What membership includes'], ['Who can join', 'membership.html#categories', 'Categories and your voting window'], ['Fees', 'membership.html#fees', 'Annual, lifetime and founding'], ['FAQ', 'membership.html#faq', 'Common questions']]],
+        ['For members', [['My ROAR', 'portal/', 'Your dashboard'], ['Card, certificate and receipts', 'portal/#membership', 'Proof of membership and payments'], ['Invite a colleague', 'portal/#membership', 'Your invite link'], ['Check a certificate', 'certificate.html', 'Confirm one is genuine']]],
+      ] },
+    { key: 'learn', label: 'Education', href: 'learn.html', pages: ['learn', 'events'],
+      blurb: ['ROAR Academy', '281 study notes and 1,859 practice questions for MD and DNB, with a free preview.', 'learn.html#academy', 'See the Academy'],
+      cols: [
+        ['Programmes', [['Education at ROAR', 'learn.html', 'Contour Club, Passport and sessions'], ['Events calendar', 'events.html', 'Conferences, courses and deadlines'], ['Learning between sessions', 'learn.html#members-learning', 'What members can use']]],
+        ['For members', [['ROAR Academy', 'portal/#academy', 'Notes, quiz and calculators'], ['Recorded sessions', 'portal/#learning/recordings', 'With chapters and CME'], ['Journal club', 'portal/#learning/journal-club', 'A paper a month'], ['Exam groups', 'portal/#learning/exam-groups', 'Plan and countdown'], ['Image questions', 'portal/#learning/images', 'CT, MRI, contours and DVHs'], ['CME log', 'portal/#learning', 'Certificates and hours']]],
+      ] },
+    { key: 'opportunities', label: 'Careers', href: 'opportunities.html', pages: ['opportunities', 'mentorship'],
+      blurb: ['Fellowship directory', '23 Indian and international fellowships, with requirements, cycles and application templates.', 'opportunities.html#fellowship-help', 'How we help'],
+      cols: [
+        ['Careers', [['Jobs and fellowships', 'opportunities.html', 'Posts, fellowships and observerships'], ['Mentorship', 'mentorship.html', 'One-to-one help'], ['Fellowship help', 'opportunities.html#fellowship-help', 'Directory, templates and tracker']]],
+        ['For members', [['Fellowship directory', 'portal/#careers/fellowships', 'India and abroad'], ['Templates', 'portal/#careers/templates', 'Statements and letters'], ['CV builder', 'portal/#careers/cv', 'Print as PDF'], ['Observerships', 'portal/#careers/passport', 'ROAR Passport'], ['Pay survey', 'portal/#careers/pay', 'Anonymous benchmarks'], ['Department reviews', 'portal/#careers/reviews', 'From residents']]],
+      ] },
+    { key: 'desks', label: 'Welfare', href: 'desks.html', pages: ['desks', 'survey'],
+      blurb: ['Need help now?', 'Tele-MANAS 14416 is free, confidential and open 24 hours, in Indian languages.', '#help-now', 'Where to get help', 'help'],
+      cols: [
+        ['Welfare', [['Member Welfare Charter', 'desks.html', 'What ROAR does for members'], ['Support desks', 'desks.html#members', 'Training, pay and dignity'], ['National survey', 'survey/', 'Anonymous, for residents']]],
+        ['For members', [['Raise a concern', 'portal/#welfare', 'In confidence'], ['Need help now?', '#help-now', 'Helplines and contacts', 'help']]],
+      ] },
+    { key: 'research', label: 'Research', href: 'research.html', pages: ['research'],
+      blurb: ['Research Collective', 'Multi-centre projects led by residents, with authorship agreed at the start.', 'research.html', 'About the Collective'],
+      cols: [
+        ['Research', [['Research Collective', 'research.html', 'How projects work'], ['National survey', 'survey/', 'Training, pay and wellbeing']]],
+        ['For members', [['Open projects', 'portal/#learning', 'Express interest'], ['Pay survey', 'portal/#careers/pay', 'Anonymous figures']]],
+      ] },
+    { key: 'community', label: 'Community', href: 'community.html', pages: ['community'],
+      blurb: ['ROAR Community', 'Questions, cases and discussion with residents and consultants across India.', 'community.html', 'What it is for'],
+      cols: [
+        ['Community', [['About Community', 'community.html', 'What you can do there'], ['Groups and chapters', 'community.html#members-community', 'Interest groups and states']]],
+        ['For members', [['Feed', 'portal/#community', 'Posts, cases and polls'], ['Groups and chapters', 'portal/#community/groups', 'Join yours'], ['Ask an expert', 'portal/#community/ama', 'Questions to consultants'], ['Member directory', 'portal/#community/directory', 'Find colleagues']]],
+      ] },
   ];
+  NAV.forEach(n => { n.items = n.cols.flatMap(c => c[1]); });
   const isCur = n => (n.pages || [n.key]).includes(page);
   const root = document.body.dataset.root || '';   // '../' for pages inside a subfolder, e.g. /portal/
 
@@ -71,8 +78,9 @@
             : `<div class="nav-group${isCur(n) ? ' current' : ''}">
                 <a href="${root}${n.href}" class="nav-top${isCur(n) ? ' active' : ''}"${isCur(n) ? ' aria-current="page"' : ''}>${n.label}</a>
                 <button class="nav-caret" type="button" aria-expanded="false" aria-controls="dd-${i}" aria-label="Show ${n.label} pages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-                <div class="dropdown" id="dd-${i}" role="group" aria-label="${n.label}">
-                  ${n.items.map(([t, h, d]) => `<a href="${root}${h}"><b>${t}</b><span>${d}</span></a>`).join('')}
+                <div class="dropdown mega" id="dd-${i}" role="group" aria-label="${n.label}">
+                  ${n.cols.map(([title, links]) => `<div class="mega-col"><p class="mega-h">${title}</p>${links.map(([t, h, d, pop]) => `<a href="${h.startsWith('#') ? h : root + h}"${pop ? ` data-popup="${pop}"` : ''}><b>${t}</b><span>${d}</span></a>`).join('')}</div>`).join('')}
+                  ${n.blurb ? `<a class="mega-feature" href="${n.blurb[2].startsWith('#') ? n.blurb[2] : root + n.blurb[2]}"${n.blurb[4] ? ` data-popup="${n.blurb[4]}"` : ''}><b>${n.blurb[0]}</b><span>${n.blurb[1]}</span><em>${n.blurb[3]} →</em></a>` : ''}
                 </div>
               </div>`).join('')}
           <a href="${root}portal/" data-guest>Sign in</a>
@@ -132,6 +140,29 @@
         <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · <a href="${root}status.html">Service status</a> · © ${new Date().getFullYear()} ROAR</div>
       </div>
     </footer>`;
+
+  // ---- Subpages: a breadcrumb and an "In this section" box in the header, and other areas at the end ----
+  const heroWrap = document.querySelector('main > .page-hero > .wrap');
+  const area = NAV.find(isCur);
+  const here = (location.pathname.split('/').pop() || 'index.html');
+  const link = ([t, h, d, pop]) => {
+    const cur = h === here || (h === area?.href && here === h);
+    return `<a href="${h.startsWith('#') ? h : root + h}"${pop ? ` data-popup="${pop}"` : ''}${cur ? ' aria-current="page"' : ''}>${t}</a>`;
+  };
+  if (heroWrap && area) {
+    const main = document.createElement('div'); main.className = 'hero-main';
+    while (heroWrap.firstChild) main.appendChild(heroWrap.firstChild);
+    heroWrap.appendChild(main);
+    main.insertAdjacentHTML('afterbegin', `<nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a><span aria-hidden="true">/</span>${area.href === here ? `<span aria-current="page">${area.label}</span>` : `<a href="${root}${area.href}">${area.label}</a>`}</nav>`);
+    heroWrap.classList.add('has-aside');
+    heroWrap.insertAdjacentHTML('beforeend', `<nav class="hero-aside" aria-label="In this section">${area.cols.map(([title, links]) => `<p class="mega-h">${title === area.cols[0][0] ? 'In this section' : title}</p><div class="aside-links">${links.map(link).join('')}</div>`).join('')}</nav>`);
+  }
+  const mainEl = document.querySelector('main');
+  if (heroWrap && mainEl && !document.querySelector('.explore')) {
+    const others = NAV.filter(n => n !== area && n.blurb);
+    mainEl.insertAdjacentHTML('beforeend', `<section class="explore" aria-labelledby="explore-h"><div class="wrap"><h2 id="explore-h" class="explore-h">More from ROAR</h2>
+      <div class="explore-grid">${others.map(n => `<a class="explore-card" href="${root}${n.href}"><span class="eyebrow">${n.label}</span><b>${n.blurb[0]}</b><span>${n.blurb[1]}</span></a>`).join('')}</div></div></section>`);
+  }
 
   // ---- One account for the whole site ----
   // The member portal, ROAR Community and the Founders' console share one sign-in (the same Supabase session),
@@ -240,6 +271,9 @@
   const sc = document.createElement('script');
   sc.src = root + 'js/search.js';
   document.body.appendChild(sc);
+  const pp = document.createElement('script');
+  pp.src = root + 'js/popup.js';
+  document.body.appendChild(pp);
 
   // Social links are placeholders until the accounts exist: hide them rather than show dead links
   document.querySelectorAll('[data-todo]').forEach(a => a.parentElement.remove());

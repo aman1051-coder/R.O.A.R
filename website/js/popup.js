@@ -1,0 +1,113 @@
+// Pop-ups for small things that don't need their own page. Loaded on every page by js/layout.js.
+//   [data-popup="help"]       helplines and where to raise a concern
+//   members-only links        a link into My ROAR (portal/...) while signed out explains what it is and how to get in
+//   [data-founder-card]       a founder's profile on the About page
+// Uses the native <dialog> element: Escape and the close button close it, focus returns to the link.
+(() => {
+  'use strict';
+  const root = document.body.dataset.root || '';
+  const page = document.body.dataset.page || '';
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'popup';
+  dlg.setAttribute('aria-labelledby', 'popup-title');
+  document.body.appendChild(dlg);
+  let opener = null;
+  dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-popup-close]')) dlg.close(); });
+  dlg.addEventListener('close', () => { if (opener && opener.focus) opener.focus(); opener = null; });
+
+  function open({ eyebrow, title, body, actions = [] }, from) {
+    opener = from || document.activeElement;
+    dlg.innerHTML = `<div class="popup-box">
+      <button class="popup-x" type="button" data-popup-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      ${eyebrow ? `<span class="eyebrow">${eyebrow}</span>` : ''}<h2 id="popup-title">${title}</h2>
+      <div class="popup-body">${body}</div>
+      ${actions.length ? `<div class="popup-actions">${actions.map(a => `<a class="btn ${a.primary ? 'btn-primary' : 'btn-glass'}" href="${a.href}"${a.signup ? ' data-signup' : ''}>${a.label}</a>`).join('')}</div>` : ''}</div>`;
+    if (dlg.open) dlg.close();
+    dlg.showModal();
+    dlg.querySelector('.popup-x').focus();
+  }
+  window.ROAR_POPUP = { open, close: () => dlg.close() };
+
+  const POPUPS = {
+    help: () => ({
+      eyebrow: 'Welfare', title: 'Need help now?',
+      body: `<p>You don't need an account for any of these.</p>
+        <ul class="popup-list">
+          <li><b><a href="tel:14416">Tele-MANAS: 14416</a></b> or <a href="tel:18008914416">1-800-891-4416</a>. India's free, confidential mental health helpline, open 24 hours, in Indian languages.</li>
+          <li><b>Emergency: <a href="tel:112">112</a></b>, the national emergency number.</li>
+          <li><b>Harassment or ragging:</b> your institution's Internal Committee under the POSH Act, or its anti-ragging committee. You can also use the UGC anti-ragging helpline, <a href="tel:18001805522">1800-180-5522</a>.</li>
+          <li><b>A problem with training, pay or working conditions:</b> members can raise it with ROAR in confidence. Nothing is shared without written consent.</li>
+        </ul>`,
+      actions: [{ label: 'Raise a concern', href: root + 'portal/#welfare', primary: true }, { label: 'How the welfare desks work', href: root + 'desks.html#members' }],
+    }),
+  };
+
+  // Founders: one line on what each portfolio covers (from the first Executive Cabinet)
+  const ROLE_NOTE = {
+    'FC-01': 'Leads ROAR and its Executive Cabinet.',
+    'FC-02': "Proposed ROAR, drafted its constitution and chairs the Founders' Council.",
+    'FC-03': "Looks after ROAR's meetings, records and correspondence.",
+    'FC-04': 'Speaks for ROAR in public and to the media.',
+    'FC-05': "Looks after ROAR's social media and the national surveys.",
+    'FC-06': 'Leads the Academic Society (teaching and the Academy) and ROAR\'s graphics.',
+    'FC-07': 'Leads the Research Society and the Research Collective.',
+    'FC-08': 'Handles members\' grievances and ROAR\'s legal matters.',
+    'FC-09': "Keeps ROAR's accounts and verifies membership applications.",
+  };
+  function founderPopup(card) {
+    const id = card.dataset.founderCard;
+    const name = card.querySelector('b')?.textContent || '';
+    const role = card.querySelector('span')?.textContent || '';
+    const av = card.querySelector('.avatar');
+    const photo = av && av.style.backgroundImage && av.style.backgroundImage !== 'none' ? av.style.backgroundImage : '';
+    open({
+      eyebrow: "Founders' Council · " + esc(id),
+      title: esc(name),
+      body: `<div class="popup-person"><div class="avatar avatar-lg"${photo ? ` style="background-image:${esc(photo)};background-size:cover;background-position:center"` : ''}>${photo ? '' : esc(av ? av.textContent : '')}</div>
+        <div><p class="popup-role">${esc(role)}</p><p>${esc(ROLE_NOTE[id] || '')}</p></div></div>
+        <p class="note">The Founders' Council runs ROAR until the first election. <a href="${root}about.html#governance">How ROAR is governed</a></p>`,
+      actions: [{ label: 'Contact ROAR', href: root + 'contact.html', primary: true }],
+    }, card);
+  }
+  document.querySelectorAll('[data-founder-card]').forEach(c => {
+    c.setAttribute('role', 'button'); c.tabIndex = 0;
+    c.setAttribute('aria-label', (c.querySelector('b')?.textContent || 'Founder') + ': show profile');
+  });
+
+  // Members-only links while signed out
+  const signedIn = () => !!(window.ROAR_ACCOUNT && window.ROAR_ACCOUNT.current());
+  function gate(a) {
+    const name = (a.querySelector('b') || a).textContent.trim().replace(/\s*→$/, '');
+    const href = a.getAttribute('href');
+    open({
+      eyebrow: "Members' area",
+      title: esc(name),
+      body: `<p><b>${esc(name)}</b> is in My ROAR, the members' area. Sign in to open it.</p>
+        <ul class="popup-list"><li><b>New here?</b> A free account lets you look around and try the Academy preview.</li>
+        <li><b>Approved members</b> get everything: the full Academy, recordings and CME, the fellowship directory and templates, Community, mentorship and the welfare desk.</li></ul>`,
+      actions: [{ label: 'Sign in', href, primary: true }, { label: 'Create a free account', href, signup: true }, { label: 'What members get', href: root + 'membership.html#benefits' }],
+    }, a);
+  }
+
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const p = e.target.closest('[data-popup]');
+    if (p && POPUPS[p.dataset.popup]) { e.preventDefault(); document.querySelectorAll('.nav-group.open').forEach(g => g.classList.remove('open')); open(POPUPS[p.dataset.popup](), p); return; }
+    const f = e.target.closest('[data-founder-card]');
+    if (f) { founderPopup(f); return; }
+    const a = e.target.closest('a[href]');
+    if (!a || page === 'portal' || page === 'council' || dlg.contains(a)) return;
+    if (a.matches('[data-guest], [data-signup], .gate-actions a, .acct-menu a, [data-no-popup]')) return;
+    if (!/(^|\/)portal\/(#|$|\?)/.test(a.getAttribute('href') || '')) return;
+    if (signedIn()) return;
+    e.preventDefault();
+    gate(a);
+  });
+  document.addEventListener('keydown', e => {
+    const f = e.target.closest && e.target.closest('[data-founder-card]');
+    if (f && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); founderPopup(f); }
+  });
+  if (location.hash === '#help-now') open(POPUPS.help());
+})();
