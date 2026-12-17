@@ -1084,3 +1084,6 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
   .vision-grid { grid-template-columns: 1fr; gap: 32px; }
   .founders { grid-template-columns: repeat(2, 1fr); }
 }
+.join-amb { padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--radius) var(--radius) 0; }
+.join-amb b { display: block; margin-bottom: 4px; color: var(--accent-deep); }
+:root:not([data-theme="light"]) .join-amb b { color: #ff9c8a; }
