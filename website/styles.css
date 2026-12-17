@@ -1131,3 +1131,14 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
   .founders[data-founder-deck] .founder { flex: 0 0 132px; scroll-snap-align: start; }
 }
 @media (prefers-reduced-motion: reduce) { .founders[data-founder-deck] .founder { transition: none; transform: none; } }
+
+/* ---------- Careers: fellowship directory coverage (public preview) ---------- */
+.fw-cover { margin-top: 22px; padding: 20px 22px; border: 1px solid var(--glass-line); border-radius: 14px; background: var(--surface); }
+.fw-cover h3 { margin: 0 0 12px; font-size: 1.05rem; }
+.fw-cover dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 22px; margin: 0; }
+.fw-cover dt { font-weight: 600; margin-bottom: 3px; }
+.fw-cover dt b { color: var(--accent); margin-left: 4px; }
+.fw-cover dd { margin: 0; font-size: .9rem; color: var(--muted); line-height: 1.5; }
+.fw-cover .note { margin: 14px 0 0; }
+@media (max-width: 900px) { .fw-cover dl { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .fw-cover dl { grid-template-columns: 1fr; } }

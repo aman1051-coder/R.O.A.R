@@ -307,7 +307,10 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
 - **Calendar:** `events.ics` is rebuilt from published events on every deploy and every morning. Members subscribe from My ROAR → Learning → Calendar.
 
 ## Careers for members (schema PART 20)
-- **Fellowship directory:** the list is in `website/data/fellowships.js` (23 programmes, checked 16 Dec 2026). Update dates and fees there; each entry links to its official page. The templates are in the same file.
+- **Fellowship directory:** the list is in `website/data/fellowships.js` (46 programmes in 13 countries plus international schemes, checked 17 Dec 2026). Each entry has a region, country, type, areas, funding, key requirements (`needs`), documents and `next` deadline:
+  - `next: { date, sure: true }` when the date is published for the coming round; `sure: false` when it is our estimate from the last round (shown as "Expected around ..."); `{ rolling: true }` for programmes that take applications all year; `null` when no date is published.
+  - Each autumn, update the `next` dates and the `cycle` text from the official pages and change `CHECKED`. The public Careers page lists the coverage by region; update its counts if you add programmes.
+  - The application tracker stores each member's checklist, step states, due dates and referees in the existing `fellowship_apps.checklist` column, so no database change was needed. Older entries are converted when opened.
 - **Application tracker and CV builder:** private to each member. The CV is kept in the member's browser and can import their ROAR certificates and CME.
 - **Pay survey:** anonymous. Answers are stored against a one-way code, never against an account, and results are shown only for groups of 5 or more.
 - **ROAR Passport** (console → Observerships): add host centres; members apply in My ROAR. Changing an application's status emails the applicant.

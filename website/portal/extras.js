@@ -446,85 +446,312 @@
   }
 
   // ================================================================= Careers
-  const FS = { q: '', where: '', kind: '' };
-  function fellowships() {
-    const kinds = [...new Set(FW.list.map(f => f.kind))].sort();
-    page('careers', 'fellowships', head('Careers', 'Fellowship directory', `Indian and international fellowships, grants and observerships for radiation oncologists, with what each one asks for. Checked on ${fmt(FW.CHECKED)}; always confirm dates on the official page.`) +
-      `<div class="toolbar x-toolbar"><input type="search" id="fw-q" placeholder="Search by name, country or topic" aria-label="Search fellowships" value="${esc(FS.q)}">
-        <select id="fw-where" aria-label="Where"><option value="">India and abroad</option><option${FS.where === 'India' ? ' selected' : ''}>India</option><option${FS.where === 'International' ? ' selected' : ''}>International</option></select>
-        <select id="fw-kind" aria-label="Type"><option value="">All types</option>${kinds.map(k => `<option${FS.kind === k ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
-      <p class="muted" id="fw-count"></p><h2 class="sr-only">Fellowships</h2><div class="x-grid" id="fw-list"></div>
-      <div class="panel glass"><h2>Applying?</h2><p>Use the <a href="#careers/templates">templates</a> for your statement, referee letters and emails to hosts, build your CV in the <a href="#careers/cv">CV builder</a>, and keep track of deadlines and documents in <a href="#careers/applications">My applications</a>. A ROAR mentor can read your application: <a href="#mentorship">find a mentor</a>.</p></div>`);
-    const draw = () => {
-      const q = FS.q.toLowerCase();
-      const shown = FW.list.filter(f => (!FS.where || f.where === FS.where) && (!FS.kind || f.kind === FS.kind) &&
-        (!q || [f.name, f.org, f.country, f.city, f.kind, f.who, f.tips].join(' ').toLowerCase().includes(q)));
-      $('#fw-count').textContent = `${shown.length} of ${FW.list.length}`;
-      $('#fw-list').innerHTML = shown.map(f => `<a class="panel glass x-card" href="#careers/fellowship/${esc(f.id)}">
-        <div class="x-meta">${tag(f.kind)}${tag(f.country)}</div><h3>${esc(f.name)}</h3><p class="muted">${esc(f.org)}</p><p class="x-small">${esc(f.duration)}</p></a>`).join('') || '<div class="card empty-state">Nothing matches. Clear the filters.</div>';
-    };
-    $('#fw-q').addEventListener('input', e => { FS.q = e.target.value; draw(); });
-    $('#fw-where').addEventListener('change', e => { FS.where = e.target.value; draw(); });
-    $('#fw-kind').addEventListener('change', e => { FS.kind = e.target.value; draw(); });
-    draw();
+  // ---- Fellowship directory helpers
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthYear = d => { const [y, m] = d.split('-'); return MONTHS[+m - 1] + ' ' + y; };
+  // When the next round closes, as a sortable number and a label. Expected dates are our estimate from the last cycle.
+  function nextInfo(f) {
+    const n = f.next;
+    if (n && n.rolling) return { sort: 9e14, label: 'Rolling: apply any time', short: 'Rolling', cls: 'fw-roll' };
+    if (!n || !n.date) return { sort: 9e15, label: 'No date published: watch the official page', short: 'Watch the page', cls: 'fw-none' };
+    const days = daysTo(n.date);
+    if (n.sure) {
+      if (days < 0) return { sort: 9e15, label: `Closed ${fmt(n.date)}; next round not announced`, short: 'Closed', cls: 'fw-none' };
+      return { sort: days, days, label: `Closes ${fmt(n.date)} (${days === 0 ? 'today' : days + (days === 1 ? ' day' : ' days') + ' left'})`, short: 'Closes ' + fmt(n.date), cls: days <= 45 ? 'fw-soon' : 'fw-open', date: n.date, sure: true };
+    }
+    return { sort: Math.max(days, 0) + 0.5, days, label: `Expected around ${monthYear(n.date)} (estimate from the last cycle)`, short: '~ ' + monthYear(n.date), cls: 'fw-est', date: n.date, sure: false };
   }
+  // Requirements that are not already covered by a standard step (the host agreement is its own step).
+  const extraNeeds = f => (f && f.needs || []).filter(x => !(f.docs.includes('host') && /\bhost\b/i.test(x)) && !(f.docs.includes('english') && /IELTS|OET|English/i.test(x)));
+  const isAbroad = f => f.region !== 'India' || /abroad|USA|Kingdom/.test(f.country);
+  function icsDownload(title, date, url) {
+    const d = date.replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    const clean = s => String(s).replace(/[,;\\]/g, m => '\\' + m).replace(/\n/g, '\\n');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ROAR//Applications//EN', 'BEGIN:VEVENT', `UID:${d}-${Math.random().toString(36).slice(2)}@roar`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${d}`, `SUMMARY:${clean('Deadline: ' + title)}`, url ? `URL:${url}` : '', 'BEGIN:VALARM', 'TRIGGER:-P14D', 'ACTION:DISPLAY', `DESCRIPTION:${clean('Two weeks to the deadline: ' + title)}`, 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = 'roar-deadline.ics'; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  const FS = { q: '', region: '', country: '', kind: '', topic: '', funding: '', when: '', sort: 'deadline', view: 'cards' };
+  async function fellowships() {
+    const all = FW.list;
+    const tracked = new Set(canLearn() ? (await D.apps()).map(a => a.fellowship_id).filter(Boolean) : []);
+    const uniq = k => [...new Set(all.flatMap(f => [].concat(f[k] || [])))].sort();
+    const opt = (v, cur, label) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label || v)}</option>`;
+    const regions = (FW.REGIONS || uniq('region')).filter(r => all.some(f => f.region === r));
+    const realC = fs => new Set(fs.map(f => f.country).filter(c => c !== 'International' && c !== 'Any European country')).size;
+    const countryCount = realC(all);
+    page('careers', 'fellowships', head('Careers', 'Fellowship directory', `${all.length} fellowships, observerships, courses and funding schemes in ${countryCount} countries, plus Europe-wide and international schemes, with who can apply, what each one asks for and when it closes. Checked on ${fmt(FW.CHECKED)}; always confirm on the official page.`) +
+      `<div class="fw-regions" role="group" aria-label="Region"><button type="button" class="fw-chip${!FS.region ? ' on' : ''}" data-region="">All <b>${all.length}</b></button>${regions.map(r => `<button type="button" class="fw-chip${FS.region === r ? ' on' : ''}" data-region="${esc(r)}">${esc(r)} <b>${all.filter(f => f.region === r).length}</b></button>`).join('')}</div>
+      <div class="toolbar x-toolbar fw-toolbar"><input type="search" id="fw-q" placeholder="Search by name, centre, country, technique or requirement" aria-label="Search fellowships" value="${esc(FS.q)}">
+        <select id="fw-country" aria-label="Country"></select>
+        <select id="fw-kind" aria-label="Type">${opt('', FS.kind, 'All types')}${uniq('kind').map(k => opt(k, FS.kind)).join('')}</select>
+        <select id="fw-topic" aria-label="Area">${opt('', FS.topic, 'All areas')}${uniq('topics').map(k => opt(k, FS.topic)).join('')}</select>
+        <select id="fw-funding" aria-label="Funding">${opt('', FS.funding, 'Any funding')}${['Paid post', 'Funded', 'Part-funded', 'Self-funded', 'Varies'].map(k => opt(k, FS.funding)).join('')}</select>
+        <select id="fw-when" aria-label="Deadline">${opt('', FS.when, 'Any deadline')}${opt('90', FS.when, 'Closing within 3 months')}${opt('180', FS.when, 'Closing within 6 months')}${opt('365', FS.when, 'Closing within a year')}${opt('rolling', FS.when, 'Rolling (apply any time)')}</select></div>
+      <div class="fw-bar"><p class="muted" id="fw-count" aria-live="polite"></p>
+        <div class="fw-bar-r"><label class="fw-sort">Sort <select id="fw-sort" aria-label="Sort">${opt('deadline', FS.sort, 'Next deadline')}${opt('name', FS.sort, 'Name')}${opt('country', FS.sort, 'Country')}</select></label>
+        <div class="fw-view" role="group" aria-label="View"><button type="button" data-view="cards" class="${FS.view === 'cards' ? 'on' : ''}">Cards</button><button type="button" data-view="country" class="${FS.view === 'country' ? 'on' : ''}">By country</button></div>
+        <button type="button" class="btn btn-glass small" id="fw-clear">Clear filters</button></div></div>
+      <h2 class="sr-only">Fellowships</h2><div id="fw-list"></div>
+      <p class="hint fw-legend"><span class="fw-dl fw-open">Closes</span> date published for the coming round · <span class="fw-dl fw-est">~ Month</span> expected, estimated from the last round · <span class="fw-dl fw-roll">Rolling</span> apply any time</p>
+      <div class="panel glass"><h2>Applying?</h2><p>Open a programme and choose <b>Track this application</b>: ROAR builds a checklist for it, plans the dates back from the deadline and keeps your referees in one place. Use the <a href="#careers/templates">templates</a> for your statement, referee letters and emails to hosts, build your CV in the <a href="#careers/cv">CV builder</a>, and ask a <a href="#mentorship">ROAR mentor</a> to read your draft. Know a programme we have missed? Tell a Council member and we will add it.</p></div>`);
+
+    const fillCountry = () => {
+      const cs = [...new Set(all.filter(f => !FS.region || f.region === FS.region).map(f => f.country))].sort();
+      if (FS.country && !cs.includes(FS.country)) FS.country = '';
+      $('#fw-country').innerHTML = opt('', FS.country, 'All countries') + cs.map(c => opt(c, FS.country)).join('');
+    };
+    const card = f => {
+      const n = nextInfo(f);
+      return `<a class="panel glass x-card fw-card" href="#careers/fellowship/${esc(f.id)}">
+        <div class="x-meta">${tag(f.kind)}${tag(f.funding, f.funding === 'Funded' || f.funding === 'Paid post' ? 'tag-ok' : '')}${tracked.has(f.id) ? tag('Tracking', 'tag-warn') : ''}</div>
+        <h3>${esc(f.name)}</h3><p class="muted">${esc(f.org)}</p>
+        <p class="fw-place">${esc(f.country)}${f.city ? ' · ' + esc(f.city) : ''}</p>
+        <p class="fw-dl ${n.cls}">${esc(n.short)}</p>
+        <p class="x-small">${esc(f.duration)}</p>
+        <div class="fw-topics">${(f.topics || []).map(t => `<span>${esc(t)}</span>`).join('')}</div></a>`;
+    };
+    const draw = () => {
+      const q = FS.q.trim().toLowerCase();
+      let shown = all.filter(f => {
+        if (FS.region && f.region !== FS.region) return false;
+        if (FS.country && f.country !== FS.country) return false;
+        if (FS.kind && f.kind !== FS.kind) return false;
+        if (FS.topic && !(f.topics || []).includes(FS.topic)) return false;
+        if (FS.funding && f.funding !== FS.funding) return false;
+        if (FS.when) {
+          const n = nextInfo(f);
+          if (FS.when === 'rolling') { if (n.cls !== 'fw-roll') return false; }
+          else if (!(n.days >= 0 && n.days <= +FS.when)) return false;
+        }
+        return !q || q.split(/\s+/).every(w => [f.name, f.org, f.country, f.city, f.kind, f.who, f.tips, f.cycle, f.funding, (f.topics || []).join(' '), (f.needs || []).join(' ')].join(' ').toLowerCase().includes(w));
+      });
+      const by = { deadline: (a, b) => nextInfo(a).sort - nextInfo(b).sort || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name), country: (a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name) };
+      shown.sort(by[FS.sort] || by.deadline);
+      $('#fw-count').textContent = shown.length === all.length ? `All ${all.length} programmes` : `${shown.length} of ${all.length} programmes`;
+      if (!shown.length) { $('#fw-list').innerHTML = '<div class="card empty-state">Nothing matches. <button type="button" class="btn btn-glass small" data-clear>Clear filters</button></div>'; return; }
+      if (FS.view === 'country') {
+        const groups = {};
+        shown.forEach(f => { (groups[f.region] = groups[f.region] || {}); (groups[f.region][f.country] = groups[f.region][f.country] || []).push(f); });
+        $('#fw-list').innerHTML = regions.filter(r => groups[r]).map(r => `<section class="fw-region"><h3 class="fw-rh">${esc(r)}</h3>${Object.keys(groups[r]).sort().map(c => `
+          <div class="panel glass fw-country"><h4>${esc(c)} <span class="muted">${groups[r][c].length}</span></h4><div class="fw-rows">${groups[r][c].map(f => { const n = nextInfo(f); return `
+            <a class="fw-row" href="#careers/fellowship/${esc(f.id)}"><span class="fw-row-name"><b>${esc(f.name)}</b><small>${esc(f.org)}${f.city ? ' · ' + esc(f.city) : ''}</small></span>
+              <span class="fw-row-kind">${esc(f.kind)}<small>${esc(f.funding)}</small></span><span class="fw-dl ${n.cls}">${esc(n.short)}</span>${tracked.has(f.id) ? '<span class="tag tag-warn">Tracking</span>' : ''}</a>`; }).join('')}</div></div>`).join('')}</section>`).join('');
+      } else {
+        $('#fw-list').innerHTML = `<div class="x-grid">${shown.map(card).join('')}</div>`;
+      }
+    };
+    const clear = () => { Object.assign(FS, { q: '', region: '', country: '', kind: '', topic: '', funding: '', when: '' }); fellowships(); };
+    fillCountry(); draw();
+    $('#fw-q').addEventListener('input', e => { FS.q = e.target.value; draw(); });
+    [['#fw-country', 'country'], ['#fw-kind', 'kind'], ['#fw-topic', 'topic'], ['#fw-funding', 'funding'], ['#fw-when', 'when'], ['#fw-sort', 'sort']]
+      .forEach(([s, k]) => $(s).addEventListener('change', e => { FS[k] = e.target.value; draw(); }));
+    $$('[data-region]').forEach(b => b.addEventListener('click', () => { FS.region = b.dataset.region; $$('[data-region]').forEach(x => x.classList.toggle('on', x === b)); fillCountry(); draw(); }));
+    $$('[data-view]').forEach(b => b.addEventListener('click', () => { FS.view = b.dataset.view; $$('[data-view]').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
+    $('#fw-clear').addEventListener('click', clear);
+    $('#fw-list').addEventListener('click', e => { if (e.target.closest('[data-clear]')) clear(); });
+  }
+
+  // ---- Application plan: the checklist ROAR builds for a programme. o = days before the deadline.
+  const GROUPS = ['Before you apply', 'Requirements and registration', 'Documents', 'Referees', 'Submit', 'After you apply', 'My tasks'];
+  function planFor(f) {
+    const it = [], add = (group, label, o) => it.push({ id: Math.random().toString(36).slice(2, 9), group, label, s: 0, o: o == null ? null : o, due: null });
+    const docs = f ? f.docs : ['cv', 'statement', 'lor2'];
+    add('Before you apply', 'Read the official page and confirm this round\'s dates and rules', -90);
+    if (!f || docs.includes('host')) add('Before you apply', 'Find a host department or supervisor and get their agreement', -120);
+    add('Before you apply', 'Talk it over with your head of department', -100);
+    if (docs.includes('noc')) add('Before you apply', 'Ask your institution for a no-objection certificate', -45);
+    add('Before you apply', 'Ask a ROAR mentor to review your plan', -75);
+    if (docs.includes('english')) add('Requirements and registration', 'Book and sit the English test (IELTS or OET)', -120);
+    extraNeeds(f).forEach(n => add('Requirements and registration', n, -60));
+    docs.filter(d => !['host', 'noc', 'english', 'lor2', 'lor3'].includes(d)).forEach(d => {
+      if (d === 'statement') { add('Documents', 'Draft the personal statement', -40); add('Documents', 'Final personal statement, reviewed by a mentor', -21); }
+      else if (d === 'cv') add('Documents', 'Update your CV for this programme', -35);
+      else add('Documents', FW.DOCS[d] || d, -30);
+    });
+    const nl = docs.includes('lor3') ? 3 : docs.includes('lor2') ? 2 : 0;
+    if (nl) { add('Referees', `Ask ${nl} referees and send them your CV and statement`, -45); add('Referees', 'Remind referees one week before', -14); add('Referees', 'All letters received or uploaded', -7); }
+    add('Submit', 'Check everything against the programme\'s own list', -5);
+    add('Submit', 'Submit the application', -2);
+    add('Submit', 'Save a copy of the application and the confirmation email', 0);
+    add('After you apply', 'Prepare for the interview', null);
+    if (!f || isAbroad(f)) { add('After you apply', 'Visa, travel and accommodation', null); add('After you apply', 'Health and travel insurance', null); }
+    add('After you apply', 'Accept or decline the offer, and tell your referees the outcome', null);
+    return it;
+  }
+  const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  // Dates already in the past start from today rather than showing as overdue.
+  function replan(c, deadline) { const t = today(); c.items.forEach(i => { if (i.o != null) { const d = deadline ? addDays(deadline, i.o) : null; i.due = d && d < t && i.s !== 2 ? t : d; } }); }
+  // Older entries stored { docKey: true/false }; turn them into the plan format.
+  function asPlan(a) {
+    const c = a.checklist || {};
+    if (c.v === 2) return c;
+    return { v: 2, refs: [], items: Object.keys(c).map(k => ({ id: k, group: 'Documents', label: FW.DOCS[k] || k, s: c[k] ? 2 : 0, o: null, due: null })) };
+  }
+  const AP_STAGES = [['planning', 'Planning'], ['preparing', 'Preparing'], ['submitted', 'Submitted'], ['interview', 'Interview'], ['offer', 'Offer'], ['accepted', 'Accepted']];
+  const ENDS = [['not_selected', 'Not selected'], ['withdrawn', 'Withdrawn']];
+  const STAGE_LABEL = Object.fromEntries([...AP_STAGES, ...ENDS]);
+  const CLOSED = ['accepted', 'not_selected', 'withdrawn'];
 
   async function fellowship(fid) {
     const f = FW.list.find(x => x.id === fid);
     if (!f) return page('careers', 'fellowship', '<div class="card empty-state">That fellowship was not found. <a href="#careers/fellowships">All fellowships</a></div>');
     const apps = canLearn() ? await D.apps() : [];
     const tracked = apps.find(a => a.fellowship_id === fid);
+    const n = nextInfo(f);
+    const steps = [
+      'Read the official page and confirm this round\'s rules and dates.',
+      ...(f.docs.includes('host') ? ['Find a host department or supervisor and get their written agreement before you apply.'] : []),
+      ...extraNeeds(f).map(x => 'Sort out: ' + x.charAt(0).toLowerCase() + x.slice(1) + '.'),
+      `Gather the documents${f.docs.some(d => d === 'lor2' || d === 'lor3') ? ' and ask your referees at least six weeks ahead' : ''}.`,
+      'Write a statement for this programme: say what you will learn here and what you will take back.',
+      'Ask a ROAR mentor to read your draft, then submit before the deadline and keep the confirmation.',
+    ];
+    const overlap = x => (x.topics || []).filter(t => t !== 'General' && (f.topics || []).includes(t)).length;
+    const similar = FW.list.filter(x => x.id !== f.id && (overlap(x) || x.country === f.country))
+      .sort((a, b) => (b.region === f.region) - (a.region === f.region) || overlap(b) - overlap(a)).slice(0, 4);
     page('careers', 'fellowship', `<p class="x-back"><a href="#careers/fellowships">← All fellowships</a></p>
       ${head(esc(f.kind + ' · ' + f.country + (f.city ? ', ' + f.city : '')), esc(f.name), esc(f.org))}
+      <div class="fw-facts">
+        <div><span>Next deadline</span><b class="fw-dl ${n.cls}">${esc(n.label)}</b></div>
+        <div><span>Duration</span><b>${esc(f.duration)}</b></div>
+        <div><span>Funding</span><b>${esc(f.funding)}</b></div>
+        <div><span>Areas</span><b>${esc((f.topics || []).join(', '))}</b></div>
+      </div>
       <div class="x-two"><div class="panel glass x-fw">
         <h2>Who can apply</h2><p>${esc(f.who)}</p>
-        <h2>Duration</h2><p>${esc(f.duration)}</p>
+        ${(f.needs || []).length ? `<h2>Key requirements</h2><ul class="x-docs">${f.needs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         <h2>When</h2><p>${esc(f.cycle)}</p>
         <h2>Funding and costs</h2><p>${esc(f.money)}</p>
+        <h2>How to apply</h2><ol class="fw-steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
         ${f.tips ? `<h2>Tips</h2><p>${esc(f.tips)}</p>` : ''}
-        <p><a class="btn btn-primary" href="${safeUrl(f.url)}" target="_blank" rel="noopener">Official page</a></p>
-        <p class="hint">Checked on ${fmt(FW.CHECKED)}. Rules and dates change each cycle: confirm on the official page before applying. Spotted something out of date? Tell us through <a href="#welfare">Welfare → contact</a> or a Council member.</p></div>
-      <div><div class="panel glass"><h2>Documents usually needed</h2><ul class="x-docs">${f.docs.map(d => `<li>${esc(FW.DOCS[d] || d)}</li>`).join('')}</ul>
+        <p class="fw-actions"><a class="btn btn-primary" href="${safeUrl(f.url)}" target="_blank" rel="noopener">Official page</a>${n.date && n.days >= 0 ? ' <button class="btn btn-glass" type="button" id="fw-ics">Add the deadline to my calendar</button>' : ''}</p>
+        <p class="hint">Checked on ${fmt(FW.CHECKED)}.${n.sure === false ? ' The deadline shown is our estimate from the last round.' : ''} Rules and dates change each round: confirm on the official page before applying. Spotted something out of date? Tell a Council member.</p></div>
+      <div><div class="panel glass"><h2>${canLearn() ? 'Track your application' : 'Documents usually needed'}</h2>
+        ${canLearn() ? (tracked ? `<p>You are tracking this application: ${esc(STAGE_LABEL[tracked.status] || tracked.status)}.</p><p><a class="btn btn-primary" href="#careers/applications/${esc(tracked.id)}">Open my checklist →</a></p>`
+          : `<p>ROAR builds a checklist for this programme, with dates planned back from the deadline, a referee tracker and a place for notes. Only you can see it.</p>
+             <div class="pform"><div class="row one"><div><label for="fw-dd">Deadline for your round</label><input type="date" id="fw-dd" value="${esc(n.date && n.days >= 0 ? n.date : '')}"><p class="hint">${n.sure === false ? 'Pre-filled with our estimate; change it when the call is published.' : 'Leave empty if you do not know it yet.'}</p></div></div></div>
+             <button class="btn btn-primary" id="fw-track" type="button">Track this application</button>`) : ''}
+        <h3 class="fw-sub">Documents usually needed</h3><ul class="x-docs">${f.docs.map(d => `<li>${esc(FW.DOCS[d] || d)}</li>`).join('')}</ul>
         <p class="muted">Always check the programme's own list.</p>
-        ${canLearn() ? (tracked ? `<p><a class="btn btn-glass" href="#careers/applications">You are tracking this application →</a></p>` : `<button class="btn btn-primary" id="fw-track" type="button">Track this application</button><p class="hint">Adds it to My applications with this document checklist, so you can tick things off and keep your deadline in view.</p>`)
-          : '<p class="muted">ROAR members can track applications, deadlines and documents here.</p>'}</div>
-        <div class="panel glass"><h2>Help with your application</h2><ul><li><a href="#careers/templates">Templates</a>: statement, referee letter, emails</li><li><a href="#careers/cv">CV builder</a></li><li><a href="#mentorship">Ask a ROAR mentor</a> to read your draft</li></ul></div></div></div>`);
+        ${canLearn() ? '' : '<p class="muted">ROAR members can track applications, deadlines and documents here.</p>'}</div>
+        <div class="panel glass"><h2>Help with your application</h2><ul><li><a href="#careers/templates">Templates</a>: statement, referee letter, emails to hosts</li><li><a href="#careers/cv">CV builder</a></li><li><a href="#mentorship">Ask a ROAR mentor</a> to read your draft</li></ul></div>
+        ${similar.length ? `<div class="panel glass"><h2>Similar programmes</h2><ul class="fw-similar">${similar.map(x => `<li><a href="#careers/fellowship/${esc(x.id)}">${esc(x.name)}</a><small>${esc(x.org)} · ${esc(x.country)}</small></li>`).join('')}</ul></div>` : ''}</div></div>`);
+    const ic = $('#fw-ics'); if (ic) ic.addEventListener('click', () => icsDownload(f.name + ' (' + f.org + ')', n.date, f.url));
     const b = $('#fw-track');
     if (b) b.addEventListener('click', async () => {
-      try { await D.addApp({ fellowship_id: fid, title: f.name + ' (' + f.org + ')', checklist: Object.fromEntries(f.docs.map(d => [d, false])) }); ctx.toast('Added to My applications'); location.hash = '#careers/applications'; } catch (err) { ctx.fail(err); }
+      const deadline = $('#fw-dd').value || null;
+      const c = { v: 2, refs: [], items: planFor(f) }; replan(c, deadline);
+      try { const a = await D.addApp({ fellowship_id: fid, title: (f.name + ' (' + f.org + ')').slice(0, 200), deadline, checklist: c }); ctx.toast('Added to My applications'); location.hash = '#careers/applications/' + (a && a.id || ''); } catch (err) { ctx.fail(err); }
     });
   }
 
-  const APP_ST = [['planning', 'Planning'], ['preparing', 'Preparing documents'], ['submitted', 'Submitted'], ['interview', 'Interview'], ['offer', 'Offer'], ['accepted', 'Accepted'], ['not_selected', 'Not selected'], ['withdrawn', 'Withdrawn']];
-  async function applications() {
+  const AF = { show: 'active' };
+  async function applications(openId) {
     if (!canLearn()) return page('careers', 'applications', head('Careers', 'My applications') + gate('The application tracker'));
     const apps = await D.apps();
-    const docLabel = k => FW.DOCS[k] || k;
-    page('careers', 'applications', head('Careers', 'My applications', 'Keep each application\'s deadline, documents and referees in one place. Only you can see this.') +
-      (apps.length ? apps.map(a => {
-        const cl = a.checklist || {}, keys = Object.keys(cl), doneN = keys.filter(k => cl[k]).length;
-        const dl = a.deadline ? daysTo(a.deadline) : null;
-        return `<form class="panel glass pform x-app" data-id="${esc(a.id)}">
-          <div class="x-app-head"><h2>${esc(a.title)}</h2>${dl != null ? tag(dl < 0 ? 'Deadline passed' : dl === 0 ? 'Due today' : dl + ' days left', dl <= 14 && dl >= 0 ? 'tag-warn' : '') : ''}</div>
-          ${a.fellowship_id ? `<p class="muted" style="margin-top:-6px"><a href="#careers/fellowship/${esc(a.fellowship_id)}">Programme details</a></p>` : ''}
-          <div class="row"><div><label>Status</label><select name="status">${APP_ST.map(([k, l]) => `<option value="${k}"${a.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-            <div><label>Deadline</label><input type="date" name="deadline" value="${esc(a.deadline || '')}"></div></div>
-          ${keys.length ? `<fieldset class="x-check"><legend>Documents (${doneN} of ${keys.length})</legend>${keys.map(k => `<label class="check"><input type="checkbox" name="doc" value="${esc(k)}"${cl[k] ? ' checked' : ''}> ${esc(docLabel(k))}</label>`).join('')}</fieldset>` : ''}
-          <div class="row one"><div><label>Referees</label><input name="referees" maxlength="1000" value="${esc(a.referees || '')}" placeholder="Names, and whether they have sent their letters"></div></div>
-          <div class="row one"><div><label>Notes</label><textarea name="notes" maxlength="4000" rows="3">${esc(a.notes || '')}</textarea></div></div>
-          <button class="btn btn-primary small">Save</button> <button class="btn btn-glass small" type="button" data-del>Remove</button>
-        </form>`;
-      }).join('') : '<div class="card empty-state">No applications yet. Open a programme in the <a href="#careers/fellowships">fellowship directory</a> and choose "Track this application", or add your own below.</div>') +
-      `<form class="panel glass pform" id="app-add"><h2>Add another application</h2><div class="row"><div><label for="aa-t">Programme</label><input id="aa-t" required minlength="2" maxlength="200"></div><div><label for="aa-d">Deadline</label><input id="aa-d" type="date"></div></div><button class="btn btn-primary small">Add</button></form>`);
-    $$('.x-app').forEach(f => {
-      f.addEventListener('submit', async e => {
-        e.preventDefault();
-        const cl = {}; f.querySelectorAll('input[name=doc]').forEach(c => { cl[c.value] = c.checked; });
-        try { await D.saveApp(f.dataset.id, { status: f.status.value, deadline: f.deadline.value || null, referees: f.referees.value.trim() || null, notes: f.notes.value.trim() || null, checklist: cl }); ctx.toast('Saved'); applications(); } catch (err) { ctx.fail(err); }
+    const open = new Set(openId ? [openId] : apps.length === 1 ? [apps[0].id] : []);
+    const plans = Object.fromEntries(apps.map(a => [a.id, asPlan(a)]));
+    const pct = c => { const n = c.items.length; return n ? Math.round(c.items.filter(i => i.s === 2).length * 100 / n) : 0; };
+    const nextUp = c => c.items.filter(i => i.s !== 2).sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999'))[0];
+    const visible = a => AF.show === 'all' || (AF.show === 'active' ? !['submitted', 'interview', 'offer', ...CLOSED].includes(a.status) : AF.show === 'waiting' ? ['submitted', 'interview', 'offer'].includes(a.status) : CLOSED.includes(a.status));
+    const live = apps.filter(a => !CLOSED.includes(a.status));
+    const soon = live.filter(a => a.deadline && daysTo(a.deadline) >= 0).sort((x, y) => x.deadline.localeCompare(y.deadline))[0];
+    const tasks = apps.reduce((s, a) => s + plans[a.id].items.length, 0), done = apps.reduce((s, a) => s + plans[a.id].items.filter(i => i.s === 2).length, 0);
+    const counts = { active: apps.filter(a => !['submitted', 'interview', 'offer', ...CLOSED].includes(a.status)).length, waiting: apps.filter(a => ['submitted', 'interview', 'offer'].includes(a.status)).length, closed: apps.filter(a => CLOSED.includes(a.status)).length, all: apps.length };
+
+    const dueTag = d => { if (!d) return ''; const k = daysTo(d); return `<span class="ap-due${k < 0 ? ' late' : k <= 7 ? ' soon' : ''}">${k < 0 ? 'overdue' : k === 0 ? 'today' : fmt(d)}</span>`; };
+    const itemRow = i => `<li class="ap-item s${i.s}"><button type="button" class="ap-tick" data-cycle="${esc(i.id)}" aria-label="${esc(i.label)}: ${['to do', 'in progress', 'done'][i.s]}. Change" title="To do → In progress → Done"><span aria-hidden="true">${['', '…', '✓'][i.s]}</span></button>
+      <span class="ap-label">${esc(i.label)}</span>${dueTag(i.due)}<input type="date" class="ap-date" data-due="${esc(i.id)}" value="${esc(i.due || '')}" aria-label="Due date for ${esc(i.label)}"><button type="button" class="ap-x" data-del-item="${esc(i.id)}" aria-label="Remove ${esc(i.label)}">×</button></li>`;
+    const cardHTML = a => {
+      const c = plans[a.id], p = pct(c), nx = nextUp(c), f = a.fellowship_id ? FW.list.find(x => x.id === a.fellowship_id) : null;
+      const dl = a.deadline ? daysTo(a.deadline) : null;
+      const si = AP_STAGES.findIndex(([k]) => k === a.status);
+      return `<details class="panel glass ap" data-id="${esc(a.id)}"${open.has(a.id) ? ' open' : ''}>
+        <summary><div class="ap-top"><h2>${esc(a.title)}</h2>${dl != null && !CLOSED.includes(a.status) ? tag(dl < 0 ? 'Deadline passed' : dl === 0 ? 'Due today' : dl + ' days left', dl <= 14 ? 'tag-warn' : '') : ''}${CLOSED.includes(a.status) || ENDS.some(([k]) => k === a.status) ? tag(STAGE_LABEL[a.status], a.status === 'accepted' ? 'tag-ok' : '') : ''}</div>
+          <div class="ap-sum"><div class="ap-bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100" aria-label="Checklist done"><i style="width:${p}%"></i></div><span class="ap-pct">${p}%</span>
+          <span class="ap-next">${nx ? 'Next: ' + esc(nx.label) + (nx.due ? ' · ' + (daysTo(nx.due) < 0 ? 'overdue' : fmt(nx.due)) : '') : 'Checklist complete'}</span></div></summary>
+        <div class="ap-body">
+          <ol class="ap-stages" aria-label="Stage">${AP_STAGES.map(([k, l], i) => `<li><button type="button" data-stage="${k}" class="${i < si ? 'past' : i === si ? 'cur' : ''}"${i === si ? ' aria-current="step"' : ''}>${l}</button></li>`).join('')}</ol>
+          <div class="ap-ctrl pform"><div class="row"><div><label>Deadline</label><input type="date" data-deadline value="${esc(a.deadline || '')}"></div>
+            <div class="ap-ctrl-btns"><button type="button" class="btn btn-glass small" data-replan>Plan dates back from the deadline</button>${a.deadline ? '<button type="button" class="btn btn-glass small" data-ics>Add to calendar</button>' : ''}</div></div></div>
+          ${GROUPS.filter(g => c.items.some(i => i.group === g)).map(g => { const its = c.items.filter(i => i.group === g).sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999')); return `<section class="ap-group"><h3>${esc(g)} <span class="muted">${its.filter(i => i.s === 2).length}/${its.length}</span></h3><ul>${its.map(itemRow).join('')}</ul></section>`; }).join('')}
+          <form class="ap-add" data-add-item><input name="label" maxlength="160" placeholder="Add your own task" aria-label="New task" required><input type="date" name="due" aria-label="Due date"><button class="btn btn-glass small">Add</button></form>
+          <section class="ap-group"><h3>Referees</h3>
+            ${c.refs.length ? `<table class="ap-refs"><thead><tr><th>Name</th><th>Asked on</th><th>Letter received</th><th></th></tr></thead><tbody>${c.refs.map((r, i) => `<tr><td>${esc(r.name)}</td><td><input type="date" data-ref-asked="${i}" value="${esc(r.asked || '')}" aria-label="Date you asked ${esc(r.name)}"></td><td><label class="check"><input type="checkbox" data-ref-got="${i}"${r.got ? ' checked' : ''}> ${r.got ? 'Yes' : 'Not yet'}</label></td><td><button type="button" class="ap-x" data-ref-del="${i}" aria-label="Remove ${esc(r.name)}">×</button></td></tr>`).join('')}</tbody></table>` : (a.referees ? `<p class="muted">Earlier notes: ${esc(a.referees)}</p>` : '<p class="muted">Add each referee to keep track of who has sent a letter.</p>')}
+            <form class="ap-add" data-add-ref><input name="name" maxlength="120" placeholder="Referee's name and post" aria-label="Referee" required><button class="btn btn-glass small">Add referee</button></form></section>
+          <section class="ap-group"><h3><label for="ap-n-${esc(a.id)}">Notes</label></h3><textarea id="ap-n-${esc(a.id)}" data-notes maxlength="4000" rows="3" placeholder="Contacts, interview questions, what the host said">${esc(a.notes || '')}</textarea></section>
+          <div class="ap-foot"><span class="ap-links">${f ? `<a href="#careers/fellowship/${esc(f.id)}">Programme details</a> · <a href="${safeUrl(f.url)}" target="_blank" rel="noopener">Official page</a> · ` : ''}<a href="#careers/templates">Templates</a> · <a href="#mentorship">Ask a mentor</a></span>
+            <span>${ENDS.map(([k, l]) => `<button type="button" class="btn btn-glass small" data-stage="${k}">${l}</button>`).join(' ')} <button type="button" class="btn btn-glass small" data-remove>Remove</button></span></div>
+          <p class="hint ap-saved" aria-live="polite"></p>
+        </div></details>`;
+    };
+
+    page('careers', 'applications', head('Careers', 'My applications', 'A checklist for every application, with dates planned back from the deadline, your referees and notes in one place. Only you can see this.') +
+      (apps.length ? `<div class="ap-stats">
+          <div><span>Applications</span><b>${apps.length}</b><small>${live.length} in progress</small></div>
+          <div><span>Next deadline</span><b>${soon ? daysTo(soon.deadline) + ' days' : '—'}</b><small>${soon ? esc(soon.title) : 'None set'}</small></div>
+          <div><span>Tasks done</span><b>${done}/${tasks}</b><small>across all applications</small></div></div>
+        <div class="fw-view ap-filter" role="group" aria-label="Show">${[['active', 'Preparing'], ['waiting', 'Submitted'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) => `<button type="button" data-show="${k}" class="${AF.show === k ? 'on' : ''}">${l} <b>${counts[k]}</b></button>`).join('')}</div>
+        <div id="ap-list">${apps.filter(visible).map(cardHTML).join('') || '<div class="card empty-state">Nothing here. Choose another tab above.</div>'}</div>`
+        : '<div class="card empty-state">No applications yet. Open a programme in the <a href="#careers/fellowships">fellowship directory</a> and choose "Track this application", or add your own below.</div>') +
+      `<form class="panel glass pform" id="app-add"><h2>Add an application that is not in the directory</h2><div class="row"><div><label for="aa-t">Programme</label><input id="aa-t" required minlength="2" maxlength="200"></div><div><label for="aa-d">Deadline</label><input id="aa-d" type="date"></div></div><button class="btn btn-primary small">Add with a standard checklist</button></form>`);
+
+    const timers = {};
+    const save = (a, msg) => {
+      const el = ctx.root.querySelector(`.ap[data-id="${a.id}"] .ap-saved`);
+      if (el) el.textContent = 'Saving…';
+      clearTimeout(timers[a.id]);
+      timers[a.id] = setTimeout(async () => {
+        const c = plans[a.id];
+        const refs = c.refs.map(r => r.name + (r.got ? ' (received)' : r.asked ? ' (asked ' + r.asked + ')' : '')).join('; ').slice(0, 1000) || a.referees || null;
+        try { await D.saveApp(a.id, { status: a.status, deadline: a.deadline || null, notes: (a.notes || '').trim() || null, referees: refs, checklist: c }); const e2 = ctx.root.querySelector(`.ap[data-id="${a.id}"] .ap-saved`); if (e2) e2.textContent = msg || 'Saved'; } catch (err) { ctx.fail(err); }
+      }, 500);
+    };
+    const redraw = (a, msg) => {
+      const el = ctx.root.querySelector(`.ap[data-id="${a.id}"]`); if (!el) return;
+      open.add(a.id); el.outerHTML = cardHTML(a); save(a, msg);
+    };
+    const list = $('#ap-list');
+    if (list) {
+      const appOf = el => { const d = el.closest('.ap'); return d && apps.find(x => x.id === d.dataset.id); };
+      list.addEventListener('toggle', e => { const a = appOf(e.target); if (a) e.target.open ? open.add(a.id) : open.delete(a.id); }, true);
+      list.addEventListener('click', e => {
+        const t = e.target.closest('button'); if (!t) return; const a = appOf(t); if (!a) return; const c = plans[a.id];
+        if (t.dataset.cycle) { const i = c.items.find(x => x.id === t.dataset.cycle); i.s = (i.s + 1) % 3; redraw(a); }
+        else if (t.dataset.delItem) { c.items = c.items.filter(x => x.id !== t.dataset.delItem); redraw(a); }
+        else if (t.dataset.stage) { a.status = t.dataset.stage; redraw(a); }
+        else if ('replan' in t.dataset) { if (!a.deadline) return ctx.toast('Set the deadline first'); replan(c, a.deadline); redraw(a, 'Dates planned back from ' + fmt(a.deadline)); }
+        else if ('ics' in t.dataset) icsDownload(a.title, a.deadline, null);
+        else if (t.dataset.refDel != null) { c.refs.splice(+t.dataset.refDel, 1); redraw(a); }
+        else if ('remove' in t.dataset) { if (!confirm('Remove this application and its checklist from your tracker?')) return; D.delApp(a.id).then(() => applications()).catch(err => ctx.fail(err)); }
       });
-      f.querySelector('[data-del]').addEventListener('click', async () => { if (!confirm('Remove this application from your tracker?')) return; try { await D.delApp(f.dataset.id); applications(); } catch (err) { ctx.fail(err); } });
+      list.addEventListener('change', e => {
+        const t = e.target, a = appOf(t); if (!a) return; const c = plans[a.id];
+        if (t.dataset.due) { c.items.find(x => x.id === t.dataset.due).due = t.value || null; redraw(a); }
+        else if ('deadline' in t.dataset) { a.deadline = t.value || null; redraw(a, a.deadline ? 'Deadline saved. Use "Plan dates back" to update the task dates.' : 'Saved'); }
+        else if (t.dataset.refAsked != null) { c.refs[+t.dataset.refAsked].asked = t.value || null; save(a); }
+        else if (t.dataset.refGot != null) { c.refs[+t.dataset.refGot].got = t.checked; redraw(a); }
+      });
+      list.addEventListener('input', e => { const t = e.target; if ('notes' in t.dataset) { const a = appOf(t); a.notes = t.value; save(a); } });
+      list.addEventListener('submit', e => {
+        e.preventDefault(); const fm = e.target, a = appOf(fm); if (!a) return; const c = plans[a.id];
+        if ('addItem' in fm.dataset) c.items.push({ id: Math.random().toString(36).slice(2, 9), group: 'My tasks', label: fm.label.value.trim(), s: 0, o: null, due: fm.due.value || null });
+        else if ('addRef' in fm.dataset) c.refs.push({ name: fm.name.value.trim(), asked: null, got: false });
+        redraw(a);
+      });
+    }
+    $$('[data-show]').forEach(b => b.addEventListener('click', () => { AF.show = b.dataset.show; applications(); }));
+    $('#app-add').addEventListener('submit', async e => {
+      e.preventDefault();
+      const deadline = $('#aa-d').value || null, c = { v: 2, refs: [], items: planFor(null) }; replan(c, deadline);
+      try { const a = await D.addApp({ title: $('#aa-t').value.trim(), deadline, checklist: c }); AF.show = 'active'; applications(a && a.id); } catch (err) { ctx.fail(err); }
     });
-    $('#app-add').addEventListener('submit', async e => { e.preventDefault(); try { await D.addApp({ title: $('#aa-t').value.trim(), deadline: $('#aa-d').value || null, checklist: { cv: false, statement: false, lor2: false } }); applications(); } catch (err) { ctx.fail(err); } });
+    if (openId) { const el = ctx.root.querySelector(`.ap[data-id="${openId}"]`); if (el) el.scrollIntoView({ block: 'start' }); }
   }
 
   function templates() {
@@ -797,7 +1024,7 @@
     const map = {
       'learning/recordings': () => recordings(), 'learning/recording': () => recording(arg), 'learning/journal-club': () => journalClub(),
       'learning/exam-groups': () => examGroups(), 'learning/exam-group': () => examGroup(arg), 'learning/images': () => images(), 'learning/calendar': () => calendar(),
-      'careers/fellowships': () => fellowships(), 'careers/fellowship': () => fellowship(arg), 'careers/applications': () => applications(), 'careers/templates': () => templates(),
+      'careers/fellowships': () => fellowships(), 'careers/fellowship': () => fellowship(arg), 'careers/applications': () => applications(arg), 'careers/templates': () => templates(),
       'careers/cv': () => cv(), 'careers/pay': () => pay(), 'careers/passport': () => passport(), 'careers/reviews': () => reviews(),
       'community/groups': () => cgroups(), 'community/group': () => cgroup(arg), 'community/ama': () => amas(arg), 'community/directory': () => directory(),
     };

@@ -27,7 +27,7 @@
         ['For members', [['ROAR Academy', 'portal/#academy', 'Notes, quiz and calculators'], ['Recorded sessions', 'portal/#learning/recordings', 'With chapters and CME'], ['Journal club', 'portal/#learning/journal-club', 'A paper a month'], ['Exam groups', 'portal/#learning/exam-groups', 'Plan and countdown'], ['Image questions', 'portal/#learning/images', 'CT, MRI, contours and DVHs'], ['CME log', 'portal/#learning', 'Certificates and hours']]],
       ] },
     { key: 'opportunities', label: 'Careers', href: 'opportunities.html', pages: ['opportunities', 'mentorship'],
-      blurb: ['Fellowship directory', '23 Indian and international fellowships, with requirements, cycles and application templates.', 'opportunities.html#fellowship-help', 'How we help'],
+      blurb: ['Fellowship directory', '46 fellowships, observerships and funding schemes in 13 countries and international bodies, with requirements, deadlines and an application tracker.', 'opportunities.html#fellowship-help', 'How we help'],
       cols: [
         ['Careers', [['Jobs and fellowships', 'opportunities.html', 'Posts, fellowships and observerships'], ['Mentorship', 'mentorship.html', 'One-to-one help'], ['Fellowship help', 'opportunities.html#fellowship-help', 'Directory, templates and tracker']]],
         ['For members', [['Fellowship directory', 'portal/#careers/fellowships', 'India and abroad'], ['Templates', 'portal/#careers/templates', 'Statements and letters'], ['CV builder', 'portal/#careers/cv', 'Print as PDF'], ['Observerships', 'portal/#careers/passport', 'ROAR Passport'], ['Pay survey', 'portal/#careers/pay', 'Anonymous benchmarks'], ['Department reviews', 'portal/#careers/reviews', 'From residents']]],
