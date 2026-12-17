@@ -20,8 +20,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <script src="js/theme.js?v=dev"></script>
 </head>
 <body data-page="learn">
 <div id="site-header"></div>
@@ -40,11 +40,11 @@
       <div>
         <span class="eyebrow">Members' area</span>
         <h2>Your learning library and sessions</h2>
-        <p>Members see the learning library, upcoming sessions and case files right here. Creating an account is free for radiation oncology residents and radiation oncologists in India.</p>
+        <p>Members see the learning library, upcoming sessions and case files right here, once their membership is approved.</p>
       </div>
       <div class="gate-actions">
         <a class="btn btn-primary" href="portal/#learning">Sign in</a>
-        <a class="btn btn-glass" href="portal/#learning" data-signup>Create a free account</a>
+        <a class="btn btn-glass" href="membership.html#join-steps">Apply for membership</a>
       </div>
     </div>
   </div>
@@ -65,19 +65,14 @@
         <p class="muted">Loading…</p>
       </div>
       <div>
-        <div class="table-scroll"><table class="compare-table academy-compare">
-          <thead><tr><th scope="col"></th><th scope="col">Free account</th><th scope="col" class="roar-col">ROAR member</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Teaching notes</th><td>First note of every chapter</td><td class="roar-col">All 281</td></tr>
-            <tr><th scope="row">Self-test questions</th><td>From the free notes</td><td class="roar-col">All 1,859</td></tr>
-            <tr><th scope="row">Spaced review, streaks, exam plan</th><td>Yes</td><td class="roar-col">Yes</td></tr>
-            <tr><th scope="row">Mock theory papers</th><td>No</td><td class="roar-col">Yes, with your marks kept</td></tr>
-            <tr><th scope="row">EQD2, BED and gap calculator</th><td>Yes</td><td class="roar-col">Yes</td></tr>
-            <tr><th scope="row">Dose constraints and guidelines</th><td>No</td><td class="roar-col">Yes</td></tr>
-            <tr><th scope="row">Contour Club and CME certificates</th><td>No</td><td class="roar-col">Yes</td></tr>
-          </tbody>
-        </table></div>
-        <p style="margin-top:18px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="portal/" data-signup>Create a free account</a></p>
+        <ul class="academy-includes">
+          <li><b>All 281 teaching notes</b> with revision cards and sources</li>
+          <li><b>1,859 self-test questions</b> with model answers, spaced review and mock theory papers</li>
+          <li><b>637 dose constraints</b> and site-wise guidelines for 16 sites</li>
+          <li><b>EQD2, BED and treatment-gap calculator</b></li>
+          <li><b>Streaks, saved notes and an exam plan</b> that counts back from your exam date</li>
+        </ul>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="portal/#academy">Open ROAR Academy</a> <a class="btn btn-glass" href="membership.html#join-steps">Apply for membership</a></p>
         <p class="note">A study aid for exams and learning, not a treatment protocol. Built with the Beacon Oncology project.</p>
       </div>
     </div>
@@ -106,11 +101,11 @@
 </main>
 
 <div id="site-footer"></div>
-<script src="js/layout.js"></script>
-<script src="main.js"></script>
-<script src="js/config.js"></script>
-<script src="js/public.js"></script>
-<script src="js/members-area.js"></script>
-<script src="js/academy-taster.js"></script>
+<script src="js/layout.js?v=dev"></script>
+<script src="main.js?v=dev"></script>
+<script src="js/config.js?v=dev"></script>
+<script src="js/public.js?v=dev"></script>
+<script src="js/members-area.js?v=dev"></script>
+<script src="js/academy-taster.js?v=dev"></script>
 </body>
 </html>

@@ -169,7 +169,7 @@
     let memLine = 'Not a member yet', memLink = '#membership', memCta = 'Apply';
     if (member) {
       memLine = (R && R.STATUS_LABEL && R.STATUS_LABEL[member.status]) || member.status;
-      if (member.status === 'approved') memLine = member.member_no ? `Member ${member.member_no}` : 'Approved member';
+      if (member.status === 'approved') memLine = ctx.isFounder ? `Member${member.member_no ? ' ' + member.member_no : ''}` : member.plan === 'founding' ? `Founding member${member.member_no ? ' ' + member.member_no : ''}` : member.member_no ? `Member ${member.member_no}` : 'Approved member';
       memCta = 'View card';
     }
     // Getting started: a short checklist for new accounts, hidden once done or dismissed
@@ -205,7 +205,7 @@
     root().innerHTML = `
       ${head('My ROAR', name ? `Welcome, ${esc(name.replace(/^Dr\.?\s+/i, 'Dr. ').split(' ').slice(0, 2).join(' '))}` : 'Welcome to My ROAR')}
       <div class="hub-tiles">
-        ${tile('Membership', esc(memLine), member && member.paid_until ? `Paid until ${ctx.fmt(member.paid_until)}` : member ? esc(R && R.PLAN_LABEL ? R.PLAN_LABEL[member.plan] || '' : '') : 'Join to vote and access all programmes', memLink, memCta)}
+        ${tile('Membership', esc(memLine), member && member.paid_until ? `Paid until ${ctx.fmt(member.paid_until)}` : ctx.isFounder ? "Founders' Council" : member ? esc(R && R.PLAN_LABEL ? R.PLAN_LABEL[member.plan] || '' : '') : 'Join to vote and access all programmes', memLink, memCta)}
         ${tile(`CME in ${year()}`, `${num(hours)} h`, `${att.length} certificate${att.length === 1 ? '' : 's'} · ${entries.length} logged`, '#learning', 'Learning record')}
         ${tile('Mentorship', pendingIn ? `${pendingIn} waiting` : openOut ? `${openOut} active` : mine ? (mine.status === 'approved' ? 'Mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'Find a mentor', pendingIn ? 'Requests waiting for your reply' : openOut ? 'Your mentorship requests' : 'One-to-one help from experienced colleagues', '#mentorship', pendingIn ? 'Reply' : 'Open')}
         ${tile('Community', unread ? `${unread} new` : 'Join in', unread ? 'Notifications waiting' : 'Questions, cases and articles', '#community', 'Open Community')}

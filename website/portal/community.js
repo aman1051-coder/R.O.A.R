@@ -514,6 +514,9 @@
         ${nav('explore', '#community/explore', 'Explore', 'explore')}
         ${nav('notifications', '#community/notifications', 'Notifications', 'bell')}
         ${nav('saved', '#community/saved', 'Saved', 'bookmark')}
+        ${nav('groups', '#community/groups', 'Groups', 'users')}
+        ${nav('ama', '#community/ama', 'Ask an expert', 'comment')}
+        ${nav('directory', '#community/directory', 'Directory', 'search')}
         ${nav('profile', '#community/u/' + esc(me.username), 'Profile', 'user')}
         <button type="button" class="cx-post-btn" data-compose>${ic('plus')}<span>Post</span></button>
         <a class="cx-mecard" href="#community/u/${esc(me.username)}">${avatar(me, 'sm')}<span><b>${esc(me.display_name)}</b><small>@${esc(me.username)}</small></span></a>

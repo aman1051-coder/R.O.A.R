@@ -4,7 +4,7 @@
 //   Careers:   #careers/fellowships, #careers/fellowship/<id>, #careers/applications, #careers/templates,
 //              #careers/cv, #careers/pay, #careers/passport, #careers/reviews
 //   Community: #community/groups, #community/group/<slug>, #community/ama, #community/ama/<id>, #community/directory
-// Approved members (and founders) use everything; free accounts can browse the fellowship directory and templates.
+// Only approved members and founders reach My ROAR (portal.js sends everyone else to their application).
 // Live mode uses Supabase; demo mode keeps everything in this browser, in the shared demo store.
 (() => {
   'use strict';

@@ -145,7 +145,7 @@ Signing in at `/portal/` opens My ROAR, with these tabs:
 
 Founders see a link to the console on Home.
 
-## ROAR Academy (members only, with a free preview)
+## ROAR Academy (members only)
 
 My ROAR → **Academy** brings together the education parts of the Beacon Oncology project (`IDEAS/constraint-compass`):
 - **Study library:** 281 teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics. Each note has a revision card, the full text, self-test questions, cautions and sources. Members mark notes read, to revise or known, save notes and keep a private memo on each.
@@ -156,17 +156,9 @@ My ROAR → **Academy** brings together the education parts of the Beacon Oncolo
 - **Streaks and a 16-week activity calendar** on the Academy home page.
 - **Tools:** the **EQD2/BED and treatment-gap calculator**, the **dose-constraint finder** (637 cited limits) and **site-wise treatment guidelines** (16 sites).
 
-**Who sees what** (enforced by the storage rules in schema PART 17, not only by the page):
+**Who sees it:** approved members and founders only. Schema PART 21 enforces this in the storage rules, not only on the page; signed-in accounts that are not approved can't read any Academy file.
 
-| | Free account | Approved member or founder |
-|---|---|---|
-| Library outline | Yes | Yes |
-| Notes | First note of every chapter (47) | All 281 |
-| Questions | From those notes (311) | All 1,859 |
-| Review, streaks, saved notes, exam plan, EQD2 | Yes | Yes |
-| Mock papers, dose constraints, guidelines | No | Yes |
-
-Visitors who are not signed in get a **question of the day** on the Education page (`learn.html#academy`), from 40 preview questions in `website/assets/academy-taster.json`, and a table comparing a free account with membership.
+Visitors who are not signed in get a **question of the day** on the Education page (`learn.html#academy`), from 40 preview questions in `website/assets/academy-taster.json`, and a list of what members get.
 
 **Private:** the content is not on the public website. It lives in the private Supabase storage bucket `academy`. Each member's progress, streaks, saved notes, exam plan and mock marks are visible only to them (schema PARTs 16 and 17).
 
@@ -393,3 +385,11 @@ To change who is an admin, edit the founder in the console's **Founders** page.
 This covers, for example, a past President filling a vacancy under Article 15A.
 1. An admin adds them on the console's **Founders** page, with a Founder ID and username.
 2. Their login is created automatically. They claim it by choosing their own password at their first sign-in.
+
+## Member accounts only (schema PART 21)
+
+ROAR has no free accounts. Every login is either an approved member's or a founder's.
+- **Applicants:** anyone can still set a login and apply ("Apply for membership" in the member portal). Until a founder approves the application, My ROAR shows only the application and its status. Database rules (not just the page) keep them out of the Academy, Community, mentorship, groups, recordings and members-only listings.
+- **Founders' Council:** every founder is an approved member with a member number and the founding plan. `sync_founder_members()` creates these rows; it also runs by itself when a founder's login is created, so a new founder needs no extra step. Their card reads "Founders' Council" in place of a category.
+- **Public pages:** "Create a free account" buttons are now "Apply for membership". The members' boxes on Education, Careers, Welfare, Community and Mentorship fill in only for approved members and founders.
+- **Cache:** every style and script link carries `?v=dev`, which the Pages workflow replaces with the commit id on each deploy, so browsers never mix a new page with an old style sheet.

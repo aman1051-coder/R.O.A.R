@@ -26,6 +26,8 @@
       const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
       const { data } = await sb.auth.getSession();
       if (!data.session) return null;
+      const { data: ok } = await sb.rpc('can_learn');   // approved members and founders only; applicants keep the invitation
+      if (ok !== true) return null;
       const uid = data.session.user.id;
       const get = async (q) => { const { data: rows, error } = await q; if (error) throw error; return rows || []; };
       return {
