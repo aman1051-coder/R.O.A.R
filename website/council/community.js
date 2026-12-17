@@ -80,6 +80,13 @@
           <div class="chips seg"><button type="button" data-show="open" class="chip${show === 'open' ? ' on' : ''}">Open (${open.length})</button><button type="button" data-show="all" class="chip${show === 'all' ? ' on' : ''}">All (${d.reports.length})</button></div>
         </div>
         ${list.length ? list.map(r => {
+          if (r.message_id || (r.excerpt && !r.post_id && !r.comment_id)) return `<div class="mod-item" data-id="${esc(r.id)}">
+            <div class="meta-row"><span class="pill ${r.status === 'open' ? 'open' : 'closed'}">${r.status}</span><span class="tag">${esc(r.reason)}</span><span class="tag tag-quiet">Private message</span></div>
+            <div class="mod-quote">${excerpt(r.excerpt || '')}</div>
+            <div class="muted" style="font-size:.86rem">Reported by ${who(d.people, r.reporter_id)} on ${fmtDate(r.created_at)}. Only this one message was shared with the Council, not the rest of the chat. To act, contact the sender, or suspend their membership in Members.</div>
+            ${r.details ? `<div style="font-size:.9rem;margin-top:6px"><b>Reporter's note:</b> ${esc(r.details)}</div>` : ''}
+            <div class="mod-actions"><button type="button" class="btn ${r.status === 'open' ? 'btn-primary' : 'btn-glass'} small" data-do="status">${r.status === 'open' ? 'Mark resolved' : 'Reopen'}</button></div>
+          </div>`;
           const target = r.comment_id ? r.comment : r.post;
           const table = r.comment_id ? 'comments' : 'posts';
           return `<div class="mod-item" data-id="${esc(r.id)}" data-table="${table}" data-target="${esc(target ? target.id : '')}" data-hidden="${target && target.hidden ? 1 : 0}">

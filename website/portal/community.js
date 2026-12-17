@@ -1,11 +1,13 @@
 // ROAR Community: the members' social space inside the portal.
 //   Instagram: 24-hour stories, photo carousels, double-tap to like, saved posts, profile grid, explore.
 //   Reddit:    topic communities, threaded replies, up/down votes on answers, accepted answers, pinned posts.
-//   Twitter:   follow, quote posts, polls, #hashtags, @mentions, trending, notifications.
-// Live mode uses Supabase (schema.sql PARTs 11-12, private 'community' bucket). Demo mode keeps everything
+//   Twitter:   follow, reposts, quote posts, polls, #hashtags, @mentions, trending, notifications, block and mute.
+//   Messages:  private one-to-one and group chats with photos, shared posts, replies, reactions, read status and requests.
+// Live mode uses Supabase (schema.sql PARTs 11-12 and 23, private 'community' and 'dm' buckets). Demo mode keeps everything
 // in this browser. portal.js calls ROAR_COMMUNITY.view(ctx, route) for #community routes:
 //   #community  #community/explore  #community/notifications  #community/saved  #community/edit
 //   #community/p/<id>  #community/u/<username>  #community/t/<topic>  #community/tag/<hashtag>
+//   #community/messages  #community/messages/requests  #community/messages/<chat id>
 (() => {
   'use strict';
   const KINDS = [['question', 'Question'], ['article', 'Article'], ['case', 'Case discussion'], ['news', 'News'], ['general', 'General']];
@@ -39,7 +41,7 @@
   const MENTION_RE = /(^|[^A-Za-z0-9_.])@([A-Za-z0-9._]{3,30})/g;
 
   let ctx, D, me = null, myId = null;
-  const cache = { badges: {}, following: new Set(), storyAuthors: new Set(), posts: new Map() };
+  const cache = { badges: {}, following: new Set(), storyAuthors: new Set(), posts: new Map(), blocked: new Set(), muted: new Set() };
   const state = { home: pref('home', 'foryou'), topicSort: 'hot', profileTab: 'grid', q: '', commentSort: 'best' };
   const esc = v => ctx.esc(v);
   const root = () => ctx.root;
@@ -85,6 +87,13 @@
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     eyeoff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+    send: '<path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5L3 9.5z"/>',
+    compose: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    block: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+    mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>',
+    reply: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v6"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   };
   const ic = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -163,6 +172,8 @@
 
   // Fill in <img data-path> once the HTML is on the page (signed links for the private bucket)
   async function hydrate(scope) {
+    const dmImgs = [...(scope || root()).querySelectorAll('img[data-dmpath]:not([src])')];
+    if (dmImgs.length) D.dmUrls([...new Set(dmImgs.map(i => i.dataset.dmpath))]).then(map => dmImgs.forEach(i => { const u = map[i.dataset.dmpath]; if (u) i.src = u; })).catch(e => console.warn(e));
     const imgs = [...(scope || root()).querySelectorAll('img[data-path]:not([src])')];
     if (!imgs.length) return;
     try {
@@ -188,17 +199,20 @@
       if (!rows.length) return [];
       const ids = rows.map(r => r.id);
       const qids = [...new Set(rows.map(r => r.quote_of).filter(Boolean))];
-      const [mine, saved, quotes, quoted] = await Promise.all([
+      const [mine, saved, quotes, quoted, reps] = await Promise.all([
         sb.from('post_likes').select('post_id').eq('user_id', myId).in('post_id', ids).then(unwrap),
         sb.from('bookmarks').select('post_id').eq('user_id', myId).in('post_id', ids).then(unwrap),
         sb.from('posts').select('quote_of').in('quote_of', ids).then(unwrap),
         qids.length ? sb.from('posts').select(`id, kind, topic, title, body, image_paths, created_at, author_id, author:profiles!posts_author_id_fkey(${AUTHOR})`).in('id', qids).then(unwrap) : [],
+        sb.from('reposts').select('post_id, user_id').in('post_id', ids).then(unwrap).catch(() => []),
       ]);
+      const rc = {}; reps.forEach(r => { rc[r.post_id] = (rc[r.post_id] || 0) + 1; });
+      const myReps = new Set(reps.filter(r => r.user_id === myId).map(r => r.post_id));
       const liked = new Set(mine.map(r => r.post_id)), sv = new Set(saved.map(r => r.post_id));
       const qc = {}; quotes.forEach(q => { qc[q.quote_of] = (qc[q.quote_of] || 0) + 1; });
       const qm = Object.fromEntries(quoted.map(q => [q.id, q]));
       return rows.map(r => ({ ...r, nlikes: (r.likes && r.likes[0] && r.likes[0].count) || 0, ncomments: (r.ncomments && r.ncomments[0] && r.ncomments[0].count) || 0,
-        nquotes: qc[r.id] || 0, liked: liked.has(r.id), saved: sv.has(r.id), quoted: r.quote_of ? qm[r.quote_of] || { missing: true } : null }));
+        nquotes: qc[r.id] || 0, nreposts: rc[r.id] || 0, reposted: myReps.has(r.id), liked: liked.has(r.id), saved: sv.has(r.id), quoted: r.quote_of ? qm[r.quote_of] || { missing: true } : null }));
     };
     return {
       async myProfile() { return unwrap(await sb.from('profiles').select('*').eq('id', myId).maybeSingle()); },
@@ -292,6 +306,87 @@
       },
       async unread() { const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false); return count || 0; },
       async markRead() { unwrap(await sb.from('notifications').update({ read: true }).eq('read', false)); },
+      // ---- messages (schema.sql PART 23; photos in the private 'dm' bucket)
+      async inbox() { return unwrap(await sb.rpc('dm_inbox')) || []; },
+      async dmUnread() { return unwrap(await sb.rpc('dm_unread')) || { chats: 0, requests: 0 }; },
+      async conversation(cid) {
+        const c = unwrap(await sb.from('conversations').select(`id, is_group, title, last_message_at, cm:conversation_members(user_id, role, status, muted, last_read_at, joined_at, p:profiles(${AUTHOR}))`).eq('id', cid).maybeSingle());
+        if (!c) return null;
+        const mine = c.cm.find(x => x.user_id === myId) || {};
+        return { id: c.id, is_group: c.is_group, title: c.title, last_message_at: c.last_message_at, status: mine.status, muted: mine.muted, role: mine.role, unread: 0, last: null, n: c.cm.length,
+          members: c.cm.sort((a, b) => a.joined_at.localeCompare(b.joined_at)).map(x => ({ ...(x.p || { id: x.user_id, display_name: 'Former member', username: '' }), role: x.role, last_read_at: x.last_read_at })) };
+      },
+      async dmOpen(uid) { return unwrap(await sb.rpc('dm_open', { p_user: uid })); },
+      async dmGroup(title, ids) { return unwrap(await sb.rpc('dm_group', { p_title: title, p_users: ids })); },
+      async dmAdd(cid, ids) { return unwrap(await sb.rpc('dm_add', { p_conv: cid, p_users: ids })); },
+      async dmRename(cid, t) { unwrap(await sb.rpc('dm_rename', { p_conv: cid, p_title: t })); },
+      async dmMember(cid, uid, action) { unwrap(await sb.rpc('dm_member', { p_conv: cid, p_user: uid, p_action: action })); },
+      async dmSet(cid, action) { unwrap(await sb.rpc('dm_set', { p_conv: cid, p_action: action })); },
+      async canMessage(cid) { return unwrap(await sb.rpc('can_message', { p_conv: cid })); },
+      async messages(cid, o = {}) {
+        let q = sb.from('dm_messages').select('*').eq('conversation_id', cid).order('created_at', { ascending: false }).limit(o.limit || 40);
+        if (o.before) q = q.lt('created_at', o.before);
+        const rows = unwrap(await q).reverse();
+        const ids = rows.map(r => r.id);
+        const reacts = ids.length ? unwrap(await sb.from('dm_reactions').select('message_id, user_id, emoji').in('message_id', ids)) : [];
+        return rows.map(r => ({ ...r, reactions: reacts.filter(x => x.message_id === r.id) }));
+      },
+      async sendMessage(cid, f, blob) {
+        let image_path = null;
+        if (blob) { image_path = `${cid}/${myId}/${ctx.uid()}.jpg`; unwrap(await sb.storage.from('dm').upload(image_path, blob, { contentType: 'image/jpeg', upsert: false })); }
+        try { return unwrap(await sb.from('dm_messages').insert({ conversation_id: cid, body: f.body || null, post_id: f.post_id || null, reply_to: f.reply_to || null, image_path }).select().single()); }
+        catch (e) { if (image_path) sb.storage.from('dm').remove([image_path]).catch(() => { }); throw e; }
+      },
+      async editMessage(m, body) { unwrap(await sb.from('dm_messages').update({ body }).eq('id', m.id)); },
+      async deleteMessage(m) { const img = m.image_path; unwrap(await sb.from('dm_messages').update({ deleted: true }).eq('id', m.id)); if (img) sb.storage.from('dm').remove([img]).catch(() => { }); },
+      async react(m, emoji) {
+        if (!emoji) unwrap(await sb.from('dm_reactions').delete().eq('message_id', m.id).eq('user_id', myId));
+        else unwrap(await sb.from('dm_reactions').upsert({ message_id: m.id, user_id: myId, emoji }, { onConflict: 'message_id,user_id' }));
+      },
+      async reportMessage(m, reason, details) { unwrap(await sb.rpc('dm_report', { p_message: m.id, p_reason: reason, p_details: details })); },
+      async dmUrls(paths) {
+        const out = {}, need = [];
+        paths.forEach(p => { const c = urlCache.get('dm:' + p); if (c && c.exp > Date.now()) out[p] = c.url; else need.push(p); });
+        if (need.length) {
+          const rows = unwrap(await sb.storage.from('dm').createSignedUrls(need, 3600));
+          rows.forEach(r => { if (r.signedUrl) { out[r.path] = r.signedUrl; urlCache.set('dm:' + r.path, { url: r.signedUrl, exp: Date.now() + 50 * 60000 }); } });
+        }
+        return out;
+      },
+      // New messages arrive straight away through Supabase Realtime; "typing…" goes over a broadcast channel
+      live(cid, onMsg, onTyping) {
+        try {
+          const api = { realtime: false };
+          const ch = sb.channel('dm-' + cid, { config: { broadcast: { self: false } } })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'dm_messages', filter: 'conversation_id=eq.' + cid }, () => onMsg())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'dm_reactions' }, () => onMsg())
+            .on('broadcast', { event: 'typing' }, m => onTyping(m.payload))
+            .subscribe(s => { api.realtime = s === 'SUBSCRIBED'; });
+          api.typing = name => ch.send({ type: 'broadcast', event: 'typing', payload: { id: myId, name } });
+          api.close = () => sb.removeChannel(ch);
+          return api;
+        } catch (e) { return null; }
+      },
+      // ---- blocking, muting, reposts
+      async blocks() { return unwrap(await sb.from('user_blocks').select('blocked_id')).map(r => r.blocked_id); },
+      async mutes() { return unwrap(await sb.from('user_mutes').select('muted_id')).map(r => r.muted_id); },
+      async block(id, on) {
+        if (on) { const { error } = await sb.from('user_blocks').insert({ blocked_id: id }); if (error && error.code !== '23505') throw error; }
+        else unwrap(await sb.from('user_blocks').delete().eq('blocker_id', myId).eq('blocked_id', id));
+      },
+      async mute(id, on) {
+        if (on) { const { error } = await sb.from('user_mutes').insert({ muted_id: id }); if (error && error.code !== '23505') throw error; }
+        else unwrap(await sb.from('user_mutes').delete().eq('muter_id', myId).eq('muted_id', id));
+      },
+      async repost(p, on) {
+        if (on) { const { error } = await sb.from('reposts').insert({ post_id: p.id }); if (error && error.code !== '23505') throw error; }
+        else unwrap(await sb.from('reposts').delete().eq('user_id', myId).eq('post_id', p.id));
+      },
+      async repostsBy(ids, before) {
+        let q = sb.from('reposts').select(`user_id, post_id, created_at, user:profiles!reposts_user_id_fkey(${AUTHOR})`).in('user_id', ids).order('created_at', { ascending: false }).limit(PAGE);
+        if (before) q = q.lt('created_at', before);
+        return unwrap(await q);
+      },
       async urls(paths) {
         const out = {}, need = [];
         paths.forEach(p => { const c = urlCache.get(p); if (c && c.exp > Date.now()) out[p] = c.url; else need.push(p); });
@@ -306,7 +401,8 @@
 
   // ------------------------------------------------------------------ demo data layer (this browser only)
   function demoLayer() {
-    const TABLES = ['profiles', 'posts', 'comments', 'likes', 'reports', 'follows', 'bookmarks', 'poll_votes', 'comment_votes', 'stories', 'notifications'];
+    const TABLES = ['profiles', 'posts', 'comments', 'likes', 'reports', 'follows', 'bookmarks', 'poll_votes', 'comment_votes', 'stories', 'notifications',
+      'convs', 'conv_members', 'dms', 'dm_reactions', 'blocks', 'mutes', 'reposts'];
     const S = () => { const s = ctx.Demo.s; s.community = s.community || {}; TABLES.forEach(k => { s.community[k] = s.community[k] || []; }); return s.community; };
     const save = () => { try { localStorage.setItem('roar-cm-probe', JSON.stringify(ctx.Demo.s)); localStorage.removeItem('roar-cm-probe'); } catch (e) { throw new Error('This browser is out of space for demo pictures. Delete a few demo posts or stories and try again.'); } ctx.Demo.save(); };
     const prof = id => S().profiles.find(p => p.id === id) || null;
@@ -325,10 +421,32 @@
         nlikes: s.likes.filter(l => l.post_id === p.id).length,
         ncomments: s.comments.filter(c => c.post_id === p.id && (!c.hidden || c.author_id === myId || ctx.isFounder)).length,
         nquotes: s.posts.filter(x => x.quote_of === p.id && visible(x)).length,
+        nreposts: s.reposts.filter(r => r.post_id === p.id).length, reposted: s.reposts.some(r => r.post_id === p.id && r.user_id === myId),
         liked: s.likes.some(l => l.post_id === p.id && l.user_id === myId), saved: s.bookmarks.some(b => b.post_id === p.id && b.user_id === myId),
         quoted: p.quote_of ? (q ? { ...q, author: author(q.author_id) } : { missing: true }) : null };
     };
+    let lastTs = '';
+    const tick = () => { let v = now(); if (v <= lastTs) v = new Date(new Date(lastTs).getTime() + 1).toISOString(); lastTs = v; return v; };   // messages keep their order
+    const sys = (cid, text) => { const c = S().convs.find(x => x.id === cid); const m = { id: ctx.uid(), conversation_id: cid, sender_id: myId, kind: 'system', body: text, image_path: null, post_id: null, reply_to: null, created_at: tick(), edited_at: null, deleted: false }; S().dms.push(m); if (c) c.last_message_at = m.created_at; };
+    const listeners = {};
+    const REPLIES = ['Thanks! Let me check and get back to you.', 'Makes sense. Are you coming to Contour Club this week?', 'Good question. I usually follow the RTOG atlas for this.', "Sure, send me the plan and I'll take a look 👍", "Agreed. Let's discuss it at the tumour board."];
+    // The sample colleagues read your message and answer, so the demo feels alive
+    const autoReply = cid => {
+      const s = S(); const c = s.convs.find(x => x.id === cid); if (!c) return;
+      const bots = s.conv_members.filter(m => m.conversation_id === cid && m.user_id !== myId && /@demo\.roar$/.test(m.user_id));
+      if (!bots.length) return;
+      const bot = bots[Math.floor(Math.random() * bots.length)];
+      setTimeout(() => { bot.last_read_at = now(); save(); const l = listeners[cid]; if (l) { l.onMsg(); l.onTyping({ id: bot.user_id, name: (prof(bot.user_id) || {}).display_name }); } }, 900);
+      clearTimeout(timers[cid]);
+      timers[cid] = setTimeout(() => {
+        const m = { id: ctx.uid(), conversation_id: cid, sender_id: bot.user_id, kind: 'text', body: REPLIES[Math.floor(Math.random() * REPLIES.length)], image_path: null, post_id: null, reply_to: null, created_at: tick(), edited_at: null, deleted: false };
+        S().dms.push(m); c.last_message_at = m.created_at; bot.last_read_at = m.created_at; save();
+        const l = listeners[cid]; if (l) l.onMsg();
+      }, 2800);
+    };
+    const timers = {};
     seedDemo(S());
+    seedChats(S());
     return {
       async myProfile() { return prof(myId); },
       async profile(u) { return S().profiles.find(p => p.username === u.toLowerCase()) || null; },
@@ -366,6 +484,7 @@
           const c = S().comments.find(x => x.id === patch.accepted_comment_id && x.post_id === id); if (!c) throw new Error('That answer belongs to another post');
           notify(c.author_id, myId, 'accepted', id, c.id);
         }
+        if ('body' in patch || 'title' in patch) { patch.edited_at = now(); patch.hashtags = extractTags((patch.title || '') + ' ' + (patch.body || '')); }   // as the database trigger does
         Object.assign(p, patch); save();
       },
       async deletePost(p) { const s = S(); s.posts = s.posts.filter(x => x.id !== p.id); s.comments = s.comments.filter(c => c.post_id !== p.id); s.likes = s.likes.filter(l => l.post_id !== p.id); s.bookmarks = s.bookmarks.filter(b => b.post_id !== p.id); s.notifications = s.notifications.filter(n => n.post_id !== p.id); s.posts.forEach(x => { if (x.quote_of === p.id) x.quote_of = null; }); save(); },
@@ -416,9 +535,146 @@
       },
       async unread() { return S().notifications.filter(n => n.user_id === myId && !n.read).length; },
       async markRead() { S().notifications.forEach(n => { if (n.user_id === myId) n.read = true; }); save(); },
+      // ---- messages (demo: kept in this browser; the sample colleagues answer back)
+      async inbox() {
+        const s = S();
+        return s.conv_members.filter(m => m.user_id === myId).map(me_ => {
+          const c = s.convs.find(x => x.id === me_.conversation_id); if (!c) return null;
+          const ms = s.dms.filter(m => m.conversation_id === c.id && (!me_.cleared_at || m.created_at > me_.cleared_at)).sort((a, b) => a.created_at.localeCompare(b.created_at));
+          if (!ms.length) return null;
+          const l = ms[ms.length - 1];
+          const mem = s.conv_members.filter(m => m.conversation_id === c.id).sort((a, b) => a.joined_at.localeCompare(b.joined_at));
+          return { id: c.id, is_group: c.is_group, title: c.title, last_message_at: c.last_message_at, status: me_.status, muted: me_.muted, role: me_.role, last_read_at: me_.last_read_at,
+            unread: ms.filter(m => m.created_at > me_.last_read_at && m.sender_id !== myId && m.kind === 'text' && !m.deleted).length,
+            last: { id: l.id, kind: l.kind, body: (l.body || '').slice(0, 140), sender_id: l.sender_id, deleted: l.deleted, image: !!l.image_path, post: !!l.post_id, created_at: l.created_at },
+            n: mem.length, members: mem.map(m => ({ ...(author(m.user_id) || { id: m.user_id, display_name: 'Former member', username: '' }), role: m.role, last_read_at: m.last_read_at })) };
+        }).filter(Boolean).sort((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+      },
+      async dmUnread() { const l = await this.inbox(); return { chats: l.filter(c => c.status === 'active' && !c.muted && c.unread).length, requests: l.filter(c => c.status === 'request').length }; },
+      async conversation(cid) {
+        const s = S(); const c = s.convs.find(x => x.id === cid); const me_ = s.conv_members.find(m => m.conversation_id === cid && m.user_id === myId);
+        if (!c || !me_) return null;
+        const mem = s.conv_members.filter(m => m.conversation_id === cid);
+        return { id: c.id, is_group: c.is_group, title: c.title, last_message_at: c.last_message_at, status: me_.status, muted: me_.muted, role: me_.role, unread: 0, last: null, n: mem.length,
+          members: mem.map(m => ({ ...author(m.user_id), role: m.role, last_read_at: m.last_read_at })) };
+      },
+      async dmOpen(uid) {
+        const s = S(); if (uid === myId) throw new Error("You can't message yourself.");
+        if (s.blocks.some(b => (b.blocker_id === myId && b.blocked_id === uid) || (b.blocker_id === uid && b.blocked_id === myId))) throw new Error("You can't message this person.");
+        const k = [myId, uid].sort().join(':');
+        let c = s.convs.find(x => x.dm_key === k);
+        if (c) return c.id;
+        const p = prof(uid); if (!p) throw new Error('That person is not on ROAR Community.');
+        const follows = s.follows.some(f => f.follower_id === uid && f.followee_id === myId);
+        if (p.dm_policy === 'nobody') throw new Error('This person has turned off new messages.');
+        if (p.dm_policy === 'following' && !follows) throw new Error('This person only accepts messages from people they follow.');
+        c = { id: ctx.uid(), is_group: false, title: null, dm_key: k, created_by: myId, created_at: now(), last_message_at: now() };
+        s.convs.push(c);
+        s.conv_members.push({ conversation_id: c.id, user_id: myId, role: 'admin', status: 'active', muted: false, last_read_at: now(), cleared_at: null, joined_at: now() },
+          { conversation_id: c.id, user_id: uid, role: 'member', status: follows ? 'active' : 'request', muted: false, last_read_at: '1970-01-01T00:00:00Z', cleared_at: null, joined_at: now() });
+        save(); return c.id;
+      },
+      async dmGroup(title, ids) {
+        const s = S(); const t = String(title || '').trim(); if (!t) throw new Error('Give the group a name (up to 80 characters).');
+        const c = { id: ctx.uid(), is_group: true, title: t.slice(0, 80), dm_key: null, created_by: myId, created_at: now(), last_message_at: now() };
+        s.convs.push(c);
+        s.conv_members.push({ conversation_id: c.id, user_id: myId, role: 'admin', status: 'active', muted: false, last_read_at: now(), cleared_at: null, joined_at: now() });
+        sys(c.id, `${prof(myId).display_name} created the group "${c.title}"`);
+        await this.dmAdd(c.id, ids); return c.id;
+      },
+      async dmAdd(cid, ids) {
+        const s = S(); let n = [];
+        ids.forEach(u => { if (u === myId || s.conv_members.some(m => m.conversation_id === cid && m.user_id === u)) return;
+          s.conv_members.push({ conversation_id: cid, user_id: u, role: 'member', status: 'active', muted: false, last_read_at: '1970-01-01T00:00:00Z', cleared_at: null, joined_at: now() }); n.push(prof(u).display_name); });
+        if (n.length) sys(cid, `${prof(myId).display_name} added ${n.join(', ')}`);
+        save(); return n.length;
+      },
+      async dmRename(cid, t) { const c = S().convs.find(x => x.id === cid); t = String(t || '').trim(); if (!t) throw new Error('Give the group a name (up to 80 characters).'); c.title = t.slice(0, 80); sys(cid, `${prof(myId).display_name} renamed the group "${c.title}"`); save(); },
+      async dmMember(cid, uid, action) {
+        const s = S(); const nm = (prof(uid) || {}).display_name;
+        if (action === 'leave') { s.conv_members = s.conv_members.filter(m => !(m.conversation_id === cid && m.user_id === myId)); sys(cid, nm + ' left the group'); }
+        else if (action === 'remove') { s.conv_members = s.conv_members.filter(m => !(m.conversation_id === cid && m.user_id === uid)); sys(cid, `${prof(myId).display_name} removed ${nm}`); }
+        else if (action === 'admin') { const m = s.conv_members.find(x => x.conversation_id === cid && x.user_id === uid); if (m) m.role = 'admin'; sys(cid, nm + ' is now an admin'); }
+        save();
+      },
+      async dmSet(cid, action) {
+        const m = S().conv_members.find(x => x.conversation_id === cid && x.user_id === myId); if (!m) return;
+        if (action === 'read') m.last_read_at = now(); if (action === 'mute') m.muted = true; if (action === 'unmute') m.muted = false;
+        if (action === 'accept') m.status = 'active'; if (action === 'clear') m.cleared_at = now();
+        save();
+      },
+      async canMessage(cid) {
+        const s = S(); const c = s.convs.find(x => x.id === cid); if (!c) return false;
+        if (c.is_group) return s.conv_members.some(m => m.conversation_id === cid && m.user_id === myId);
+        const other = s.conv_members.find(m => m.conversation_id === cid && m.user_id !== myId);
+        return !other || !s.blocks.some(b => (b.blocker_id === myId && b.blocked_id === other.user_id) || (b.blocker_id === other.user_id && b.blocked_id === myId));
+      },
+      async messages(cid, o = {}) {
+        const s = S(); const me_ = s.conv_members.find(m => m.conversation_id === cid && m.user_id === myId); if (!me_) return [];
+        return s.dms.filter(m => m.conversation_id === cid && (!me_.cleared_at || m.created_at > me_.cleared_at) && (!o.before || m.created_at < o.before))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, o.limit || 40).reverse()
+          .map(m => ({ ...m, reactions: s.dm_reactions.filter(r => r.message_id === m.id) }));
+      },
+      async sendMessage(cid, f, blob) {
+        const s = S();
+        if (!(await this.canMessage(cid))) throw new Error("You can't message this person.");
+        const m = { id: ctx.uid(), conversation_id: cid, sender_id: myId, kind: 'text', body: f.body || null, image_path: blob ? await blobToDataUrl(blob) : null, post_id: f.post_id || null, reply_to: f.reply_to || null, created_at: tick(), edited_at: null, deleted: false };
+        s.dms.push(m);
+        const c = s.convs.find(x => x.id === cid); c.last_message_at = m.created_at;
+        const mine = s.conv_members.find(x => x.conversation_id === cid && x.user_id === myId); mine.last_read_at = m.created_at; mine.status = 'active';
+        try { save(); } catch (e) { s.dms.pop(); throw e; }
+        autoReply(cid);
+        return { ...m };
+      },
+      async editMessage(m, body) { const x = S().dms.find(y => y.id === m.id); if (Date.now() - new Date(x.created_at) > 15 * 60000) throw new Error('Messages can be edited for 15 minutes after sending'); x.body = body; x.edited_at = now(); save(); },
+      async deleteMessage(m) { const x = S().dms.find(y => y.id === m.id); Object.assign(x, { deleted: true, body: null, image_path: null, post_id: null }); save(); },
+      async react(m, emoji) { const s = S(); s.dm_reactions = s.dm_reactions.filter(r => !(r.message_id === m.id && r.user_id === myId)); if (emoji) s.dm_reactions.push({ message_id: m.id, user_id: myId, emoji, created_at: now() }); save(); },
+      async reportMessage(m, reason, details) { const a = prof(m.sender_id) || {}; S().reports.push({ id: ctx.uid(), reporter_id: myId, status: 'open', created_at: now(), reason, details: details || null, post_id: null, comment_id: null, message_id: m.id, excerpt: (m.body || '[photo]') + ` (from ${a.display_name} @${a.username})` }); save(); },
+      async dmUrls(paths) { return Object.fromEntries(paths.map(p => [p, p])); },
+      live(cid, onMsg, onTyping) { listeners[cid] = { onMsg, onTyping }; return { realtime: true, typing() { }, close() { delete listeners[cid]; } }; },
+      // ---- blocking, muting, reposts
+      async blocks() { return S().blocks.filter(b => b.blocker_id === myId).map(b => b.blocked_id); },
+      async mutes() { return S().mutes.filter(b => b.muter_id === myId).map(b => b.muted_id); },
+      async block(id, on) { const s = S(); s.blocks = s.blocks.filter(b => !(b.blocker_id === myId && b.blocked_id === id)); if (on) { s.blocks.push({ blocker_id: myId, blocked_id: id, created_at: now() }); s.follows = s.follows.filter(f => !((f.follower_id === myId && f.followee_id === id) || (f.follower_id === id && f.followee_id === myId))); } save(); },
+      async mute(id, on) { const s = S(); s.mutes = s.mutes.filter(b => !(b.muter_id === myId && b.muted_id === id)); if (on) s.mutes.push({ muter_id: myId, muted_id: id, created_at: now() }); save(); },
+      async repost(p, on) { const s = S(); s.reposts = s.reposts.filter(r => !(r.user_id === myId && r.post_id === p.id)); if (on) { s.reposts.push({ user_id: myId, post_id: p.id, created_at: now() }); notify(p.author_id, myId, 'repost', p.id); } save(); },
+      async repostsBy(ids, before) { return S().reposts.filter(r => ids.includes(r.user_id) && (!before || r.created_at < before)).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, PAGE).map(r => ({ ...r, user: author(r.user_id) })); },
       async urls(paths) { return Object.fromEntries(paths.map(p => [p, p])); },
     };
   }
+
+  // Sample chats for the demo: one with a colleague, a request from someone you don't follow, and a group
+  function seedChats(c) {
+    if (c.seededDM) return;
+    c.seededDM = true;
+    const t = h => new Date(Date.now() - h * 36e5).toISOString();
+    const me_ = ctx.sess.email;
+    if (!c.profiles.some(p => p.id === 'sana@demo.roar')) c.profiles.push({ id: 'sana@demo.roar', username: 'dr.sana', display_name: 'Dr. Sana Iqbal', stage: 'MD resident, year 1', institution: 'Demo Regional Cancer Centre', bio: 'New to radiation oncology. Gynae and brachy.', avatar_path: null, created_at: t(200) });
+    const conv = (id, is_group, title, key) => { c.convs.push({ id, is_group, title, dm_key: key, created_by: me_, created_at: t(50), last_message_at: t(50) }); return id; };
+    const mem = (cid, u, o = {}) => c.conv_members.push({ conversation_id: cid, user_id: u, role: 'member', status: 'active', muted: false, last_read_at: t(0.5), cleared_at: null, joined_at: t(50), ...o });
+    const msg = (cid, u, h, body, o = {}) => { const m = { id: ctx.uid(), conversation_id: cid, sender_id: u, kind: 'text', body, image_path: null, post_id: null, reply_to: null, created_at: t(h), edited_at: null, deleted: false, ...o }; c.dms.push(m); const cv = c.convs.find(x => x.id === cid); if (cv && m.created_at > cv.last_message_at) cv.last_message_at = m.created_at; return m; };
+    const k = conv(ctx.uid(), false, null, [me_, 'kabir@demo.roar'].sort().join(':'));
+    mem(k, me_, { role: 'admin', last_read_at: t(3) }); mem(k, 'kabir@demo.roar', { last_read_at: t(2.9) });
+    const sbrt = c.posts.find(p => /Lung SBRT/.test(p.title || ''));
+    msg(k, me_, 6, 'Hi Kabir, could you share how you contour the proximal bronchial tree for central SBRT?');
+    const a = msg(k, 'kabir@demo.roar', 5.5, 'Sure! I follow the RTOG 0813 definition: from 2 cm above the carina down to the lobar bronchi.');
+    if (sbrt) msg(k, 'kabir@demo.roar', 5.4, 'This is the case from Monday:', { post_id: sbrt.id });
+    msg(k, me_, 3, 'Perfect, thank you 🙏', { reply_to: a.id });
+    c.dm_reactions.push({ message_id: a.id, user_id: me_, emoji: '❤️', created_at: t(3) });
+    msg(k, 'kabir@demo.roar', 1.2, 'Also, Contour Club is on head and neck nodes this Thursday. Coming?');
+    const r = conv(ctx.uid(), false, null, [me_, 'sana@demo.roar'].sort().join(':'));
+    mem(r, 'sana@demo.roar', { role: 'admin', last_read_at: t(2) }); mem(r, me_, { status: 'request', last_read_at: '1970-01-01T00:00:00Z' });
+    msg(r, 'sana@demo.roar', 2, "Hello! I'm a first-year resident. Could I ask you a few questions about preparing for the brachytherapy posting?");
+    const g = conv(ctx.uid(), true, 'Contour Club: Head & Neck', null);
+    mem(g, me_, { role: 'admin', last_read_at: t(4) }); mem(g, 'riya@demo.roar', { last_read_at: t(0.6) }); mem(g, 'kabir@demo.roar', { last_read_at: t(0.6) });
+    c.dms.push({ id: ctx.uid(), conversation_id: g, sender_id: me_, kind: 'system', body: 'You created the group "Contour Club: Head & Neck"', image_path: null, post_id: null, reply_to: null, created_at: t(48), edited_at: null, deleted: false });
+    msg(g, 'riya@demo.roar', 26, 'Uploading the anonymised oropharynx case tonight. Level II to IV, both sides.');
+    msg(g, 'kabir@demo.roar', 25, 'Great. Shall we use the 2013 consensus guidelines for the nodal levels?');
+    msg(g, me_, 24, "Yes, and let's compare everyone's CTV60 on Thursday.");
+    msg(g, 'riya@demo.roar', 0.8, 'Case is up. See you all at 8 pm!');
+    ctx.Demo.save();
+  }
+
 
   // Sample conversations so the demo community isn't empty
   function seedDemo(c) {
@@ -477,6 +733,7 @@
     if (mode === 'hot') ps = rankHot(await D.posts({ ...o, since: daysAgo(45), limit: 100 })).slice(0, 40);
     else if (mode === 'top') ps = (await D.posts({ ...o, since: daysAgo(7), limit: 100 })).sort((a, b) => engagement(b) - engagement(a)).slice(0, 40);
     else ps = await D.posts({ ...o, before });
+    if (!o.author) ps = ps.filter(p => !cache.blocked.has(p.author_id) && !cache.muted.has(p.author_id));
     return decorate(ps);
   }
 
@@ -487,10 +744,12 @@
     D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
     me = await D.myProfile();
     const [what, arg] = route;
+    stopChat();
     if (!me) return setupView(false);
     shareMe();
-    const [fol, st] = await Promise.all([D.followingIds(), D.stories()]);
+    const [fol, st, bl, mu] = await Promise.all([D.followingIds(), D.stories(), D.blocks().catch(() => []), D.mutes().catch(() => [])]);
     cache.following = new Set(fol);
+    cache.blocked = new Set(bl); cache.muted = new Set(mu);
     cache.stories = st;
     cache.storyAuthors = new Set(st.map(s => s.author_id));
     if (what === 'edit') return setupView(true);
@@ -501,18 +760,20 @@
     if (what === 'tag' && arg) return tagView(decodeURIComponent(arg).toLowerCase());
     if (what === 'explore') return exploreView();
     if (what === 'notifications') return notificationsView();
+    if (what === 'messages') return messagesView(arg ? decodeURIComponent(arg) : null);
     return homeView();
   }
 
   // ------------------------------------------------------------------ app shell: left rail, centre, right rail, phone tab bar
   function shell(active, center) {
-    const nav = (key, href, label, icon) => `<a href="${href}" class="cx-nav${active === key ? ' on' : ''}"${active === key ? ' aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${key === 'notifications' ? '<b class="cx-dot" data-unread hidden></b>' : ''}</a>`;
+    const nav = (key, href, label, icon) => `<a href="${href}" class="cx-nav${active === key ? ' on' : ''}"${active === key ? ' aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${key === 'notifications' ? '<b class="cx-dot" data-unread hidden></b>' : key === 'messages' ? '<b class="cx-dot" data-dmunread hidden></b>' : ''}</a>`;
     root().innerHTML = `<div class="cx">
       <nav class="cx-rail" aria-label="Community">
         <a class="cx-brand" href="#community"><img class="cx-logo" src="../favicon.svg" alt=""><span>Community</span></a>
         ${nav('home', '#community', 'Home', 'home')}
         ${nav('explore', '#community/explore', 'Explore', 'explore')}
         ${nav('notifications', '#community/notifications', 'Notifications', 'bell')}
+        ${nav('messages', '#community/messages', 'Messages', 'send')}
         ${nav('saved', '#community/saved', 'Saved', 'bookmark')}
         ${nav('groups', '#community/groups', 'Groups', 'users')}
         ${nav('ama', '#community/ama', 'Ask an expert', 'comment')}
@@ -528,14 +789,16 @@
         <a href="#community/explore" class="${active === 'explore' ? 'on' : ''}" aria-label="Explore">${ic('explore')}</a>
         <button type="button" class="cx-tab-post" data-compose aria-label="New post">${ic('plus')}</button>
         <a href="#community/notifications" class="${active === 'notifications' ? 'on' : ''}" aria-label="Notifications">${ic('bell')}<b class="cx-dot" data-unread hidden></b></a>
+        <a href="#community/messages" class="${active === 'messages' ? 'on' : ''}" aria-label="Messages">${ic('send')}<b class="cx-dot" data-dmunread hidden></b></a>
         <a href="#community/u/${esc(me.username)}" class="${active === 'profile' ? 'on' : ''}" aria-label="Profile">${avatar(me, 'xs', false)}</a>
       </nav>
     </div>`;
     root().querySelectorAll('[data-compose]').forEach(b => b.addEventListener('click', () => compose({ topic: shell.topic })));
     const center_ = $('#cx-center');
     center_.addEventListener('click', onCenterClick);
+    refreshDmBadge();
     if (active !== 'notifications') D.unread().then(n => root().querySelectorAll('[data-unread]').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; })).catch(() => { });
-    rightRail().catch(e => console.warn(e));
+    if (active !== 'messages') rightRail().catch(e => console.warn(e));
     hydrate(root().querySelector('.cx-rail')); hydrate(root().querySelector('.cx-tabbar'));
     window.scrollTo({ top: Math.min(window.scrollY, (document.getElementById('portal-tabs') || {}).offsetTop || 0) });
     return center_;
@@ -632,6 +895,10 @@
           <div><label for="cm-stage">Stage of training</label><input id="cm-stage" maxlength="80" value="${esc(p.stage || '')}" placeholder="e.g. MD resident, year 2"></div>
           <div><label for="cm-inst">Institution</label><input id="cm-inst" maxlength="200" value="${esc(p.institution || '')}" placeholder="Optional"></div>
         </div>
+        <div class="row one"><div><label for="cm-dm">Who can message you</label><select id="cm-dm">
+          <option value="everyone"${(p.dm_policy || 'everyone') === 'everyone' ? ' selected' : ''}>Any ROAR member (people you don't follow arrive as requests)</option>
+          <option value="following"${p.dm_policy === 'following' ? ' selected' : ''}>Only people I follow</option>
+          <option value="nobody"${p.dm_policy === 'nobody' ? ' selected' : ''}>No one can start a new chat with me</option></select></div></div>
         <div class="row one"><div><label for="cm-bio">Bio</label><textarea id="cm-bio" maxlength="500" rows="3" placeholder="Interests, sites you treat, what you'd like to learn or share. #hashtags and @mentions work here.">${esc(p.bio || '')}</textarea></div></div>
         <div class="cx-form-actions">${editing ? `<a class="btn btn-glass small" href="#community/u/${esc(p.username)}">Cancel</a>` : ''}<button class="btn btn-primary" type="submit">${editing ? 'Save profile' : 'Create my profile'}</button></div>
         <p class="msg" id="cm-msg" role="status"></p>
@@ -659,7 +926,7 @@
       try {
         msg('Saving…');
         if (await D.usernameTaken(username)) return msg(`@${username} is taken. Try another.`, 'err');
-        me = await D.saveProfile({ username, display_name: $('#cm-name').value.trim(), stage: $('#cm-stage').value.trim() || null, institution: $('#cm-inst').value.trim() || null, bio: $('#cm-bio').value.trim() || null }, avBlob);
+        me = await D.saveProfile({ username, display_name: $('#cm-name').value.trim(), stage: $('#cm-stage').value.trim() || null, institution: $('#cm-inst').value.trim() || null, bio: $('#cm-bio').value.trim() || null, dm_policy: $('#cm-dm').value }, avBlob);
         shareMe();
         ctx.toast(editing ? 'Profile saved' : 'Welcome to ROAR Community');
         go(editing ? '#community/u/' + me.username : '#community');
@@ -684,12 +951,23 @@
     await feedInto($('#cx-feed'), $('#cx-more'), async before => {
       if (state.home === 'foryou') return loadPosts('hot', {});
       if (state.home === 'top') return loadPosts('top', {});
-      if (state.home === 'following') return cache.following.size ? loadPosts('new', { authors: [...cache.following, myId] }, before) : [];
+      if (state.home === 'following') return cache.following.size ? followingFeed(before) : [];
       return loadPosts('new', {}, before);
     }, state.home === 'latest' || state.home === 'following', state.home === 'following' && !cache.following.size
       ? `<div class="cx-empty">${ic('users', 'big')}<h2>Follow people to fill this feed</h2><p>Posts from people you follow appear here, newest first.</p><a class="btn btn-primary small" href="#community/explore">Find people</a></div>` : null);
   }
 
+  // Following: posts by people you follow, plus what they reposted (Twitter), newest first
+  async function followingFeed(before) {
+    const [own, reps] = await Promise.all([loadPosts('new', { authors: [...cache.following, myId] }, before), D.repostsBy([...cache.following], before).catch(() => [])]);
+    const have = new Set(own.map(p => p.id));
+    const need = [...new Set(reps.map(r => r.post_id).filter(id => !have.has(id)))];
+    const extra = need.length ? await decorate((await D.posts({ ids: need, limit: need.length })).filter(p => !cache.blocked.has(p.author_id) && !cache.muted.has(p.author_id))) : [];
+    const byId = new Map([...own, ...extra].map(p => [p.id, p]));
+    const items = own.map(p => ({ p, at: p.created_at }));
+    reps.forEach(r => { const p = byId.get(r.post_id); if (p && !have.has(r.post_id) && !items.some(i => i.p.id === p.id)) items.push({ p: { ...p, repostedBy: r.user, _at: r.created_at }, at: r.created_at }); });
+    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, PAGE).map(i => i.p);
+  }
   async function feedInto(box, more, loader, paged, emptyHtml) {
     box.innerHTML = skeleton(3);
     const first = await loader();
@@ -705,7 +983,7 @@
     const btn = () => {
       more.innerHTML = paged && last.length === PAGE ? '<button type="button" class="btn btn-glass wide" id="cx-load">Show older posts</button>' : (first.length > 3 ? '<p class="cx-end">You\'re all caught up</p>' : '');
       const b = more.querySelector('#cx-load');
-      if (b) b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Loading…'; try { last = await loader(last[last.length - 1].created_at); append(last); btn(); } catch (e) { ctx.fail(e); b.disabled = false; } });
+      if (b) b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Loading…'; try { last = await loader(last[last.length - 1]._at || last[last.length - 1].created_at); append(last); btn(); } catch (e) { ctx.fail(e); b.disabled = false; } });
     };
     btn();
   }
@@ -811,6 +1089,7 @@
     const imgs = p.image_paths || [];
     const answered = p.kind === 'question' && p.accepted_comment_id;
     return `<article class="cx-post${full ? ' full' : ''}${p.hidden ? ' is-hidden' : ''}" data-id="${esc(p.id)}"${full ? '' : ' data-open'}>
+      ${p.repostedBy ? `<div class="cx-pinned cx-rp">${ic('quote')}<a href="#community/u/${esc(p.repostedBy.username)}">${p.repostedBy.id === myId ? 'You' : esc(p.repostedBy.display_name)}</a> reposted</div>` : ''}
       ${p.pinned ? `<div class="cx-pinned">${ic('pin')}Pinned by the Founders' Council</div>` : ''}
       ${p.hidden ? `<div class="notice warn" style="margin:0 0 12px">Hidden by the Founders' Council${p.hidden_reason ? ': ' + esc(p.hidden_reason) : ''}. Only the author and the founders can see it.</div>` : ''}
       <header class="cx-ph">
@@ -829,10 +1108,10 @@
       <footer class="cx-acts">
         <button type="button" class="cx-act like${p.liked ? ' on' : ''}" data-act="like" aria-pressed="${!!p.liked}" aria-label="Like">${ic('heart', p.liked ? 'fill' : '')}<span>${p.nlikes ? num(p.nlikes) : ''}</span></button>
         <a class="cx-act" href="#community/p/${esc(p.id)}" aria-label="${p.kind === 'question' ? 'Answers' : 'Comments'}">${ic('comment')}<span>${p.ncomments ? num(p.ncomments) : ''}</span></a>
-        <button type="button" class="cx-act" data-act="quote" aria-label="Quote this post">${ic('quote')}<span>${p.nquotes ? num(p.nquotes) : ''}</span></button>
+        <button type="button" class="cx-act rp${p.reposted ? ' on' : ''}" data-act="repost" aria-label="Repost or quote" aria-pressed="${!!p.reposted}">${ic('quote')}<span>${(p.nreposts || 0) + (p.nquotes || 0) ? num((p.nreposts || 0) + (p.nquotes || 0)) : ''}</span></button>
+        <button type="button" class="cx-act" data-act="send" aria-label="Send in a message">${ic('send')}</button>
         <span class="spacer"></span>
         <button type="button" class="cx-act save${p.saved ? ' on' : ''}" data-act="save" aria-pressed="${!!p.saved}" aria-label="${p.saved ? 'Remove from saved' : 'Save'}">${ic('bookmark', p.saved ? 'fill' : '')}</button>
-        <button type="button" class="cx-act" data-act="share" aria-label="Share">${ic('share')}</button>
       </footer>
       ${!full && p.ncomments ? `<a class="cx-viewall" href="#community/p/${esc(p.id)}">View ${p.ncomments === 1 ? 'the' : 'all ' + p.ncomments} ${p.kind === 'question' ? (p.ncomments === 1 ? 'answer' : 'answers') : (p.ncomments === 1 ? 'comment' : 'comments')}</a>` : ''}
     </article>`;
@@ -894,6 +1173,11 @@
     if (a === 'save') return toggleSave(p, card);
     if (a === 'quote') return compose({ quote: p, topic: p.topic });
     if (a === 'share') return share(p);
+    if (a === 'send') return sendPostDialog(p);
+    if (a === 'repost') return menu(act, [
+      { icon: 'quote', label: p.reposted ? 'Undo repost' : 'Repost', run: () => toggleRepost(p, card) },
+      { icon: 'edit', label: 'Quote post', run: () => compose({ quote: p, topic: p.topic }) },
+    ]);
     if (a === 'menu') return postMenu(p, act, card);
     if (a === 'vote') { try { await D.votePoll(p.id, +act.dataset.opt); const res = await D.pollResults([p.id]); p.pollRes = res[p.id]; card.querySelector('.cx-poll').outerHTML = pollHtml(p); } catch (err) { ctx.fail(err); } return; }
     if (a === 'media') {   // Instagram: double-tap to like, single tap to view
@@ -910,6 +1194,12 @@
     btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.querySelector('svg').classList.toggle('fill', on); btn.querySelector('span').textContent = p.nlikes ? num(p.nlikes) : '';
     if (on) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
     try { await D.like(p, on); } catch (e) { ctx.fail(e); }
+  }
+  async function toggleRepost(p, card) {
+    const on = !p.reposted; p.reposted = on; p.nreposts = Math.max(0, (p.nreposts || 0) + (on ? 1 : -1));
+    const btn = card.querySelector('.cx-act.rp'); const n = (p.nreposts || 0) + (p.nquotes || 0);
+    btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.querySelector('span').textContent = n ? num(n) : '';
+    try { await D.repost(p, on); ctx.toast(on ? 'Reposted to your followers' : 'Repost removed'); } catch (e) { ctx.fail(e); }
   }
   async function toggleSave(p, card) {
     const on = !p.saved; p.saved = on;
@@ -944,13 +1234,20 @@
     const own = p.author_id === myId, F = ctx.isFounder;
     menu(anchor, [
       { icon: 'copy', label: 'Copy link', run: () => share(p) },
+      { icon: 'send', label: 'Send in a message', run: () => sendPostDialog(p) },
+      own && !p.hidden && { icon: 'edit', label: 'Edit post', run: () => compose({ edit: p }) },
       { icon: 'bookmark', label: p.saved ? 'Remove from saved' : 'Save', run: () => toggleSave(p, card) },
       !own && { icon: 'users', label: (cache.following.has(p.author_id) ? 'Unfollow @' : 'Follow @') + (p.author ? p.author.username : ''), run: async () => { const on = !cache.following.has(p.author_id); on ? cache.following.add(p.author_id) : cache.following.delete(p.author_id); try { await D.follow(p.author_id, on); ctx.toast(on ? 'Following' : 'Unfollowed'); } catch (e) { ctx.fail(e); } } },
       F && { icon: 'pin', label: p.pinned ? 'Unpin' : 'Pin to the top', run: async () => { try { await D.updatePost(p.id, { pinned: !p.pinned }); ctx.toast(p.pinned ? 'Unpinned' : 'Pinned'); ctx.rerender(); } catch (e) { ctx.fail(e); } } },
       F && { icon: p.hidden ? 'eye' : 'eyeoff', label: p.hidden ? 'Unhide' : 'Hide (moderation)', run: async () => { let reason = null; if (!p.hidden) { reason = prompt('Reason shown to the author (optional):', 'Under review'); if (reason === null) return; } try { await D.setHidden('posts', p.id, !p.hidden, reason); ctx.toast(p.hidden ? 'Visible again' : 'Hidden'); ctx.rerender(); } catch (e) { ctx.fail(e); } } },
       (own || F) && { icon: 'trash', label: 'Delete', danger: true, run: async () => { if (!confirm(own ? 'Delete this post? This cannot be undone.' : "Delete this member's post permanently? Hiding it is usually enough.")) return; try { await D.deletePost(p); ctx.toast('Post deleted'); if (card.classList.contains('full')) go('#community'); else card.remove(); } catch (e) { ctx.fail(e); } } },
+      !own && p.author && { icon: 'mute', label: (cache.muted.has(p.author_id) ? 'Unmute @' : 'Mute @') + p.author.username, run: async () => { try { const on = !cache.muted.has(p.author_id); await setMute({ id: p.author_id, display_name: p.author.display_name }, on); if (on && !card.classList.contains('full')) removeAuthor(p.author_id); } catch (e) { ctx.fail(e); } } },
+      !own && p.author && { icon: 'block', label: 'Block @' + p.author.username, danger: true, run: async () => { if (!confirm(`Block ${p.author.display_name}? They won't be able to follow you, message you or comment on your posts, and you won't see their posts.`)) return; try { await setBlock({ id: p.author_id, display_name: p.author.display_name }, true); if (card.classList.contains('full')) go('#community'); else removeAuthor(p.author_id); } catch (e) { ctx.fail(e); } } },
       !own && { icon: 'flag', label: 'Report', danger: true, run: () => reportDialog({ post_id: p.id }) },
     ]);
+  }
+  function removeAuthor(id) {
+    root().querySelectorAll('.cx-post').forEach(x => { const q = cache.posts.get(x.dataset.id); if (q && q.author_id === id) x.remove(); });
   }
 
   function dialog(cls, html) {
@@ -975,8 +1272,8 @@
   }
   function reportDialog(target) {
     const d = dialog('cx-dialog', `<form method="dialog" class="pform cx-pad2">
-      <h2>Report ${target.comment_id ? 'this comment' : 'this post'}</h2>
-      <p class="muted" style="margin:-6px 0 14px;font-size:.9rem">Only the Founders' Council sees reports. The author isn't told who reported.</p>
+      <h2>Report ${target.message ? 'this message' : target.comment_id ? 'this comment' : 'this post'}</h2>
+      <p class="muted" style="margin:-6px 0 14px;font-size:.9rem">${target.message ? "The Founders' Council will see a copy of this one message, not the rest of the chat. The sender isn't told who reported." : "Only the Founders' Council sees reports. The author isn't told who reported."}</p>
       <div class="cm-reasons">${REASONS.map((r, i) => `<label><input type="radio" name="r" value="${esc(r)}"${i === 0 ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div>
       <label for="cm-rdet" style="margin-top:12px">Anything else? (optional)</label>
       <textarea id="cm-rdet" rows="3" maxlength="1000"></textarea>
@@ -984,6 +1281,7 @@
     </form>`);
     d.addEventListener('close', async () => {
       if (d.returnValue !== 'send') return;
+      if (target.message) { try { await D.reportMessage(target.message, d.querySelector('[name="r"]:checked').value, d.querySelector('#cm-rdet').value.trim() || null); ctx.toast("Thanks. The Founders' Council will review it."); } catch (e) { ctx.fail(e); } return; }
       try { await D.report({ ...target, reason: d.querySelector('[name="r"]:checked').value, details: d.querySelector('#cm-rdet').value.trim() || null }); ctx.toast("Thanks. The Founders' Council will review it."); } catch (e) { ctx.fail(e); }
     });
   }
@@ -991,10 +1289,12 @@
   // ------------------------------------------------------------------ composer (Twitter-style dialog)
   function compose(o = {}) {
     const blobs = [];
-    let kind = o.quote ? 'general' : 'question', pollOn = false;
+    const E = o.edit || null;
+    if (E) o.topic = E.topic;
+    let kind = E ? E.kind : o.quote ? 'general' : 'question', pollOn = false;
     const topics = TOPICS.map(t => `<option value="${t[0]}"${(o.topic || 'general') === t[0] ? ' selected' : ''}>${esc(t[1])}</option>`).join('');
     const d = dialog('cx-dialog cx-compose', `<form method="dialog" novalidate>
-      <header class="cx-dhead"><button value="cancel" class="cx-icon-btn" aria-label="Close" formnovalidate>${ic('x')}</button><h2>${o.quote ? 'Quote post' : 'New post'}</h2><span></span></header>
+      <header class="cx-dhead"><button value="cancel" class="cx-icon-btn" aria-label="Close" formnovalidate>${ic('x')}</button><h2>${E ? 'Edit post' : o.quote ? 'Quote post' : 'New post'}</h2><span></span></header>
       <div class="cx-cbody">
         <div class="cx-cside">${avatar(me, 'md', false)}</div>
         <div class="cx-cmain">
@@ -1026,11 +1326,18 @@
     d.querySelector('form').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'cancel') e.preventDefault(); });   // Enter in a field must not close the dialog
     const msg = (t, k) => { const m = q('#cx-cmsg'); m.textContent = t; m.className = 'msg ' + (k || ''); };
     const text = q('#cx-text');
+    if (E) {
+      q('#cx-title').value = E.title || ''; text.value = E.body || '';
+      if (E.link_url) { q('#cx-link').value = E.link_url; q('#cx-link').hidden = false; }
+      ['#cx-addimg', '#cx-addpoll'].forEach(s => { q(s).hidden = true; });
+      q('#cx-send').textContent = 'Save';
+      if ((E.image_paths || []).length || E.poll) q('#cx-thumbs').innerHTML = '<p class="muted" style="font-size:.86rem;margin:0">Photos and polls can\'t be changed after posting.</p>';
+    }
     const grow = () => { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 420) + 'px'; const n = text.value.length; q('#cx-count').textContent = n > 8000 ? `${10000 - n}` : ''; };
     text.addEventListener('input', grow); setTimeout(() => text.focus(), 30);
     const sync = () => {
       kind = (q('[name="cx-kind"]:checked') || {}).value || 'general';
-      q('#cx-consent').hidden = !(blobs.length || kind === 'case');
+      q('#cx-consent').hidden = !(blobs.length || kind === 'case' || (E && (E.image_paths || []).length));
       q('#cx-addimg').disabled = pollOn || blobs.length >= 4; q('#cx-addpoll').disabled = !!blobs.length;
     };
     d.querySelectorAll('[name="cx-kind"]').forEach(r => r.addEventListener('change', sync));
@@ -1064,6 +1371,14 @@
       }
       if (!q('#cx-consent').hidden && !q('#cx-ok').checked) return msg('Please confirm that no patient can be identified.', 'err');
       const btn = q('#cx-send'); btn.disabled = true;
+      if (E) {
+        try {
+          await D.updatePost(E.id, { kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null });
+          Object.assign(E, { kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, edited_at: new Date().toISOString(), hashtags: extractTags(title + ' ' + body) });
+          d.close('done'); ctx.toast('Post updated'); ctx.rerender();
+        } catch (err) { msg(err.message, 'err'); btn.disabled = false; }
+        return;
+      }
       try {
         msg(blobs.length ? 'Uploading photos…' : 'Posting…');
         const r = await D.createPost({ kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, poll, quote_of: o.quote ? o.quote.id : null }, blobs);
@@ -1181,6 +1496,7 @@
     Object.assign(cache.badges, b);
     const hasStory = cache.storyAuthors.has(p.id);
     const fol = cache.following.has(p.id);
+    const blocked = !self && cache.blocked.has(p.id), muted = !self && cache.muted.has(p.id);
     const tabs = [['grid', 'Posts', 'grid'], ['list', 'Threads', 'list'], ...(self ? [['saved', 'Saved', 'bookmark']] : [])];
     const c = shell(self ? (state.profileTab === 'saved' ? 'saved' : 'profile') : '', `${head(esc(p.display_name), plural(n, 'post'), '#community')}
       <section class="cx-prof">
@@ -1199,9 +1515,12 @@
         <div class="cx-prof-joined muted">${ic('clock')}Joined ${esc(new Date(p.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }))}</div>
         <div class="cx-prof-btns">
           ${self ? `<a class="btn btn-glass small" href="#community/edit">${ic('edit')} Edit profile</a><button type="button" class="btn btn-glass small" id="cx-addstory">${ic('plus')} Add story</button>`
-            : `<button type="button" class="btn ${fol ? 'btn-glass' : 'btn-primary'} small cx-follow-big${fol ? ' on' : ''}" data-follow="${esc(p.id)}" data-counts="1">${fol ? 'Following' : 'Follow'}</button>`}
+            : blocked ? `<button type="button" class="btn btn-glass small" id="cx-unblock">${ic('block')} Unblock</button>`
+            : `<button type="button" class="btn ${fol ? 'btn-glass' : 'btn-primary'} small cx-follow-big${fol ? ' on' : ''}" data-follow="${esc(p.id)}" data-counts="1">${fol ? 'Following' : 'Follow'}</button><button type="button" class="btn btn-glass small" id="cx-msg">${ic('send')} Message</button>`}
           <button type="button" class="btn btn-glass small" id="cx-pshare">${ic('share')} Share</button>
+          ${self ? '' : `<button type="button" class="cx-icon-btn" id="cx-pmore" aria-label="More options">${ic('more')}</button>`}
         </div>
+        ${blocked ? `<div class="notice warn" style="margin-top:14px">You blocked @${esc(p.username)}. They can't follow you, message you or comment on your posts, and you don't see their posts in your feeds.</div>` : muted ? `<div class="notice" style="margin-top:14px">You muted @${esc(p.username)}. Their posts and notifications are hidden from you; they aren't told.</div>` : ''}
       </section>
       <div class="cx-ptabs" role="tablist">${tabs.map(([k, l, i]) => `<button type="button" role="tab" data-ptab="${k}" aria-selected="${state.profileTab === k}" class="${state.profileTab === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>
       <div id="cx-pbody"></div><div id="cx-more"></div>`);
@@ -1211,6 +1530,14 @@
     const ps = c.querySelector('[data-pstory]');
     if (ps) ps.addEventListener('click', () => { const g = storyGroups(); openStories(g, g.findIndex(x => x.author.id === p.id)); });
     const as = $('#cx-addstory'); if (as) as.addEventListener('click', addStory);
+    const mb = $('#cx-msg'); if (mb) mb.addEventListener('click', () => messageUser(p));
+    const ub = $('#cx-unblock'); if (ub) ub.addEventListener('click', async () => { try { await setBlock(p, false); profileView(username); } catch (e) { ctx.fail(e); } });
+    const pm = $('#cx-pmore'); if (pm) pm.addEventListener('click', () => menu(pm, [
+      { icon: 'copy', label: 'Copy profile link', run: () => $('#cx-pshare').click() },
+      !blocked && { icon: 'send', label: 'Message', run: () => messageUser(p) },
+      { icon: 'mute', label: muted ? 'Unmute' : 'Mute', run: async () => { try { await setMute(p, !muted); profileView(username); } catch (e) { ctx.fail(e); } } },
+      { icon: 'block', label: blocked ? 'Unblock' : 'Block', danger: !blocked, run: async () => { if (!blocked && !confirm(`Block ${p.display_name}? They won't be able to follow you, message you or comment on your posts, and you won't see their posts.`)) return; try { await setBlock(p, !blocked); profileView(username); } catch (e) { ctx.fail(e); } } },
+    ]));
     $('#cx-pshare').addEventListener('click', async () => { const url = location.origin + location.pathname + '#community/u/' + p.username; try { await navigator.clipboard.writeText(url); ctx.toast('Profile link copied'); } catch (e) { prompt('Copy this link:', url); } });
     hydrate(c);
     const body = $('#cx-pbody');
@@ -1313,7 +1640,7 @@
     const list = await D.notifications();
     const nb = [...new Set(list.map(n => n.actor_id).filter(x => x && !cache.badges[x]))]; if (nb.length) Object.assign(cache.badges, await D.badges(nb));
     const TXT = { like: ['heart', 'liked your post'], comment: ['comment', 'commented on your post'], reply: ['comment', 'replied to you'], follow: ['users', 'followed you'],
-      mention: ['hash', 'mentioned you'], quote: ['quote', 'quoted your post'], accepted: ['check', 'accepted your answer'] };
+      mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'] };
     const groups = [['Today', n => Date.now() - new Date(n.created_at) < 864e5], ['This week', n => Date.now() - new Date(n.created_at) < 7 * 864e5], ['Earlier', () => true]];
     const used = new Set();
     const rows = groups.map(([label, test]) => { const g = list.filter(n => !used.has(n.id) && test(n)); g.forEach(n => used.add(n.id)); return g.length ? `<h2 class="cx-ngroup">${label}</h2>` + g.map(n => {
@@ -1331,6 +1658,499 @@
     c.innerHTML = head('Notifications') + (list.length ? `<div class="cx-notifs">${rows}</div>` : `<div class="cx-empty">${ic('bell', 'big')}<h2>No notifications yet</h2><p>Likes, replies, mentions, quotes and new followers show up here.</p></div>`);
     hydrate(c);
     if (list.some(n => !n.read)) D.markRead().catch(() => { });
+  }
+
+
+  // ------------------------------------------------------------------ messages (Instagram / WhatsApp style)
+  //   #community/messages            inbox (chats) and, on wide screens, an empty chat pane
+  //   #community/messages/requests   chats from people you don't follow, waiting for you to accept
+  //   #community/messages/<chat id>  one chat
+  const EMOJI = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
+  const dm = { cid: null, conv: null, msgs: [], timer: null, live: null, typingT: null, reply: null, edit: null, blob: null, inbox: [], canSend: true, sentTyping: 0 };
+  function stopChat() {
+    clearInterval(dm.timer); dm.timer = null;
+    if (dm.live) { try { dm.live.close(); } catch (e) { } dm.live = null; }
+    if (dm.blob && dm.blob.url) URL.revokeObjectURL(dm.blob.url);
+    Object.assign(dm, { cid: null, conv: null, msgs: [], reply: null, edit: null, blob: null });
+    document.documentElement.classList.remove('cx-chat-open');
+  }
+  const others = c => (c.members || []).filter(m => m.id !== myId);
+  const convTitle = c => c.is_group ? (c.title || 'Group') : ((others(c)[0] || {}).display_name || 'Former member');
+  function convAvatar(c, size) {
+    const o = others(c);
+    if (!c.is_group) return avatar(o[0] || { display_name: '?' }, size, false);
+    const [a, b] = o;
+    return `<span class="dm-stack ${size || ''}">${avatar(a || { display_name: c.title }, 'xs', false)}${b ? avatar(b, 'xs', false) : ''}</span>`;
+  }
+  function lastLine(c) {
+    const l = c.last; if (!l) return '';
+    if (l.kind === 'system') return esc(l.body || '');
+    const who = l.sender_id === myId ? 'You: ' : c.is_group ? esc(((c.members || []).find(m => m.id === l.sender_id) || { display_name: '' }).display_name.replace(/^Dr\.?\s+/i, '').split(' ')[0]) + ': ' : '';
+    const what = l.deleted ? '<i>Message deleted</i>' : l.image && !l.body ? 'Sent a photo' : l.post && !l.body ? 'Shared a post' : esc(l.body || '');
+    return who + what;
+  }
+  async function refreshDmBadge() {
+    try {
+      const u = await D.dmUnread();
+      const n = (u.chats || 0) + (u.requests || 0);
+      root().querySelectorAll('[data-dmunread]').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; });
+      return u;
+    } catch (e) { return { chats: 0, requests: 0 }; }
+  }
+
+  async function messagesView(arg) {
+    shell.topic = null;
+    const requests = arg === 'requests';
+    const cid = arg && !requests ? arg : null;
+    const c = shell('messages', `<div class="dm${cid ? ' has-chat' : ''}">
+      <aside class="dm-list" aria-label="Chats">
+        <header class="dm-lhead"><h1>Messages</h1><button type="button" class="cx-icon-btn" id="dm-new" aria-label="New message" title="New message">${ic('compose')}</button></header>
+        <div class="dm-ltabs" role="tablist"><a role="tab" href="#community/messages" class="${requests ? '' : 'on'}"${requests ? '' : ' aria-selected="true"'}>Chats</a><a role="tab" href="#community/messages/requests" class="${requests ? 'on' : ''}"${requests ? ' aria-selected="true"' : ''}>Requests <b id="dm-nreq" hidden></b></a></div>
+        <label class="cx-search dm-find">${ic('search')}<input type="search" id="dm-q" placeholder="Search chats" aria-label="Search chats" autocomplete="off"></label>
+        <div class="dm-rows" id="dm-rows">${skeleton(1)}</div>
+      </aside>
+      <section class="dm-chat" id="dm-chat" aria-label="Chat">${cid ? '' : `<div class="dm-empty">${ic('send', 'big')}<h2>Your messages</h2><p>Send private messages, photos and posts to colleagues, or start a group for your department or study circle.</p><button type="button" class="btn btn-primary small" data-dmnew>New message</button></div>`}</section>
+    </div>`);
+    root().querySelector('.cx').classList.add('cx-wide');
+    c.querySelectorAll('#dm-new, [data-dmnew]').forEach(b => b.addEventListener('click', () => newMessageDialog()));
+    const draw = () => {
+      const q = ($('#dm-q') || {}).value ? $('#dm-q').value.trim().toLowerCase() : '';
+      const list = dm.inbox.filter(x => (requests ? x.status === 'request' : x.status !== 'request') && (!q || (convTitle(x) + ' ' + others(x).map(m => m.username).join(' ')).toLowerCase().includes(q)));
+      const nreq = dm.inbox.filter(x => x.status === 'request').length;
+      const b = $('#dm-nreq'); if (b) { b.hidden = !nreq; b.textContent = nreq; }
+      const box = $('#dm-rows'); if (!box) return;
+      box.innerHTML = list.length ? list.map(x => {
+        const unread = +x.unread > 0 && x.status !== 'request';
+        return `<a class="dm-row${x.id === dm.cid ? ' on' : ''}${unread ? ' unread' : ''}" href="#community/messages/${esc(x.id)}">
+          ${convAvatar(x, 'md')}<span class="dm-row-main"><b>${esc(convTitle(x))}</b><small>${lastLine(x)}</small></span>
+          <span class="dm-row-side"><small>${x.last ? ago(x.last.created_at) : ''}</small>${x.muted ? ic('mute', 'tiny') : unread ? `<i class="dm-badge">${+x.unread > 9 ? '9+' : +x.unread}</i>` : ''}</span></a>`;
+      }).join('') : `<p class="muted dm-none">${q ? 'No chats match.' : requests ? 'No message requests. Messages from people you don\'t follow wait here until you accept them.' : 'No chats yet. Start one with the pencil button.'}</p>`;
+      hydrate(box);
+    };
+    dm.drawList = draw;
+    $('#dm-q').addEventListener('input', draw);
+    dm.inbox = await D.inbox();
+    draw();
+    if (cid) await openChat(cid);
+  }
+
+  async function openChat(cid) {
+    stopChat();
+    dm.cid = cid;
+    const box = $('#dm-chat'); if (!box) return;
+    let conv = dm.inbox.find(x => x.id === cid);
+    if (!conv) { dm.inbox = await D.inbox(); conv = dm.inbox.find(x => x.id === cid); }
+    if (!conv) conv = await D.conversation(cid);   // a chat you just opened, with no messages yet
+    if (!conv) { box.innerHTML = `<div class="dm-empty">${ic('send', 'big')}<h2>Chat not found</h2><p>You may have left it.</p><a class="btn btn-glass small" href="#community/messages">All chats</a></div>`; return; }
+    dm.conv = conv;
+    document.documentElement.classList.add('cx-chat-open');
+    if (dm.drawList) dm.drawList();
+    const other = !conv.is_group ? others(conv)[0] : null;
+    const sub = conv.is_group ? `${conv.n || (conv.members || []).length} people` : other ? '@' + esc(other.username) : '';
+    box.innerHTML = `
+      <header class="dm-head"><a class="cx-icon-btn dm-back" href="#community/messages${conv.status === 'request' ? '/requests' : ''}" aria-label="Back to chats">${ic('back')}</a>
+        <a class="dm-who" ${other ? `href="#community/u/${esc(other.username)}"` : 'href="javascript:void 0" data-info'}>${convAvatar(conv, 'sm')}<span><b>${esc(convTitle(conv))}</b><small id="dm-sub">${sub}</small></span></a>
+        <button type="button" class="cx-icon-btn" data-info aria-label="Chat details" title="Details">${ic('info')}</button></header>
+      <div class="dm-scroll" id="dm-scroll"><div class="dm-earlier" id="dm-earlier"></div><div class="dm-msgs" id="dm-msgs">${skeleton(1)}</div><div class="dm-typing" id="dm-typing" hidden><span></span><i></i><i></i><i></i></div></div>
+      <div id="dm-foot"></div>`;
+    box.querySelectorAll('[data-info]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); chatInfo(); }));
+    hydrate(box.querySelector('.dm-head'));
+    const [msgs, can] = await Promise.all([D.messages(cid), D.canMessage(cid).catch(() => true)]);
+    if (dm.cid !== cid) return;
+    dm.msgs = msgs; dm.canSend = can;
+    await loadSharedPosts(msgs);
+    drawMsgs(true);
+    drawFoot();
+    $('#dm-scroll').addEventListener('click', onMsgClick);
+    if (msgs.length >= 40) earlierBtn();
+    if (conv.status !== 'request') D.dmSet(cid, 'read').then(() => { conv.unread = 0; if (dm.drawList) dm.drawList(); refreshDmBadge(); }).catch(() => { });
+    dm.live = D.live(cid, () => poll(), t => showTyping(t));
+    dm.timer = setInterval(() => { if (!document.getElementById('dm-scroll') || dm.cid !== cid) return stopChat(); poll(); }, dm.live && dm.live.realtime ? 15000 : 5000);
+  }
+  function earlierBtn() {
+    const e = $('#dm-earlier'); if (!e) return;
+    e.innerHTML = '<button type="button" class="linklike">Load earlier messages</button>';
+    e.querySelector('button').addEventListener('click', async () => {
+      const sc = $('#dm-scroll'), h = sc.scrollHeight;
+      const older = await D.messages(dm.cid, { before: dm.msgs[0].created_at });
+      await loadSharedPosts(older);
+      dm.msgs = [...older, ...dm.msgs];
+      drawMsgs(false);
+      sc.scrollTop = sc.scrollHeight - h;
+      if (older.length < 40) e.innerHTML = '<p class="muted">Start of the chat</p>';
+    });
+  }
+  let polling = false;
+  async function poll() {
+    if (polling || !dm.cid) return; polling = true;
+    const cid = dm.cid;
+    try {
+      const [recent, inbox] = await Promise.all([D.messages(cid), D.inbox()]);
+      if (dm.cid !== cid) return;
+      dm.inbox = inbox;
+      const fresh = inbox.find(x => x.id === cid); if (fresh) dm.conv = Object.assign(dm.conv, fresh);
+      const known = new Map(dm.msgs.map(m => [m.id, m]));
+      const before = JSON.stringify(dm.msgs.slice(-40).map(m => [m.id, m.body, m.deleted, m.edited_at, (m.reactions || []).map(r => r.user_id + r.emoji).join()]));
+      recent.forEach(m => known.set(m.id, m));
+      const all = [...known.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const added = all.length > dm.msgs.length;
+      dm.msgs = all;
+      await loadSharedPosts(recent);
+      const after = JSON.stringify(dm.msgs.slice(-40).map(m => [m.id, m.body, m.deleted, m.edited_at, (m.reactions || []).map(r => r.user_id + r.emoji).join()]));
+      if (before !== after || added) { const sc = $('#dm-scroll'); const atEnd = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120; drawMsgs(atEnd); if (added) hideTyping(); }
+      else drawSeen();
+      if (added && dm.conv.status !== 'request' && document.visibilityState === 'visible') { await D.dmSet(cid, 'read'); dm.conv.unread = 0; }
+      if (dm.drawList) dm.drawList();
+      refreshDmBadge();
+    } catch (e) { console.warn(e); } finally { polling = false; }
+  }
+  async function loadSharedPosts(msgs) {
+    const ids = [...new Set(msgs.map(m => m.post_id).filter(id => id && !cache.posts.has(id)))];
+    if (ids.length) { try { await decorate(await D.posts({ ids, limit: ids.length })); } catch (e) { console.warn(e); } }
+  }
+  const dayLabel = v => { const d = new Date(v), t = new Date(); const y = new Date(Date.now() - 864e5);
+    const same = (a, b) => a.toDateString() === b.toDateString();
+    return same(d, t) ? 'Today' : same(d, y) ? 'Yesterday' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric', timeZone: 'Asia/Kolkata' }); };
+  const clock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  function msgHtml(m, prev, next) {
+    const day = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString() ? `<div class="dm-day"><span>${dayLabel(m.created_at)}</span></div>` : '';
+    if (m.kind === 'system') return day + `<div class="dm-sys">${esc(m.body)}</div>`;
+    const mine = m.sender_id === myId;
+    const near = (a, b) => a && b && a.kind !== 'system' && b.kind !== 'system' && a.sender_id === b.sender_id && Math.abs(new Date(a.created_at) - new Date(b.created_at)) < 5 * 60000 && new Date(a.created_at).toDateString() === new Date(b.created_at).toDateString();
+    const first = !near(prev, m), last = !near(m, next);
+    const who = (dm.conv.members || []).find(x => x.id === m.sender_id) || { display_name: 'Former member', username: '' };
+    let inner;
+    if (m.deleted) inner = `<div class="dm-bubble deleted">${ic('trash', 'tiny')}Message deleted</div>`;
+    else {
+      const rep = m.reply_to ? dm.msgs.find(x => x.id === m.reply_to) : null;
+      const repWho = rep ? (rep.sender_id === myId ? 'You' : ((dm.conv.members || []).find(x => x.id === rep.sender_id) || { display_name: 'Someone' }).display_name) : '';
+      const post = m.post_id ? cache.posts.get(m.post_id) : null;
+      inner = `<div class="dm-bubble${m.image_path && !m.body && !m.post_id ? ' pic' : ''}">
+        ${m.reply_to ? `<button type="button" class="dm-quote" data-jump="${esc(m.reply_to)}"><b>${esc(repWho || 'Reply')}</b><span>${rep ? (rep.deleted ? 'Message deleted' : esc((rep.body || (rep.image_path ? 'Photo' : rep.post_id ? 'Shared post' : '')).slice(0, 120))) : 'Earlier message'}</span></button>` : ''}
+        ${m.image_path ? `<button type="button" class="dm-img" data-m="view"><img alt="Photo" data-dmpath="${esc(m.image_path)}"></button>` : ''}
+        ${m.post_id ? (post ? `<a class="dm-post" href="#community/p/${esc(post.id)}">${(post.image_paths || [])[0] ? `<img alt="" data-path="${esc(post.image_paths[0])}">` : ''}<span><span class="dm-post-who">${avatar(post.author || {}, 'xs', false)}<b>${esc((post.author || {}).display_name || '')}</b></span><span class="dm-post-text">${post.title ? `<b>${esc(post.title)}</b> ` : ''}${esc(String(post.body).slice(0, 140))}</span></span></a>` : '<span class="dm-post gone">This post is unavailable.</span>') : ''}
+        ${m.body ? `<div class="dm-text">${richText(m.body)}</div>` : ''}
+        <span class="dm-meta">${m.edited_at ? 'edited · ' : ''}${clock(m.created_at)}</span>
+      </div>`;
+    }
+    const groups = {}; (m.reactions || []).forEach(r => { (groups[r.emoji] = groups[r.emoji] || []).push(r.user_id); });
+    const reacts = Object.keys(groups).length ? `<div class="dm-reacts">${Object.entries(groups).map(([e, us]) => `<button type="button" class="${us.includes(myId) ? 'on' : ''}" data-m="react1" data-e="${esc(e)}" title="${esc(us.map(u => u === myId ? 'You' : ((dm.conv.members || []).find(x => x.id === u) || { display_name: 'Someone' }).display_name).join(', '))}">${e}${us.length > 1 ? `<small>${us.length}</small>` : ''}</button>`).join('')}</div>` : '';
+    const tools = m.deleted ? '' : `<div class="dm-tools">${dm.canSend ? `<button type="button" data-m="react" aria-label="React">${ic('smile')}</button><button type="button" data-m="reply" aria-label="Reply">${ic('reply')}</button>` : ''}<button type="button" data-m="more" aria-label="More">${ic('more')}</button></div>`;
+    return day + `<div class="dm-msg ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}" data-mid="${esc(m.id)}" id="dm-${esc(m.id)}">
+      ${!mine && dm.conv.is_group ? `<span class="dm-av">${last ? `<a href="#community/u/${esc(who.username)}" tabindex="-1">${avatar(who, 'xs', false)}</a>` : ''}</span>` : ''}
+      <div class="dm-col">${!mine && dm.conv.is_group && first ? `<span class="dm-name">${esc(who.display_name)}</span>` : ''}<div class="dm-line">${inner}${tools}</div>${reacts}</div></div>`;
+  }
+  function drawMsgs(scroll) {
+    const box = $('#dm-msgs'); if (!box) return;
+    const ms = dm.msgs;
+    box.innerHTML = ms.length ? ms.map((m, i) => msgHtml(m, ms[i - 1], ms[i + 1])).join('') : `<div class="dm-hello">${convAvatar(dm.conv, 'lg')}<b>${esc(convTitle(dm.conv))}</b><small>${dm.conv.is_group ? 'Say hello to the group.' : 'Say hello. Only the two of you can see this chat.'}</small></div>`;
+    drawSeen();
+    hydrate(box);
+    if (scroll) {
+      const sc = $('#dm-scroll'); const end = () => { sc.scrollTop = sc.scrollHeight; };
+      requestAnimationFrame(end); setTimeout(end, 150);
+      box.querySelectorAll('img').forEach(i => { if (!i.complete || !i.src) i.addEventListener('load', () => { if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400) end(); }, { once: true }); });
+    }
+  }
+  // "Seen" under your last message: in a one-to-one chat when they have read it; in a group, how many have
+  function drawSeen() {
+    const box = $('#dm-msgs'); if (!box) return;
+    box.querySelectorAll('.dm-seen').forEach(x => x.remove());
+    const lastMine = [...dm.msgs].reverse().find(m => m.sender_id === myId && m.kind === 'text');
+    if (!lastMine || dm.msgs[dm.msgs.length - 1].id !== lastMine.id) return;
+    const readers = others(dm.conv).filter(o => o.last_read_at && o.last_read_at >= lastMine.created_at);
+    const el = document.getElementById('dm-' + lastMine.id); if (!el) return;
+    const txt = dm.conv.is_group ? (readers.length ? `Seen by ${readers.length === others(dm.conv).length ? 'everyone' : readers.map(r => r.display_name.replace(/^Dr\.?\s+/i, '').split(' ')[0]).join(', ')}` : 'Sent') : readers.length ? 'Seen' : 'Sent';
+    el.querySelector('.dm-col').insertAdjacentHTML('beforeend', `<span class="dm-seen">${txt}</span>`);
+  }
+  function showTyping(t) {
+    if (!t || t.id === myId) return;
+    const el = $('#dm-typing'); if (!el) return;
+    el.querySelector('span').textContent = (dm.conv.is_group ? (t.name || 'Someone').replace(/^Dr\.?\s+/i, '').split(' ')[0] : '') + ' ';
+    el.hidden = false;
+    const sc = $('#dm-scroll'); if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160) sc.scrollTop = sc.scrollHeight;
+    clearTimeout(dm.typingT); dm.typingT = setTimeout(hideTyping, 4000);
+  }
+  function hideTyping() { const el = $('#dm-typing'); if (el) el.hidden = true; }
+
+  function drawFoot() {
+    const f = $('#dm-foot'); if (!f) return;
+    const conv = dm.conv, other = !conv.is_group ? others(conv)[0] : null;
+    if (conv.status === 'request') {
+      const from = (conv.members || []).find(m => m.id === (conv.last || {}).sender_id) || other || {};
+      f.innerHTML = `<div class="dm-request"><p><b>${esc(from.display_name || 'Someone')}</b> wants to send you a message. They won't know you've seen it until you accept.</p>
+        <div><button type="button" class="btn btn-glass small" data-req="block">Block</button><button type="button" class="btn btn-glass small" data-req="delete">Delete</button><button type="button" class="btn btn-primary small" data-req="accept">Accept</button></div></div>`;
+      f.querySelectorAll('[data-req]').forEach(b => b.addEventListener('click', async () => {
+        try {
+          if (b.dataset.req === 'accept') { await D.dmSet(conv.id, 'accept'); await D.dmSet(conv.id, 'read'); conv.status = 'active'; ctx.toast('Accepted'); go('#community/messages/' + conv.id); return; }
+          if (b.dataset.req === 'block') { if (!confirm(`Block ${from.display_name}? They won't be able to message you, follow you or comment on your posts.`)) return; await setBlock(from, true, true); }
+          await D.dmSet(conv.id, 'clear'); ctx.toast('Request deleted'); go('#community/messages/requests');
+        } catch (e) { ctx.fail(e); }
+      }));
+      return;
+    }
+    if (other && cache.blocked.has(other.id)) {
+      f.innerHTML = `<div class="dm-request"><p>You blocked ${esc(other.display_name)}. Unblock them to send messages.</p><div><button type="button" class="btn btn-glass small" id="dm-unblock">Unblock</button></div></div>`;
+      $('#dm-unblock').addEventListener('click', async () => { await setBlock(other, false); openChat(conv.id); });
+      return;
+    }
+    if (!dm.canSend) { f.innerHTML = `<div class="dm-request"><p>You can't reply to this chat.</p></div>`; return; }
+    f.innerHTML = `<form class="dm-composer" id="dm-form" autocomplete="off">
+      <div class="dm-ctx" id="dm-ctx" hidden></div>
+      <div class="dm-attach" id="dm-attach" hidden></div>
+      <div class="dm-crow">
+        <button type="button" class="cx-icon-btn accent" id="dm-photo" aria-label="Send a photo" title="Photo">${ic('image')}</button>
+        <textarea id="dm-text" rows="1" maxlength="4000" placeholder="Message…" aria-label="Message"></textarea>
+        <button type="submit" class="dm-send" id="dm-send" aria-label="Send" disabled>${ic('send')}</button>
+      </div></form>`;
+    const ta = $('#dm-text'), send = $('#dm-send');
+    const upd = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 160) + 'px'; ta.style.overflowY = ta.scrollHeight > 160 ? 'auto' : 'hidden'; send.disabled = !ta.value.trim() && !dm.blob; };
+    ta.addEventListener('input', () => {
+      upd();
+      if (dm.live && ta.value && Date.now() - dm.sentTyping > 2500) { dm.sentTyping = Date.now(); try { dm.live.typing(me.display_name); } catch (e) { } }
+    });
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); $('#dm-form').requestSubmit(); }
+      if (e.key === 'Escape' && (dm.reply || dm.edit)) { setCtx(null); }
+      if (e.key === 'ArrowUp' && !ta.value) { const m = [...dm.msgs].reverse().find(x => x.sender_id === myId && x.kind === 'text' && !x.deleted && x.body && Date.now() - new Date(x.created_at) < 15 * 60000); if (m) { e.preventDefault(); setCtx('edit', m); } }
+    });
+    $('#dm-photo').addEventListener('click', async () => {
+      const [file] = await pickFiles(false); if (!file) return;
+      try { const b = await shrink(file, ctx.LIVE ? 1600 : 900, false, ctx.LIVE ? 0.85 : 0.72); if (dm.blob && dm.blob.url) URL.revokeObjectURL(dm.blob.url); b.url = URL.createObjectURL(b); dm.blob = b; drawAttach(); upd(); } catch (err) { ctx.fail(err); }
+    });
+    $('#dm-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = ta.value.trim();
+      if (!body && !dm.blob) return;
+      if (dm.blob && !($('#dm-ok') || {}).checked) { ctx.toast('Please confirm the photo shows nothing that could identify a patient.'); return; }
+      send.disabled = true;
+      try {
+        if (dm.edit) { const m = dm.edit; await D.editMessage(m, body); m.body = body; m.edited_at = new Date().toISOString(); setCtx(null); ta.value = ''; drawMsgs(false); }
+        else {
+          const blob = dm.blob, reply = dm.reply;
+          ta.value = ''; dm.blob = null; drawAttach(); setCtx(null);
+          const m = await D.sendMessage(dm.cid, { body: body || null, reply_to: reply ? reply.id : null }, blob);
+          if (blob && blob.url) URL.revokeObjectURL(blob.url);
+          if (m && !dm.msgs.some(x => x.id === m.id)) dm.msgs.push({ reactions: [], ...m });
+          dm.conv.last = { ...m, image: !!m.image_path, post: !!m.post_id }; dm.conv.last_message_at = m.created_at;
+          drawMsgs(true);
+          dm.inbox = [dm.conv, ...dm.inbox.filter(x => x.id !== dm.cid)]; if (dm.drawList) dm.drawList();
+        }
+      } catch (err) { ctx.fail(err); }
+      upd(); ta.focus();
+    });
+    upd();
+    if (!matchMedia('(pointer: coarse)').matches) ta.focus();
+  }
+  function drawAttach() {
+    const a = $('#dm-attach'); if (!a) return;
+    a.hidden = !dm.blob;
+    a.innerHTML = dm.blob ? `<span class="cm-thumb"><img alt="" src="${dm.blob.url}"><button type="button" aria-label="Remove photo">×</button></span>
+      <label class="dm-ok"><input type="checkbox" id="dm-ok"> Nothing in this photo can identify a patient (no names, faces, ID numbers or burned-in scan details).</label>` : '';
+    if (dm.blob) a.querySelector('button').addEventListener('click', () => { URL.revokeObjectURL(dm.blob.url); dm.blob = null; drawAttach(); const ta = $('#dm-text'); if (ta) ta.dispatchEvent(new Event('input')); });
+  }
+  function setCtx(kind, m) {
+    dm.reply = kind === 'reply' ? m : null; dm.edit = kind === 'edit' ? m : null;
+    const c = $('#dm-ctx'), ta = $('#dm-text'); if (!c) return;
+    c.hidden = !kind;
+    if (!kind) { c.innerHTML = ''; if (ta && ta.dataset.editing) { ta.value = ''; delete ta.dataset.editing; ta.dispatchEvent(new Event('input')); } return; }
+    const who = m.sender_id === myId ? 'yourself' : ((dm.conv.members || []).find(x => x.id === m.sender_id) || { display_name: 'them' }).display_name;
+    c.innerHTML = `${ic(kind === 'edit' ? 'edit' : 'reply')}<span><b>${kind === 'edit' ? 'Editing message' : 'Replying to ' + esc(who)}</b><small>${esc((m.body || (m.image_path ? 'Photo' : 'Shared post')).slice(0, 100))}</small></span><button type="button" class="cx-icon-btn" aria-label="Cancel">${ic('x')}</button>`;
+    c.querySelector('button').addEventListener('click', () => setCtx(null));
+    if (kind === 'edit') { ta.value = m.body || ''; ta.dataset.editing = '1'; ta.dispatchEvent(new Event('input')); }
+    ta.focus();
+  }
+
+  let pressT = null;
+  async function onMsgClick(e) {
+    const jump = e.target.closest('[data-jump]');
+    if (jump) { const el = document.getElementById('dm-' + jump.dataset.jump); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } return; }
+    const row = e.target.closest('.dm-msg'); if (!row) return;
+    const m = dm.msgs.find(x => x.id === row.dataset.mid); if (!m) return;
+    const b = e.target.closest('[data-m]');
+    if (!b) { if (matchMedia('(pointer: coarse)').matches && !e.target.closest('a')) { document.querySelectorAll('.dm-msg.sel').forEach(x => x !== row && x.classList.remove('sel')); row.classList.toggle('sel'); } return; }
+    const a = b.dataset.m;
+    if (a === 'view') { const img = b.querySelector('img'); if (img && img.src) { const d = dialog('cm-lightbox', `<img alt="Photo" src="${img.src}"><button class="cm-lb close" aria-label="Close">×</button>`); d.querySelector('.close').onclick = () => d.close(); } return; }
+    if (a === 'reply') return setCtx('reply', m);
+    if (a === 'react1') return react(m, b.dataset.e);
+    if (a === 'react') {
+      document.querySelectorAll('.dm-picker').forEach(x => x.remove());
+      const p = document.createElement('div'); p.className = 'dm-picker'; p.setAttribute('role', 'menu');
+      p.innerHTML = EMOJI.map(x => `<button type="button" role="menuitem" aria-label="React ${x}">${x}</button>`).join('');
+      document.body.appendChild(p);
+      const r = b.getBoundingClientRect();
+      p.style.top = (window.scrollY + r.top - p.offsetHeight - 6) + 'px';
+      p.style.left = Math.max(8, Math.min(window.scrollX + r.left + r.width / 2 - p.offsetWidth / 2, document.documentElement.clientWidth - p.offsetWidth - 8)) + 'px';
+      const close = () => { p.remove(); document.removeEventListener('pointerdown', off, true); };
+      const off = ev => { if (!p.contains(ev.target)) close(); };
+      p.addEventListener('click', ev => { const x = ev.target.closest('button'); if (!x) return; close(); react(m, x.textContent); });
+      setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+      p.querySelector('button').focus();
+      return;
+    }
+    if (a === 'more') {
+      const mine = m.sender_id === myId, fresh = Date.now() - new Date(m.created_at) < 15 * 60000;
+      menu(b, [
+        m.body && { icon: 'copy', label: 'Copy text', run: async () => { try { await navigator.clipboard.writeText(m.body); ctx.toast('Copied'); } catch (err) { } } },
+        dm.canSend && { icon: 'reply', label: 'Reply', run: () => setCtx('reply', m) },
+        mine && fresh && m.body && { icon: 'edit', label: 'Edit', run: () => setCtx('edit', m) },
+        mine && { icon: 'trash', label: 'Delete for everyone', danger: true, run: async () => { if (!confirm('Delete this message for everyone in the chat?')) return; try { await D.deleteMessage(m); Object.assign(m, { deleted: true, body: null, image_path: null, post_id: null }); drawMsgs(false); } catch (err) { ctx.fail(err); } } },
+        !mine && { icon: 'flag', label: 'Report message', danger: true, run: () => reportDialog({ message: m }) },
+      ]);
+    }
+  }
+  async function react(m, emoji) {
+    const mine = (m.reactions || []).find(r => r.user_id === myId);
+    const next = mine && mine.emoji === emoji ? null : emoji;
+    m.reactions = (m.reactions || []).filter(r => r.user_id !== myId);
+    if (next) m.reactions.push({ message_id: m.id, user_id: myId, emoji: next });
+    drawMsgs(false);
+    try { await D.react(m, next); } catch (e) { ctx.fail(e); }
+  }
+
+  // Chat details: people, mute, rename, add people, leave or delete, block
+  async function chatInfo() {
+    const conv = dm.conv; if (!conv) return;
+    const me_ = (conv.members || []).find(m => m.id === myId) || {};
+    const admin = conv.is_group && (conv.role === 'admin' || me_.role === 'admin');
+    const other = !conv.is_group ? others(conv)[0] : null;
+    const d = dialog('cx-dialog dm-info', `<div><div class="cx-dhead"><span></span><h2>Details</h2><button class="cx-icon-btn" data-x aria-label="Close">${ic('x')}</button></div>
+      <div class="dm-info-body">
+        <div class="dm-info-top">${convAvatar(conv, 'lg')}<b>${esc(convTitle(conv))}</b>${other ? `<a href="#community/u/${esc(other.username)}" data-close>@${esc(other.username)} · View profile</a>` : `<small>${(conv.members || []).length} people</small>`}</div>
+        ${conv.is_group ? `<form class="dm-rename" id="dm-rename"><input id="dm-title" maxlength="80" value="${esc(conv.title || '')}" aria-label="Group name"><button class="btn btn-glass small">Rename</button></form>` : ''}
+        <label class="dm-switch"><input type="checkbox" id="dm-mute"${conv.muted ? ' checked' : ''}><span>Mute this chat</span><small>No unread count for it</small></label>
+        ${conv.is_group ? `<h3>People</h3><div class="dm-people">${(conv.members || []).map(m => `<div class="cx-person"><a href="#community/u/${esc(m.username)}" data-close>${avatar(m, 'sm', false)}</a><a class="cx-pname" href="#community/u/${esc(m.username)}" data-close><b>${esc(m.display_name)}${m.id === myId ? ' (you)' : ''}</b><small>@${esc(m.username)}${m.role === 'admin' ? ' · Admin' : ''}</small></a>
+            ${admin && m.id !== myId ? `<button type="button" class="cx-icon-btn" data-person="${esc(m.id)}" aria-label="Options for ${esc(m.display_name)}">${ic('more')}</button>` : ''}</div>`).join('')}</div>
+          ${admin ? `<button type="button" class="btn btn-glass small wide" id="dm-addppl">${ic('plus')} Add people</button>` : ''}` : ''}
+        <div class="dm-info-danger">
+          ${conv.is_group ? '<button type="button" class="linklike danger" id="dm-leave">Leave group</button>' : `<button type="button" class="linklike danger" id="dm-block">${cache.blocked.has(other && other.id) ? 'Unblock' : 'Block'} ${esc(other ? other.display_name : '')}</button>`}
+          <button type="button" class="linklike danger" id="dm-clear">Delete chat for me</button>
+        </div>
+        <p class="muted dm-private">${ic('shield', 'tiny')} Only the people in this chat can read it. The Founders' Council can't. If someone is abusive, report the message: the report includes a copy of that one message.</p>
+      </div></div>`);
+    const q = s => d.querySelector(s);
+    q('[data-x]').onclick = () => d.close();
+    d.querySelectorAll('[data-close]').forEach(a => a.addEventListener('click', () => d.close()));
+    q('#dm-mute').addEventListener('change', async e => { try { await D.dmSet(conv.id, e.target.checked ? 'mute' : 'unmute'); conv.muted = e.target.checked; if (dm.drawList) dm.drawList(); refreshDmBadge(); } catch (err) { ctx.fail(err); } });
+    const rn = q('#dm-rename'); if (rn) rn.addEventListener('submit', async e => { e.preventDefault(); try { await D.dmRename(conv.id, q('#dm-title').value); d.close(); poll(); ctx.toast('Group renamed'); const t = root().querySelector('.dm-who b'); if (t) t.textContent = q('#dm-title').value.trim(); } catch (err) { ctx.fail(err); } });
+    d.querySelectorAll('[data-person]').forEach(b => b.addEventListener('click', () => {
+      const m = conv.members.find(x => x.id === b.dataset.person);
+      menu(b, [
+        m.role !== 'admin' && { icon: 'shield', label: 'Make admin', run: async () => { try { await D.dmMember(conv.id, m.id, 'admin'); d.close(); poll(); } catch (e) { ctx.fail(e); } } },
+        { icon: 'x', label: 'Remove from group', danger: true, run: async () => { if (!confirm(`Remove ${m.display_name} from the group?`)) return; try { await D.dmMember(conv.id, m.id, 'remove'); d.close(); poll(); } catch (e) { ctx.fail(e); } } },
+      ]);
+    }));
+    const add = q('#dm-addppl'); if (add) add.addEventListener('click', () => { d.close(); newMessageDialog({ addTo: conv }); });
+    const lv = q('#dm-leave'); if (lv) lv.addEventListener('click', async () => { if (!confirm('Leave this group? You will stop getting its messages.')) return; try { await D.dmMember(conv.id, myId, 'leave'); d.close(); ctx.toast('You left the group'); go('#community/messages'); } catch (e) { ctx.fail(e); } });
+    const bl = q('#dm-block'); if (bl) bl.addEventListener('click', async () => { const on = !cache.blocked.has(other.id); if (on && !confirm(`Block ${other.display_name}? They won't be able to message you, follow you or comment on your posts, and you won't see their posts.`)) return; try { await setBlock(other, on); d.close(); openChat(conv.id); } catch (e) { ctx.fail(e); } });
+    q('#dm-clear').addEventListener('click', async () => { if (!confirm('Delete this chat from your list? The messages disappear for you only. If they write again, the chat comes back.')) return; try { await D.dmSet(conv.id, 'clear'); d.close(); ctx.toast('Chat deleted'); go('#community/messages'); } catch (e) { ctx.fail(e); } });
+  }
+
+  // New chat, new group, or add people to a group
+  function newMessageDialog(o = {}) {
+    const picked = new Map();
+    const d = dialog('cx-dialog dm-new', `<form method="dialog" novalidate><div class="cx-dhead"><button value="cancel" class="cx-icon-btn" aria-label="Close" formnovalidate>${ic('x')}</button><h2>${o.addTo ? 'Add people' : 'New message'}</h2><span></span></div>
+      <div class="dm-new-body">
+        <div class="dm-to"><span>To:</span><span id="dm-chips"></span><input id="dm-search" placeholder="Search people" aria-label="Search people" autocomplete="off"></div>
+        <div class="dm-group" id="dm-group" hidden><input id="dm-gname" maxlength="80" placeholder="Group name (required for a group)" aria-label="Group name"></div>
+        <div class="cx-dlist" id="dm-people"></div>
+        <p class="msg" id="dm-msg" role="status"></p>
+      </div>
+      <footer class="cx-dfoot"><span class="muted" id="dm-hint">${o.addTo ? 'Choose people to add.' : 'Choose one person for a private chat, or several for a group.'}</span><span class="spacer"></span><button class="btn btn-primary small" id="dm-go" disabled>${o.addTo ? 'Add' : 'Chat'}</button></footer></form>`);
+    const q = s => d.querySelector(s);
+    d.querySelector('form').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'cancel') e.preventDefault(); });
+    const sync = () => {
+      q('#dm-chips').innerHTML = [...picked.values()].map(p => `<button type="button" class="dm-chip" data-un="${esc(p.id)}">${esc(p.display_name)} ×</button>`).join('');
+      q('#dm-chips').querySelectorAll('[data-un]').forEach(b => b.addEventListener('click', () => { picked.delete(b.dataset.un); sync(); list(); }));
+      const group = !o.addTo && picked.size > 1;
+      q('#dm-group').hidden = !group;
+      q('#dm-go').disabled = !picked.size;
+      q('#dm-go').textContent = o.addTo ? 'Add' : group ? 'Create group' : 'Chat';
+    };
+    const already = new Set(o.addTo ? (o.addTo.members || []).map(m => m.id) : []);
+    let t;
+    const list = async () => {
+      const s = q('#dm-search').value.trim();
+      let ppl = await D.people({ search: s, limit: 40 });
+      if (!s) { const f = ppl.filter(p => cache.following.has(p.id)); ppl = [...f, ...ppl.filter(p => !cache.following.has(p.id))]; }
+      ppl = ppl.filter(p => p.id !== myId && !already.has(p.id) && !cache.blocked.has(p.id)).slice(0, 25);
+      const box = q('#dm-people');
+      box.innerHTML = ppl.length ? ppl.map(p => `<label class="cx-person dm-pick"><span>${avatar(p, 'sm', false)}</span><span class="cx-pname"><b>${esc(p.display_name)}</b><small>@${esc(p.username)}${p.stage ? ' · ' + esc(p.stage) : ''}</small></span><input type="checkbox" data-id="${esc(p.id)}"${picked.has(p.id) ? ' checked' : ''} aria-label="Choose ${esc(p.display_name)}"></label>`).join('') : '<p class="muted cx-pad">No one found.</p>';
+      box.querySelectorAll('input[data-id]').forEach(c => c.addEventListener('change', () => { const p = ppl.find(x => x.id === c.dataset.id); if (c.checked) picked.set(p.id, p); else picked.delete(p.id); sync(); }));
+      hydrate(box);
+    };
+    q('#dm-search').addEventListener('input', () => { clearTimeout(t); t = setTimeout(list, 250); });
+    setTimeout(() => q('#dm-search').focus(), 30);
+    list();
+    q('#dm-go').addEventListener('click', async e => {
+      e.preventDefault();
+      const ids = [...picked.keys()];
+      const msg = (x, k) => { q('#dm-msg').textContent = x; q('#dm-msg').className = 'msg ' + (k || ''); };
+      try {
+        q('#dm-go').disabled = true;
+        if (o.addTo) { await D.dmAdd(o.addTo.id, ids); d.close(); ctx.toast('Added'); dm.inbox = await D.inbox(); openChat(o.addTo.id); return; }
+        let cid;
+        if (ids.length === 1) cid = await D.dmOpen(ids[0]);
+        else { const name = q('#dm-gname').value.trim(); if (!name) { q('#dm-go').disabled = false; q('#dm-gname').focus(); return msg('Give the group a name.', 'err'); } cid = await D.dmGroup(name, ids); }
+        d.close();
+        go('#community/messages/' + cid);
+      } catch (err) { msg(err.message, 'err'); q('#dm-go').disabled = false; }
+    });
+  }
+
+  // Send a post to people or chats (Instagram's paper plane)
+  async function sendPostDialog(p) {
+    const d = dialog('cx-dialog dm-new', `<form method="dialog" novalidate><div class="cx-dhead"><button value="cancel" class="cx-icon-btn" aria-label="Close" formnovalidate>${ic('x')}</button><h2>Send</h2><span></span></div>
+      <div class="dm-new-body">
+        <label class="cx-search">${ic('search')}<input id="dm-search" placeholder="Search people" aria-label="Search people" autocomplete="off"></label>
+        <div class="dm-sendgrid" id="dm-targets">${skeleton(1)}</div>
+        <input id="dm-note" class="dm-note" maxlength="1000" placeholder="Write a message (optional)" aria-label="Message">
+        <p class="msg" id="dm-msg" role="status"></p>
+      </div>
+      <footer class="cx-dfoot"><button type="button" class="btn btn-glass small" id="dm-copy">${ic('link')} Copy link</button><span class="spacer"></span><button class="btn btn-primary small" id="dm-go" disabled>Send</button></footer></form>`);
+    const q = s => d.querySelector(s);
+    d.querySelector('form').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'cancel') e.preventDefault(); });
+    q('#dm-copy').addEventListener('click', () => { d.close(); share(p); });
+    const picked = new Map();   // key -> {cid} or {user}
+    const inbox = await D.inbox().catch(() => []);
+    const draw = async () => {
+      const s = q('#dm-search').value.trim().toLowerCase();
+      let items = inbox.filter(c => c.status !== 'request' && (!s || convTitle(c).toLowerCase().includes(s))).slice(0, 12).map(c => ({ key: 'c' + c.id, cid: c.id, title: convTitle(c), av: convAvatar(c, 'md') }));
+      const ppl = (await D.people({ search: s, limit: 30 })).filter(x => x.id !== myId && !cache.blocked.has(x.id) && !inbox.some(c => !c.is_group && others(c)[0] && others(c)[0].id === x.id));
+      items = [...items, ...ppl.slice(0, 18 - items.length).map(x => ({ key: 'u' + x.id, user: x.id, title: x.display_name, av: avatar(x, 'md', false) }))];
+      const box = q('#dm-targets');
+      box.innerHTML = items.length ? items.map(i => `<button type="button" class="dm-target${picked.has(i.key) ? ' on' : ''}" data-key="${esc(i.key)}">${i.av}<span>${esc(i.title)}</span><i>${ic('check')}</i></button>`).join('') : '<p class="muted cx-pad">No one found.</p>';
+      box.querySelectorAll('[data-key]').forEach(b => b.addEventListener('click', () => { const i = items.find(x => x.key === b.dataset.key); if (picked.has(i.key)) picked.delete(i.key); else picked.set(i.key, i); b.classList.toggle('on'); q('#dm-go').disabled = !picked.size; q('#dm-go').textContent = picked.size > 1 ? `Send separately (${picked.size})` : 'Send'; }));
+      hydrate(box);
+    };
+    let t; q('#dm-search').addEventListener('input', () => { clearTimeout(t); t = setTimeout(draw, 250); });
+    await draw();
+    q('#dm-go').addEventListener('click', async e => {
+      e.preventDefault(); q('#dm-go').disabled = true;
+      const note = q('#dm-note').value.trim();
+      let sent = 0;
+      for (const i of picked.values()) {
+        try { const cid = i.cid || await D.dmOpen(i.user); await D.sendMessage(cid, { post_id: p.id, body: note || null }); sent++; }
+        catch (err) { q('#dm-msg').textContent = `${i.title}: ${err.message}`; q('#dm-msg').className = 'msg err'; }
+      }
+      if (sent) { ctx.toast(sent === 1 ? 'Sent' : `Sent to ${sent} chats`); refreshDmBadge(); }
+      if (sent === picked.size) d.close(); else q('#dm-go').disabled = false;
+    });
+  }
+
+  // Block and mute (Twitter): blocking works both ways; muting is private
+  async function setBlock(p, on, quiet) {
+    await D.block(p.id, on);
+    if (on) { cache.blocked.add(p.id); cache.following.delete(p.id); } else cache.blocked.delete(p.id);
+    if (!quiet) ctx.toast(on ? `Blocked ${p.display_name}` : `Unblocked ${p.display_name}`);
+  }
+  async function setMute(p, on) {
+    await D.mute(p.id, on);
+    if (on) cache.muted.add(p.id); else cache.muted.delete(p.id);
+    ctx.toast(on ? `Muted ${p.display_name}. You won't see their posts or notifications.` : `Unmuted ${p.display_name}`);
+  }
+  async function messageUser(p) {
+    try { const cid = await D.dmOpen(p.id); go('#community/messages/' + cid); } catch (e) { ctx.fail(e); }
   }
 
   window.ROAR_COMMUNITY = { view, TOPICS };

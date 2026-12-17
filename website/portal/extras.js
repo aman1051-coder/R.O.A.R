@@ -29,7 +29,7 @@
   const SUB = {
     learning: [['', 'Overview'], ['recordings', 'Recordings'], ['journal-club', 'Journal club'], ['exam-groups', 'Exam groups'], ['images', 'Image questions'], ['calendar', 'Calendar']],
     careers: [['', 'Help and openings'], ['fellowships', 'Fellowships'], ['applications', 'My applications'], ['templates', 'Templates'], ['cv', 'CV builder'], ['pay', 'Pay survey'], ['passport', 'Observerships'], ['reviews', 'Department reviews']],
-    community: [['', 'Feed'], ['groups', 'Groups and chapters'], ['ama', 'Ask an expert'], ['directory', 'Directory']],
+    community: [['', 'Feed'], ['groups', 'Groups'], ['ama', 'Ask an expert'], ['directory', 'Directory']],
   };
   const PARENT = { recording: 'recordings', 'exam-group': 'exam-groups', fellowship: 'fellowships', group: 'groups' };
   function subnav(tab, cur) {
@@ -269,8 +269,7 @@
         good: ['Daily contouring rounds with consultants.', 'High brachytherapy volume.', 'Supportive seniors.'][i], improve: ['Long hours on the linac schedule.', 'Little protected research time.', ''][i], status: 'published', created_at: t(30 - i) }));
     const sigs = [['head-neck', 'Head and neck', 'headneck'], ['breast', 'Breast', 'breast'], ['gynae', 'Gynaecological cancers and brachytherapy', 'gynae'], ['sbrt', 'SBRT and SRS', 'sbrt'], ['cns', 'Neuro-oncology', 'cns'], ['brachy', 'Brachytherapy', 'brachy'], ['paeds', 'Paediatric radiation oncology', 'paeds'], ['physics', 'Physics and planning', 'physics'], ['palliative', 'Palliative radiotherapy', 'palliative'], ['research-methods', 'Research methods', 'research']];
     sigs.forEach(([sl, name, topic]) => { if (!s.groups.some(g => g.slug === sl)) s.groups.push({ slug: sl, kind: 'sig', name, topic, description: '', leads: '', created_at: t(40) }); });
-    (R.STATES || []).forEach(st => { const sl = 'chapter-' + slug(st); if (!s.groups.some(g => g.slug === sl)) s.groups.push({ slug: sl, kind: 'chapter', name: st + ' chapter', state: st, description: '', leads: '', created_at: t(40) }); });
-    s.group_members.push({ group_slug: 'sbrt', user_id: 'kabir@demo.roar' }, { group_slug: 'gynae', user_id: 'meera@demo.roar' }, { group_slug: 'chapter-maharashtra', user_id: 'kabir@demo.roar' });
+    s.group_members.push({ group_slug: 'sbrt', user_id: 'kabir@demo.roar' }, { group_slug: 'gynae', user_id: 'meera@demo.roar' });
     const ama = id();
     s.ama_sessions.push({ id: ama, title: 'Ask about brachytherapy fellowships abroad', expert: 'Dr. Meera Iyer', expert_bio: 'Consultant radiation oncologist; did a brachytherapy fellowship in Europe.', opens_at: t(2), closes_at: new Date(Date.now() + 5 * 864e5).toISOString(), published: true, created_at: t(2) });
     s.ama_questions.push({ id: id(), ama_id: ama, user_id: 'riya@demo.roar', name: 'Dr. Riya Sharma', question: 'How early should I contact a host department for the ESO fellowship?', answer: 'Six to nine months before the deadline. Hosts need time to agree a training plan with you.', answered_at: t(1), hidden: false, created_at: t(2) });
@@ -956,21 +955,18 @@
   async function cgroups() {
     const [gs, counts, mine] = await Promise.all([D.cgroups(), D.groupCounts(), D.myCGroups()]);
     const card = g => `<a class="panel glass x-card" href="#community/group/${esc(g.slug)}"><div class="x-meta">${mine.has(g.slug) ? tag('Joined', 'tag-ok') : ''}${tag((counts[g.slug] || 0) + ' ' + ((counts[g.slug] || 0) === 1 ? 'member' : 'members'))}</div><h3>${esc(g.name)}</h3>${g.description ? `<p class="muted x-small">${esc(g.description)}</p>` : ''}</a>`;
-    const sigs = gs.filter(g => g.kind === 'sig'), chapters = gs.filter(g => g.kind === 'chapter').sort((a, b) => (counts[b.slug] || 0) - (counts[a.slug] || 0) || a.name.localeCompare(b.name));
-    const myState = member && member.state;
-    page('community', 'groups', head('Community', 'Groups and chapters', 'Special interest groups for each area of radiation oncology, and a chapter for every state. Join the ones you care about; each has its own discussion.') +
-      `<h2 class="x-h">Special interest groups</h2><div class="x-grid">${sigs.map(card).join('')}</div>
-      <h2 class="x-h">State chapters</h2>${myState ? `<p>Your state: <a href="#community/group/chapter-${esc(slug(myState))}">${esc(myState)} chapter →</a></p>` : ''}
-      <div class="x-grid">${chapters.map(card).join('') || '<div class="card empty-state">Chapters will be opened soon.</div>'}</div>`);
+    const sigs = gs.filter(g => g.kind === 'sig');
+    page('community', 'groups', head('Community', 'Special interest groups', 'A group for each area of radiation oncology. Join the ones you care about; each has its own discussion.') +
+      `<div class="x-grid">${sigs.map(card).join('') || '<div class="card empty-state">Groups will be opened soon.</div>'}</div>`);
   }
 
   async function cgroup(sl) {
     const [gs, counts, mine] = await Promise.all([D.cgroups(), D.groupCounts(), D.myCGroups()]);
-    const g = gs.find(x => x.slug === sl);
+    const g = gs.find(x => x.slug === sl && x.kind === 'sig');
     if (!g) return page('community', 'group', '<div class="card empty-state">That group was not found. <a href="#community/groups">All groups</a></div>');
     const [posts, prof] = await Promise.all([D.groupPosts(g), g.kind === 'chapter' ? D.myProfile() : null]);
     const joined = mine.has(sl);
-    page('community', 'group', `<p class="x-back"><a href="#community/groups">← Groups and chapters</a></p>
+    page('community', 'group', `<p class="x-back"><a href="#community/groups">← All groups</a></p>
       ${head(g.kind === 'sig' ? 'Special interest group' : 'State chapter', esc(g.name), esc(g.description || ''))}
       <div class="x-two"><div>
         ${g.kind === 'chapter' ? (prof ? `<form class="panel glass pform" id="ch-post"><h2>Post to the ${esc(g.state)} chapter</h2><div class="row one"><div><label for="ch-t">Title (optional)</label><input id="ch-t" maxlength="200"></div></div><div class="row one"><div><label for="ch-b">Message</label><textarea id="ch-b" required maxlength="10000" rows="4" placeholder="Local events, teaching, study groups, travel to conferences…"></textarea></div></div><p class="hint">Never post anything that could identify a patient.</p><button class="btn btn-primary small">Post</button></form>`

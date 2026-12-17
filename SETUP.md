@@ -279,7 +279,17 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
 - **Answers and replies:** comments are threaded, so you can reply to a reply. They can be voted up or down. On a question, the person who asked can mark one answer as **accepted**.
 - **Stories:** a photo with a caption that disappears after 24 hours. They appear in a row at the top of Home, and on the person's profile picture.
 - **Explore:** search people, posts and hashtags, browse the topics, and see trending hashtags and recent photos. Each topic has its own page with Hot, New and Top sorting.
-- **Notifications:** likes, comments, replies, mentions, quotes, new followers and accepted answers. They're created by the database itself, so nobody can fake one.
+- **Reposts and editing:** the quote button offers **Repost** (shares the post with your followers; it shows in their Following feed as "Name reposted") or **Quote post**. You can edit your own post's text, title, link and topic; it then shows "edited". Photos and polls can't be changed after posting.
+- **Messages** (`#community/messages`): private chats, like Instagram or WhatsApp.
+  - One-to-one chats and **group chats** of up to 50 people. The person who starts a group is its admin and can rename it, add or remove people and make others admins. Anyone can leave.
+  - Send text, a **photo**, or a **post** from the feed (the paper-plane button on any post). Reply to a message, react with an emoji, edit it for 15 minutes, or delete it for everyone.
+  - Chats show **Seen**, a typing indicator and unread counts, and new messages arrive live.
+  - **Requests:** a chat from someone you don't follow arrives under Requests. They don't know you've seen it until you accept or reply.
+  - **Who can message you** (in your Community profile settings): any member, only people you follow, or no one.
+  - **Mute** a chat, or **delete chat for me** (the other person keeps their copy).
+  - **Privacy:** only the people in a chat can read it. The Founders' Council can't. Photos go to a private storage bucket (`dm`) that only the chat's members can open. Reporting a message sends the Council a copy of that one message.
+- **Block and mute** (a post's ⋯ menu or a profile's ⋯ button): blocking stops someone following you, messaging you, commenting on your posts or reposting them, removes any follows between you, and hides their posts from you. Muting quietly hides someone's posts and notifications; they aren't told.
+- **Notifications:** likes, comments, replies, mentions, quotes, reposts, new followers and accepted answers. They're created by the database itself, so nobody can fake one.
 - **Privacy:**
   - Photos are resized in the browser and their location data is removed before upload. They're kept in a private storage bucket (`community`) that only signed-in accounts can read.
   - Poll votes are secret: people see only the totals.
@@ -291,7 +301,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 20. If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 23 (PART 23 adds messages, reposts, blocking and muting). If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
 
 ## Renewals, receipts, invites and the card (schema PART 19)
 - **Renewal reminders:** annual members get an email 30 days and 7 days before their membership ends, and on the day. A daily job sends them at 08:00 IST (Supabase's pg_cron; if it isn't on, open **Reports** in the console and click **Send due reminders now**).
@@ -317,8 +327,8 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
 - **ROAR Passport** (console → Observerships): add host centres; members apply in My ROAR. Changing an application's status emails the applicant.
 - **Department reviews** (console → Department reviews): every review waits for a founder. Publish reviews about training; hide any that name a person or patient. Founders can't see who wrote a review. Comments show only once a department has 3 reviews.
 
-## Community groups, chapters and experts (schema PART 20)
-- **Groups and chapters** (console → Groups & chapters): 10 interest groups and a chapter for each state and union territory are created by the schema. Interest groups use a Community topic for their feed; chapters have their own posts. Add the leads' names.
+## Community groups and experts (schema PART 20)
+- **Interest groups** (console → Interest groups): 10 special interest groups are created by the schema. Each uses a Community topic for its feed. Add the leads' names. (State chapters were withdrawn in PART 23.)
 - **Ask an expert** (console → Ask an expert): create a session with opening and closing times. Members ask and vote while it is open; click "Questions" to enter the expert's answers. The person who asked is emailed when it's answered.
 - **Member directory:** members choose to be listed from the directory page; only listed members appear.
 

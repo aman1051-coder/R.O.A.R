@@ -3160,11 +3160,7 @@ $$;
 revoke execute on function public.council_report(date, date) from public, anon;
 grant execute on function public.council_report(date, date) to authenticated;
 
--- A chapter for every state and union territory (PART 20, continued)
-insert into public.groups (slug, kind, name, state)
-select rtrim(left('chapter-' || trim(both '-' from regexp_replace(replace(lower(s), '&', 'and'), '[^a-z0-9]+', '-', 'g')), 40), '-'), 'chapter', s || ' chapter', s
-from unnest(array['Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal']) s
-on conflict (slug) do nothing;
+-- (State chapters were seeded here; they were withdrawn in PART 23.)
 
 -- =====================================================================
 -- PART 21: Members only (no free accounts); founders are members
@@ -3390,3 +3386,503 @@ begin
   if new.plan = 'founding' and old.plan <> 'founding' then new.plan := old.plan; end if;
   return new;
 end $$;
+
+-- ======================================================================================
+-- PART 23: Community messages, blocking, muting and reposts (2026-12-17)
+--   * Private messages: one-to-one chats and group chats, with photos, shared posts, replies,
+--     reactions, read status and message requests. Only the people in a chat can read it;
+--     the Founders' Council cannot. A member can report a message: the report keeps a copy of
+--     that one message so the Council can act on it.
+--   * Who can message you: everyone, only people you follow, or nobody (profiles.dm_policy).
+--   * Blocking stops follows, comments on your posts, messages and notifications both ways.
+--     Muting hides someone's posts and notifications from you; they aren't told.
+--   * Reposts, with a notification to the author.
+--   Safe to run again.
+-- ======================================================================================
+
+alter table public.profiles add column if not exists dm_policy text not null default 'everyone';
+do $$ begin
+  alter table public.profiles add constraint profiles_dm_policy_check check (dm_policy in ('everyone', 'following', 'nobody'));
+exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------- blocking and muting
+create table if not exists public.user_blocks (
+  blocker_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  blocked_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+create table if not exists public.user_mutes (
+  muter_id   uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  muted_id   uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (muter_id, muted_id),
+  check (muter_id <> muted_id)
+);
+alter table public.user_blocks enable row level security;
+alter table public.user_mutes  enable row level security;
+drop policy if exists blocks_own on public.user_blocks;
+drop policy if exists mutes_own  on public.user_mutes;
+create policy blocks_own on public.user_blocks for all to authenticated using (blocker_id = auth.uid()) with check (blocker_id = auth.uid() and public.can_learn());
+create policy mutes_own  on public.user_mutes  for all to authenticated using (muter_id = auth.uid())   with check (muter_id = auth.uid() and public.can_learn());
+
+create or replace function public.blocks_between(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.user_blocks where (blocker_id = a and blocked_id = b) or (blocker_id = b and blocked_id = a))
+$$;
+revoke all on function public.blocks_between(uuid, uuid) from public, anon, authenticated;
+-- For the signed-in user: is there a block either way between me and p_other?
+create or replace function public.blocked_with(p_other uuid) returns boolean
+language sql stable security definer set search_path = public as $$ select public.blocks_between(auth.uid(), p_other) $$;
+revoke all on function public.blocked_with(uuid) from public, anon;
+grant execute on function public.blocked_with(uuid) to authenticated;
+
+-- Blocking someone ends follows in both directions
+create or replace function public.community_on_block() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.follows where (follower_id = new.blocker_id and followee_id = new.blocked_id) or (follower_id = new.blocked_id and followee_id = new.blocker_id);
+  return null;
+end $$;
+revoke execute on function public.community_on_block() from public, anon, authenticated;
+drop trigger if exists user_blocks_after on public.user_blocks;
+create trigger user_blocks_after after insert on public.user_blocks for each row execute function public.community_on_block();
+
+drop policy if exists follows_insert on public.follows;
+create policy follows_insert on public.follows for insert to authenticated with check (follower_id = auth.uid() and public.can_learn() and not public.blocked_with(followee_id));
+drop policy if exists comments_insert on public.comments;
+create policy comments_insert on public.comments for insert to authenticated with check (author_id = auth.uid() and public.can_learn()
+  and exists (select 1 from public.posts p where p.id = post_id and not p.hidden and not public.blocked_with(p.author_id)));
+
+-- No notifications between blocked people, or from people you have muted
+create or replace function public.community_notify(p_user uuid, p_actor uuid, p_kind text, p_post uuid, p_comment uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_user is null or p_user = p_actor then return; end if;
+  if p_actor is not null and (public.blocks_between(p_user, p_actor)
+      or exists (select 1 from public.user_mutes where muter_id = p_user and muted_id = p_actor)) then return; end if;
+  if p_kind in ('like', 'follow', 'repost') then   -- like, unlike, like again: one notification
+    delete from public.notifications where user_id = p_user and actor_id = p_actor and kind = p_kind and post_id is not distinct from p_post;
+  end if;
+  insert into public.notifications (user_id, actor_id, kind, post_id, comment_id) values (p_user, p_actor, p_kind, p_post, p_comment);
+end $$;
+revoke execute on function public.community_notify(uuid, uuid, text, uuid, uuid) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- reposts
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('like', 'comment', 'reply', 'follow', 'mention', 'quote', 'accepted', 'repost'));
+
+create table if not exists public.reposts (
+  user_id    uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  post_id    uuid not null references public.posts(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, post_id)
+);
+create index if not exists reposts_user_idx on public.reposts (user_id, created_at desc);
+create index if not exists reposts_post_idx on public.reposts (post_id);
+alter table public.reposts enable row level security;
+drop policy if exists reposts_read   on public.reposts;
+drop policy if exists reposts_insert on public.reposts;
+drop policy if exists reposts_delete on public.reposts;
+create policy reposts_read   on public.reposts for select to authenticated using (public.can_learn());
+create policy reposts_insert on public.reposts for insert to authenticated with check (user_id = auth.uid() and public.can_learn()
+  and exists (select 1 from public.posts p where p.id = post_id and not p.hidden and not public.blocked_with(p.author_id)));
+create policy reposts_delete on public.reposts for delete to authenticated using (user_id = auth.uid());
+
+create or replace function public.community_on_repost() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_at := now();
+  perform public.community_notify((select author_id from public.posts where id = new.post_id), new.user_id, 'repost', new.post_id, null);
+  return new;
+end $$;
+revoke execute on function public.community_on_repost() from public, anon, authenticated;
+drop trigger if exists reposts_notify on public.reposts;
+create trigger reposts_notify before insert on public.reposts for each row execute function public.community_on_repost();
+
+-- ---------------------------------------------------------------- conversations and messages
+create table if not exists public.conversations (
+  id              uuid primary key default gen_random_uuid(),
+  is_group        boolean not null default false,
+  title           text check (char_length(title) between 1 and 80),
+  dm_key          text unique,                       -- one-to-one chats: both user ids, sorted, so a pair has one chat
+  created_by      uuid references public.profiles(id) on delete set null,
+  created_at      timestamptz not null default now(),
+  last_message_at timestamptz not null default now()
+);
+create table if not exists public.conversation_members (
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  user_id         uuid not null references public.profiles(id) on delete cascade,
+  role            text not null default 'member' check (role in ('admin', 'member')),
+  status          text not null default 'active' check (status in ('active', 'request')),   -- request: not yet accepted
+  muted           boolean not null default false,
+  last_read_at    timestamptz not null default now(),
+  cleared_at      timestamptz,                       -- "delete chat": hides messages up to this time, for you only
+  joined_at       timestamptz not null default now(),
+  primary key (conversation_id, user_id)
+);
+create index if not exists conversation_members_user_idx on public.conversation_members (user_id);
+create table if not exists public.dm_messages (
+  id              uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  sender_id       uuid default auth.uid() references public.profiles(id) on delete set null,
+  kind            text not null default 'text' check (kind in ('text', 'system')),
+  body            text check (char_length(body) <= 4000),
+  image_path      text,
+  post_id         uuid references public.posts(id) on delete set null,
+  reply_to        uuid references public.dm_messages(id) on delete set null,
+  created_at      timestamptz not null default now(),
+  edited_at       timestamptz,
+  deleted         boolean not null default false,
+  check (deleted or kind = 'system' or char_length(coalesce(body, '')) > 0 or image_path is not null or post_id is not null)
+);
+create index if not exists dm_messages_conv_idx on public.dm_messages (conversation_id, created_at desc);
+create table if not exists public.dm_reactions (
+  message_id uuid not null references public.dm_messages(id) on delete cascade,
+  user_id    uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  emoji      text not null check (emoji in ('👍', '❤️', '😂', '😮', '🙏', '✅')),
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id)
+);
+alter table public.conversations        enable row level security;
+alter table public.conversation_members enable row level security;
+alter table public.dm_messages             enable row level security;
+alter table public.dm_reactions    enable row level security;
+
+create or replace function public.in_conversation(p_conv uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.conversation_members where conversation_id = p_conv and user_id = auth.uid())
+$$;
+-- A message is visible to the people in its chat, except what they cleared with "delete chat"
+create or replace function public.message_visible(p_conv uuid, p_at timestamptz) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.conversation_members where conversation_id = p_conv and user_id = auth.uid()
+    and (cleared_at is null or p_at > cleared_at))
+$$;
+-- You can write in a chat you belong to, unless it is a one-to-one chat with someone you blocked or who blocked you
+create or replace function public.can_message(p_conv uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.can_learn() and public.in_conversation(p_conv)
+    and not exists (select 1 from public.conversations c join public.conversation_members m on m.conversation_id = c.id
+      where c.id = p_conv and not c.is_group and m.user_id <> auth.uid() and public.blocks_between(auth.uid(), m.user_id))
+$$;
+revoke all on function public.in_conversation(uuid) from public, anon;
+revoke all on function public.message_visible(uuid, timestamptz) from public, anon;
+revoke all on function public.can_message(uuid) from public, anon;
+grant execute on function public.in_conversation(uuid), public.message_visible(uuid, timestamptz), public.can_message(uuid) to authenticated;
+
+-- A reply must quote a message from the same chat
+create or replace function public.dm_reply_ok(p_conv uuid, p_reply uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_reply is null or exists (select 1 from public.dm_messages where id = p_reply and conversation_id = p_conv)
+$$;
+revoke all on function public.dm_reply_ok(uuid, uuid) from public, anon;
+grant execute on function public.dm_reply_ok(uuid, uuid) to authenticated;
+
+-- Chats and memberships change only through the functions below
+drop policy if exists conv_read on public.conversations;
+create policy conv_read on public.conversations for select to authenticated using (public.in_conversation(id));
+drop policy if exists convm_read  on public.conversation_members;
+drop policy if exists convm_leave on public.conversation_members;
+create policy convm_read on public.conversation_members for select to authenticated using (public.in_conversation(conversation_id));
+
+drop policy if exists dm_msg_read   on public.dm_messages;
+drop policy if exists dm_msg_insert on public.dm_messages;
+drop policy if exists dm_msg_update on public.dm_messages;
+create policy dm_msg_read on public.dm_messages for select to authenticated using (public.message_visible(conversation_id, created_at));
+create policy dm_msg_insert on public.dm_messages for insert to authenticated with check (
+  sender_id = auth.uid() and kind = 'text' and not deleted and public.can_message(conversation_id)
+  and (image_path is null or image_path like conversation_id::text || '/' || auth.uid()::text || '/%')
+  and (post_id is null or exists (select 1 from public.posts p where p.id = post_id and not p.hidden))
+  and public.dm_reply_ok(conversation_id, reply_to));
+create policy dm_msg_update on public.dm_messages for update to authenticated using (sender_id = auth.uid() and kind = 'text') with check (sender_id = auth.uid());
+
+drop policy if exists dm_react_read   on public.dm_reactions;
+drop policy if exists dm_react_write  on public.dm_reactions;
+drop policy if exists dm_react_change on public.dm_reactions;
+drop policy if exists dm_react_delete on public.dm_reactions;
+create policy dm_react_read on public.dm_reactions for select to authenticated
+  using (exists (select 1 from public.dm_messages m where m.id = message_id and public.in_conversation(m.conversation_id)));
+create policy dm_react_write on public.dm_reactions for insert to authenticated with check (user_id = auth.uid()
+  and exists (select 1 from public.dm_messages m where m.id = message_id and not m.deleted and m.kind = 'text' and public.can_message(m.conversation_id)));
+create policy dm_react_change on public.dm_reactions for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy dm_react_delete on public.dm_reactions for delete to authenticated using (user_id = auth.uid());
+
+-- New messages: server time, a flood limit, and the chat moves to the top of everyone's list
+create or replace function public.dm_messages_before() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := clock_timestamp(); new.edited_at := null;
+    if new.kind = 'text' and (select count(*) from public.dm_messages where sender_id = new.sender_id and created_at > now() - interval '1 minute') >= 30 then
+      raise exception 'You are sending messages too quickly. Wait a minute and try again.';
+    end if;
+    return new;
+  end if;
+  -- Updates: you can edit the text for 15 minutes, or delete the message (it shows as deleted)
+  if old.deleted then raise exception 'This message was deleted'; end if;
+  new.conversation_id := old.conversation_id; new.sender_id := old.sender_id; new.kind := old.kind;
+  new.created_at := old.created_at; new.reply_to := old.reply_to;
+  if new.deleted then
+    new.body := null; new.image_path := null; new.post_id := null; new.edited_at := old.edited_at;
+  else
+    new.image_path := old.image_path; new.post_id := old.post_id;
+    if new.body is distinct from old.body then
+      if old.created_at < now() - interval '15 minutes' then raise exception 'Messages can be edited for 15 minutes after sending'; end if;
+      new.edited_at := now();
+    else new.edited_at := old.edited_at; end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.dm_messages_after() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.conversations set last_message_at = new.created_at where id = new.conversation_id;
+  if new.kind = 'text' then   -- writing in a chat accepts it and marks it read for you
+    update public.conversation_members set last_read_at = new.created_at, status = 'active'
+      where conversation_id = new.conversation_id and user_id = new.sender_id;
+  end if;
+  return null;
+end $$;
+revoke execute on function public.dm_messages_before() from public, anon, authenticated;
+revoke execute on function public.dm_messages_after() from public, anon, authenticated;
+drop trigger if exists dm_messages_before on public.dm_messages;
+create trigger dm_messages_before before insert or update on public.dm_messages for each row execute function public.dm_messages_before();
+drop trigger if exists dm_messages_after on public.dm_messages;
+create trigger dm_messages_after after insert on public.dm_messages for each row execute function public.dm_messages_after();
+
+-- Whether p_from may start a chat with (or add to a group) p_to
+create or replace function public.dm_allowed(p_from uuid, p_to uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when not exists (select 1 from public.profiles where id = p_to) then 'That person is not on ROAR Community.'
+    when public.blocks_between(p_from, p_to) then 'You can''t message this person.'
+    when (select dm_policy from public.profiles where id = p_to) = 'nobody' then 'This person has turned off new messages.'
+    when (select dm_policy from public.profiles where id = p_to) = 'following'
+      and not exists (select 1 from public.follows where follower_id = p_to and followee_id = p_from) then 'This person only accepts messages from people they follow.'
+    else null end
+$$;
+revoke all on function public.dm_allowed(uuid, uuid) from public, anon, authenticated;
+
+create or replace function public.dm_system(p_conv uuid, p_text text) returns void
+language sql security definer set search_path = public as $$
+  insert into public.dm_messages (conversation_id, sender_id, kind, body) values (p_conv, auth.uid(), 'system', left(p_text, 4000))
+$$;
+revoke all on function public.dm_system(uuid, text) from public, anon, authenticated;
+
+create or replace function public.dm_me() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.can_learn() then raise exception 'Only ROAR members can use messages.'; end if;
+  if not exists (select 1 from public.profiles where id = auth.uid()) then raise exception 'Set up your Community profile first.'; end if;
+  return auth.uid();
+end $$;
+revoke all on function public.dm_me() from public, anon, authenticated;
+
+-- Open (or find) the one-to-one chat with p_user. A chat from someone they don't follow arrives as a request.
+create or replace function public.dm_open(p_user uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.dm_me(); k text; cid uuid; why text;
+begin
+  if p_user = me then raise exception 'You can''t message yourself.'; end if;
+  k := least(me::text, p_user::text) || ':' || greatest(me::text, p_user::text);
+  select id into cid from public.conversations where dm_key = k;
+  if cid is not null then
+    if public.blocks_between(me, p_user) then raise exception 'You can''t message this person.'; end if;
+    return cid;
+  end if;
+  why := public.dm_allowed(me, p_user);
+  if why is not null then raise exception '%', why; end if;
+  insert into public.conversations (is_group, dm_key, created_by) values (false, k, me) returning id into cid;
+  insert into public.conversation_members (conversation_id, user_id, role) values (cid, me, 'admin');
+  insert into public.conversation_members (conversation_id, user_id, status, last_read_at)
+    values (cid, p_user, case when exists (select 1 from public.follows where follower_id = p_user and followee_id = me) then 'active' else 'request' end, '-infinity');
+  return cid;
+end $$;
+
+create or replace function public.dm_add(p_conv uuid, p_users uuid[]) returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.dm_me(); u uuid; why text; n int := 0; names text := '';
+begin
+  if not exists (select 1 from public.conversations where id = p_conv and is_group) then raise exception 'That group was not found.'; end if;
+  if not exists (select 1 from public.conversation_members where conversation_id = p_conv and user_id = me and role = 'admin') then
+    raise exception 'Only group admins can add people.'; end if;
+  if (select count(*) from public.conversation_members where conversation_id = p_conv) + coalesce(array_length(p_users, 1), 0) > 50 then
+    raise exception 'A group can have up to 50 people.'; end if;
+  foreach u in array coalesce(p_users, '{}') loop
+    continue when u = me or exists (select 1 from public.conversation_members where conversation_id = p_conv and user_id = u);
+    why := public.dm_allowed(me, u);
+    if why is not null then raise exception '% (%)', why, (select display_name from public.profiles where id = u); end if;
+    insert into public.conversation_members (conversation_id, user_id, status, last_read_at)
+      values (p_conv, u, case when exists (select 1 from public.follows where follower_id = u and followee_id = me) then 'active' else 'request' end, '-infinity');
+    names := names || case when n > 0 then ', ' else '' end || (select display_name from public.profiles where id = u);
+    n := n + 1;
+  end loop;
+  if n > 0 then perform public.dm_system(p_conv, (select display_name from public.profiles where id = me) || ' added ' || names); end if;
+  return n;
+end $$;
+
+create or replace function public.dm_group(p_title text, p_users uuid[]) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.dm_me(); cid uuid; t text := btrim(coalesce(p_title, ''));
+begin
+  if char_length(t) not between 1 and 80 then raise exception 'Give the group a name (up to 80 characters).'; end if;
+  if coalesce(array_length(p_users, 1), 0) < 1 then raise exception 'Add at least one person.'; end if;
+  insert into public.conversations (is_group, title, created_by) values (true, t, me) returning id into cid;
+  insert into public.conversation_members (conversation_id, user_id, role) values (cid, me, 'admin');
+  perform public.dm_system(cid, (select display_name from public.profiles where id = me) || ' created the group "' || t || '"');
+  perform public.dm_add(cid, p_users);
+  return cid;
+end $$;
+
+create or replace function public.dm_rename(p_conv uuid, p_title text) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.dm_me(); t text := btrim(coalesce(p_title, ''));
+begin
+  if char_length(t) not between 1 and 80 then raise exception 'Give the group a name (up to 80 characters).'; end if;
+  if not exists (select 1 from public.conversations c join public.conversation_members m on m.conversation_id = c.id
+    where c.id = p_conv and c.is_group and m.user_id = me) then raise exception 'That group was not found.'; end if;
+  update public.conversations set title = t where id = p_conv;
+  perform public.dm_system(p_conv, (select display_name from public.profiles where id = me) || ' renamed the group "' || t || '"');
+end $$;
+
+-- Admins remove people or make them admins; anyone can leave. The longest-standing member takes over if the last admin leaves.
+create or replace function public.dm_member(p_conv uuid, p_user uuid, p_action text) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.dm_me(); nm text := (select display_name from public.profiles where id = p_user);
+begin
+  if not exists (select 1 from public.conversations where id = p_conv and is_group) then raise exception 'That group was not found.'; end if;
+  if p_action = 'leave' then
+    if p_user <> me then raise exception 'You can only leave for yourself.'; end if;
+    delete from public.conversation_members where conversation_id = p_conv and user_id = me;
+    if not exists (select 1 from public.conversation_members where conversation_id = p_conv) then
+      delete from public.conversations where id = p_conv; return;
+    end if;
+    if not exists (select 1 from public.conversation_members where conversation_id = p_conv and role = 'admin') then
+      update public.conversation_members set role = 'admin' where conversation_id = p_conv
+        and user_id = (select user_id from public.conversation_members where conversation_id = p_conv order by joined_at limit 1);
+    end if;
+    perform public.dm_system(p_conv, nm || ' left the group');
+    return;
+  end if;
+  if not exists (select 1 from public.conversation_members where conversation_id = p_conv and user_id = me and role = 'admin') then
+    raise exception 'Only group admins can do that.'; end if;
+  if p_action = 'remove' and p_user <> me then
+    delete from public.conversation_members where conversation_id = p_conv and user_id = p_user;
+    if found then perform public.dm_system(p_conv, (select display_name from public.profiles where id = me) || ' removed ' || nm); end if;
+  elsif p_action = 'admin' then
+    update public.conversation_members set role = 'admin' where conversation_id = p_conv and user_id = p_user;
+    if found then perform public.dm_system(p_conv, nm || ' is now an admin'); end if;
+  else raise exception 'Unknown action'; end if;
+end $$;
+
+-- Your own settings for a chat: read, mute, accept a request, or clear it from your list
+create or replace function public.dm_set(p_conv uuid, p_action text) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if not public.in_conversation(p_conv) then raise exception 'That chat was not found.'; end if;
+  update public.conversation_members set
+    last_read_at = case when p_action = 'read' then now() else last_read_at end,
+    muted        = case when p_action = 'mute' then true when p_action = 'unmute' then false else muted end,
+    status       = case when p_action = 'accept' then 'active' else status end,
+    cleared_at   = case when p_action = 'clear' then now() else cleared_at end
+  where conversation_id = p_conv and user_id = me;
+end $$;
+
+-- Your chats, newest first, with the last message, unread count and the people in each (one call for the inbox)
+create or replace function public.dm_inbox() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by x->>'last_message_at' desc), '[]'::jsonb) from (
+    select jsonb_build_object(
+      'id', c.id, 'is_group', c.is_group, 'title', c.title, 'last_message_at', c.last_message_at,
+      'status', me.status, 'muted', me.muted, 'role', me.role, 'last_read_at', me.last_read_at,
+      'unread', (select count(*) from public.dm_messages m where m.conversation_id = c.id and m.created_at > me.last_read_at
+                   and m.created_at > coalesce(me.cleared_at, '-infinity') and m.sender_id is distinct from auth.uid() and m.kind = 'text' and not m.deleted),
+      'last', (select jsonb_build_object('id', m.id, 'kind', m.kind, 'body', left(m.body, 140), 'sender_id', m.sender_id, 'deleted', m.deleted,
+                 'image', m.image_path is not null, 'post', m.post_id is not null, 'created_at', m.created_at)
+               from public.dm_messages m where m.conversation_id = c.id and m.created_at > coalesce(me.cleared_at, '-infinity') order by m.created_at desc limit 1),
+      'n', (select count(*) from public.conversation_members x where x.conversation_id = c.id),
+      'members', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'username', p.username, 'display_name', p.display_name,
+                    'avatar_path', p.avatar_path, 'role', x.role, 'last_read_at', x.last_read_at) order by x.joined_at), '[]')
+                  from public.conversation_members x join public.profiles p on p.id = x.user_id where x.conversation_id = c.id)
+    ) x
+    from public.conversation_members me join public.conversations c on c.id = me.conversation_id
+    where me.user_id = auth.uid() and public.can_learn()
+      and exists (select 1 from public.dm_messages m where m.conversation_id = c.id and m.created_at > coalesce(me.cleared_at, '-infinity'))
+  ) s
+$$;
+-- The red number on "Messages": chats with unread messages (not muted), and waiting requests
+create or replace function public.dm_unread() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'chats', count(*) filter (where me.status = 'active' and not me.muted and exists (select 1 from public.dm_messages m where m.conversation_id = me.conversation_id
+      and m.created_at > me.last_read_at and m.created_at > coalesce(me.cleared_at, '-infinity') and m.sender_id is distinct from auth.uid() and m.kind = 'text' and not m.deleted)),
+    'requests', count(*) filter (where me.status = 'request' and exists (select 1 from public.dm_messages m where m.conversation_id = me.conversation_id
+      and m.created_at > coalesce(me.cleared_at, '-infinity') and m.kind = 'text')))
+  from public.conversation_members me where me.user_id = auth.uid() and public.can_learn()
+$$;
+revoke all on function public.dm_open(uuid), public.dm_add(uuid, uuid[]), public.dm_group(text, uuid[]), public.dm_rename(uuid, text),
+  public.dm_member(uuid, uuid, text), public.dm_set(uuid, text), public.dm_inbox(), public.dm_unread() from public, anon;
+grant execute on function public.dm_open(uuid), public.dm_add(uuid, uuid[]), public.dm_group(text, uuid[]), public.dm_rename(uuid, text),
+  public.dm_member(uuid, uuid, text), public.dm_set(uuid, text), public.dm_inbox(), public.dm_unread() to authenticated;
+
+-- Reporting a message: the report keeps a copy of that message for the Founders' Council (they can't open the chat)
+alter table public.post_reports add column if not exists message_id uuid references public.dm_messages(id) on delete set null;
+alter table public.post_reports add column if not exists excerpt text check (char_length(excerpt) <= 4000);
+alter table public.post_reports drop constraint if exists post_reports_check;
+alter table public.post_reports drop constraint if exists post_reports_target;
+alter table public.post_reports add constraint post_reports_target check (post_id is not null or comment_id is not null or message_id is not null or excerpt is not null);
+drop policy if exists reports_insert on public.post_reports;
+create policy reports_insert on public.post_reports for insert to authenticated with check (reporter_id = auth.uid() and status = 'open' and public.can_learn() and message_id is null and excerpt is null);
+
+create or replace function public.dm_report(p_message uuid, p_reason text, p_details text) returns void
+language plpgsql security definer set search_path = public as $$
+declare m public.dm_messages;
+begin
+  perform public.dm_me();
+  select * into m from public.dm_messages where id = p_message;
+  if m.id is null or not public.message_visible(m.conversation_id, m.created_at) then raise exception 'That message was not found.'; end if;
+  if m.sender_id = auth.uid() or m.kind <> 'text' then raise exception 'You can only report messages from other people.'; end if;
+  insert into public.post_reports (message_id, excerpt, reporter_id, reason, details)
+    values (m.id, coalesce(nullif(m.body, ''), case when m.image_path is not null then '[photo]' when m.post_id is not null then '[shared post]' else '' end)
+      || ' (from ' || coalesce((select display_name || ' @' || username from public.profiles where id = m.sender_id), 'a former member') || ')',
+      auth.uid(), p_reason, left(p_details, 1000));
+end $$;
+revoke all on function public.dm_report(uuid, text, text) from public, anon;
+grant execute on function public.dm_report(uuid, text, text) to authenticated;
+
+-- Photos in chats live in their own private bucket, readable only by the people in that chat: <chat id>/<sender id>/<file>
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('dm', 'dm', false, 3145728, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+create or replace function public.dm_file_ok(p_name text, p_write boolean) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare parts text[] := string_to_array(p_name, '/');
+begin
+  if coalesce(array_length(parts, 1), 0) <> 3 or parts[1] !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
+  if p_write then return parts[2] = auth.uid()::text and public.can_message(parts[1]::uuid); end if;
+  return public.in_conversation(parts[1]::uuid);
+end $$;
+revoke all on function public.dm_file_ok(text, boolean) from public, anon;
+grant execute on function public.dm_file_ok(text, boolean) to authenticated;
+drop policy if exists dm_files_read   on storage.objects;
+drop policy if exists dm_files_insert on storage.objects;
+drop policy if exists dm_files_delete on storage.objects;
+create policy dm_files_read   on storage.objects for select to authenticated using (bucket_id = 'dm' and public.dm_file_ok(name, false));
+create policy dm_files_insert on storage.objects for insert to authenticated with check (bucket_id = 'dm' and public.dm_file_ok(name, true));
+create policy dm_files_delete on storage.objects for delete to authenticated using (bucket_id = 'dm' and split_part(name, '/', 2) = auth.uid()::text);
+
+-- New messages reach open chats straight away (Supabase Realtime applies the read rules above)
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.dm_messages; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+-- State chapters are withdrawn: Community keeps special interest groups only.
+-- Their memberships go with them (on delete cascade); any chapter posts stay in the main feed.
+delete from public.groups where kind = 'chapter';
+update public.posts set chapter = null where chapter is not null;

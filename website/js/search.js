@@ -60,7 +60,7 @@
     ['Pay and working-conditions survey', 'portal/#careers/pay', 'pay stipend salary survey anonymous working hours benchmark'],
     ['Observerships (ROAR Passport)', 'portal/#careers/passport', 'observership exchange passport visit centre department short stay'],
     ['Department reviews', 'portal/#careers/reviews', 'department reviews ratings training institutes residents anonymous'],
-    ['Interest groups and state chapters', 'portal/#community/groups', 'special interest groups SIG brachytherapy SBRT paediatrics head and neck state chapter local'],
+    ['Special interest groups', 'portal/#community/groups', 'special interest groups SIG brachytherapy SBRT paediatrics head and neck'],
     ['Ask an expert', 'portal/#community/ama', 'ask an expert AMA questions consultant answers'],
     ['Member directory', 'portal/#community/directory', 'member directory find members city state interest institution'],
     ['Invite a colleague', 'portal/#membership', 'invite refer referral colleague link'],

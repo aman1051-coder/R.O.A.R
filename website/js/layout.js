@@ -47,8 +47,8 @@
     { key: 'community', label: 'Community', href: 'community.html', pages: ['community'],
       blurb: ['ROAR Community', 'Questions, cases and discussion with residents and consultants across India.', 'community.html', 'What it is for'],
       cols: [
-        ['Community', [['About Community', 'community.html', 'What you can do there'], ['Groups and chapters', 'community.html#members-community', 'Interest groups and states']]],
-        ['For members', [['Feed', 'portal/#community', 'Posts, cases and polls'], ['Groups and chapters', 'portal/#community/groups', 'Join yours'], ['Ask an expert', 'portal/#community/ama', 'Questions to consultants'], ['Member directory', 'portal/#community/directory', 'Find colleagues']]],
+        ['Community', [['About Community', 'community.html', 'What you can do there'], ['Interest groups', 'community.html#members-community', 'One for each area of practice']]],
+        ['For members', [['Feed', 'portal/#community', 'Posts, cases and polls'], ['Interest groups', 'portal/#community/groups', 'Join yours'], ['Ask an expert', 'portal/#community/ama', 'Questions to consultants'], ['Member directory', 'portal/#community/directory', 'Find colleagues']]],
       ] },
   ];
   NAV.forEach(n => { n.items = n.cols.flatMap(c => c[1]); });

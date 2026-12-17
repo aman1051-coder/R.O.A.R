@@ -183,12 +183,11 @@
 
   // ---------------------------------------------------------------- Groups and chapters, Ask an expert
   C.register('groups', () => crudView({
-    table: 'groups', key: 'slug', order: ['kind'], eyebrow: 'Community', title: 'Groups and chapters',
-    intro: 'Special interest groups use a Community topic for their feed; state chapters have their own posts. Appoint leads by adding their names.',
+    table: 'groups', key: 'slug', order: ['kind'], eyebrow: 'Community', title: 'Special interest groups',
+    intro: 'Each group uses a Community topic for its feed. Appoint leads by adding their names.',
     columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Kind', fmt: v => v === 'sig' ? 'Interest group' : 'State chapter' }, { key: 'leads', label: 'Leads' }],
-    filters: [{ key: 'kind', label: 'kind', options: ['sig', 'chapter'] }],
-    fields: [{ key: 'slug', label: 'Short name for the address (a-z, 0-9, -)', required: true }, { key: 'kind', label: 'Kind', type: 'select', options: [['sig', 'Special interest group'], ['chapter', 'State chapter']] },
-      { key: 'name', label: 'Name', required: true, full: true }, { key: 'topic', label: 'Community topic (interest groups)', hint: 'e.g. breast, gynae, sbrt, physics' }, { key: 'state', label: 'State (chapters)' },
+        fields: [{ key: 'slug', label: 'Short name for the address (a-z, 0-9, -)', required: true }, { key: 'kind', label: 'Kind', type: 'select', options: [['sig', 'Special interest group']] },
+      { key: 'name', label: 'Name', required: true, full: true }, { key: 'topic', label: 'Community topic (interest groups)', hint: 'e.g. breast, gynae, sbrt, physics' },
       { key: 'leads', label: 'Leads', full: true }, { key: 'description', label: 'Description', type: 'textarea', rows: 3 }],
     defaults: { kind: 'sig' }, addLabel: 'Add a group', editTitle: r => r.name,
   }));

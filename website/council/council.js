@@ -445,7 +445,7 @@
     ['members', 'Members'], ['help', 'Career help'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls'], ['community', 'Community'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'],
     ['section:Programmes'],
     ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'],
-    ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['groups', 'Groups & chapters'], ['ama', 'Ask an expert'],
+    ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['groups', 'Interest groups'], ['ama', 'Ask an expert'],
     ['digest', 'Quarterly digest'], ['bulk', 'Email members'], ['outbox', 'Email outbox'],
     ['section:Public website'],
     ['inbox', 'Inbox'], ['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'],
