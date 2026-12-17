@@ -463,7 +463,7 @@
   }
   // Requirements that are not already covered by a standard step (the host agreement is its own step).
   const extraNeeds = f => (f && f.needs || []).filter(x => !(f.docs.includes('host') && /\bhost\b/i.test(x)) && !(f.docs.includes('english') && /IELTS|OET|English/i.test(x)));
-  const isAbroad = f => f.region !== 'India' || /abroad|USA|Kingdom/.test(f.country);
+  const isAbroad = f => f.country !== 'India';
   function icsDownload(title, date, url) {
     const d = date.replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
     const clean = s => String(s).replace(/[,;\\]/g, m => '\\' + m).replace(/\n/g, '\\n');
@@ -475,83 +475,108 @@
     a.download = 'roar-deadline.ics'; document.body.appendChild(a); a.click(); a.remove();
   }
 
-  const FS = { q: '', region: '', country: '', kind: '', topic: '', funding: '', when: '', sort: 'deadline', view: 'cards' };
-  async function fellowships() {
+  const FS = { q: '', country: '', kind: '', topic: '', funding: '', when: '', sort: 'country' };
+  const countrySlug = c => c.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+  const COUNTRY_ORDER = () => (FW.ORDER || []).filter(c => FW.list.some(f => f.country === c));
+  const isPaid = f => f.funding === 'Paid post' || f.funding === 'Funded';
+
+  // Directory: #careers/fellowships (countries), #careers/fellowships/all (combined list), #careers/fellowships/<country>
+  async function fellowships(arg) {
     const all = FW.list;
     const tracked = new Set(canLearn() ? (await D.apps()).map(a => a.fellowship_id).filter(Boolean) : []);
+    const countries = COUNTRY_ORDER();
+    const realCountries = countries.filter(c => c !== 'Across Europe');
+    const view = !arg ? 'countries' : arg === 'all' ? 'all' : 'country';
+    const country = view === 'country' ? countries.find(c => countrySlug(c) === arg) : null;
+    if (view === 'country' && !country) return page('careers', 'fellowships', '<div class="card empty-state">That country is not in the directory. <a href="#careers/fellowships">All countries</a></div>');
+    const trackTag = f => tracked.has(f.id) ? tag('Tracking', 'tag-warn') : '';
+    const tabs = `<div class="fw-tabs" role="tablist" aria-label="Directory view">
+        <a role="tab" href="#careers/fellowships" class="${view !== 'all' ? 'on' : ''}"${view !== 'all' ? ' aria-selected="true"' : ''}>By country</a>
+        <a role="tab" href="#careers/fellowships/all" class="${view === 'all' ? 'on' : ''}"${view === 'all' ? ' aria-selected="true"' : ''}>All fellowships <b>${all.length}</b></a></div>`;
+    const help = `<div class="panel glass"><h2>Applying?</h2><p>Open a fellowship and choose <b>Track this application</b>: ROAR builds a checklist for it, plans the dates back from the deadline and keeps your referees in one place. Use the <a href="#careers/templates">templates</a> for your statement, referee letters and emails to hosts, build your CV in the <a href="#careers/cv">CV builder</a>, and ask a <a href="#mentorship">ROAR mentor</a> to read your draft. Know a radiation oncology fellowship we have missed? Tell a Council member and we will add it.</p></div>`;
+
+    // ---------- Countries
+    if (view === 'countries') {
+      const soon = all.map(f => [f, nextInfo(f)]).filter(([, n]) => n.days >= 0 && n.days <= 365).sort((a, b) => a[1].sort - b[1].sort);
+      page('careers', 'fellowships', head('Careers', 'Radiation oncology fellowships', `${all.length} radiation oncology fellowships in India and ${realCountries.length - 1} other countries, with who can apply, what each one asks for and when it closes. Checked on ${fmt(FW.CHECKED)}; always confirm on the official page.`) + tabs +
+        `<div class="fw-stats"><div><b>${all.length}</b><span>fellowships</span></div><div><b>${realCountries.length}</b><span>countries</span></div><div><b>${all.filter(isPaid).length}</b><span>paid or funded</span></div><div><b>${soon.length}</b><span>closing in the next year</span></div></div>
+        <h2 class="fw-h2">Choose a country</h2>
+        <div class="fw-countries">${countries.map(c => {
+          const fs = all.filter(f => f.country === c), info = FW.COUNTRIES[c] || {};
+          const cities = [...new Set(fs.map(f => (f.city || '').split(/[,(]/)[0].trim()).filter(Boolean))].slice(0, 4);
+          return `<a class="fw-ctile" href="#careers/fellowships/${countrySlug(c)}">
+            <span class="fw-code" aria-hidden="true">${esc(info.code || c.slice(0, 2).toUpperCase())}</span>
+            <span class="fw-ctile-main"><b>${esc(c)}</b><span class="fw-ccount">${fs.length} ${fs.length === 1 ? 'fellowship' : 'fellowships'}${fs.filter(isPaid).length ? ' · ' + fs.filter(isPaid).length + ' paid or funded' : ''}</span>
+              <span class="fw-cblurb">${esc(info.blurb || '')}</span>
+              ${cities.length ? `<span class="fw-ccities">${cities.map(esc).join(' · ')}</span>` : ''}</span>
+            <span class="fw-arrow" aria-hidden="true">→</span></a>`;
+        }).join('')}</div>
+        ${soon.length ? `<h2 class="fw-h2">Closing in the next year</h2><div class="panel glass fw-soonlist">${soon.map(([f, n]) => `<a class="fw-row" href="#careers/fellowship/${esc(f.id)}"><span class="fw-row-name"><b>${esc(f.name)}</b><small>${esc(f.org)} · ${esc(f.country)}</small></span><span class="fw-dl ${n.cls}">${esc(n.short)}</span>${trackTag(f)}</a>`).join('')}</div>` : ''}
+        <p class="hint fw-legend"><span class="fw-dl fw-open">Closes</span> date published for the coming round · <span class="fw-dl fw-est">~ Month</span> expected, estimated from the last round · <span class="fw-dl fw-roll">Rolling</span> apply any time</p>` + help);
+      return;
+    }
+
+    // ---------- One country: every fellowship in full
+    if (view === 'country') {
+      const fs = all.filter(f => f.country === country).sort((a, b) => nextInfo(a).sort - nextInfo(b).sort || a.name.localeCompare(b.name));
+      const info = FW.COUNTRIES[country] || {};
+      const i = countries.indexOf(country), prev = countries[i - 1], next = countries[i + 1];
+      page('careers', 'fellowships', `<p class="x-back"><a href="#careers/fellowships">← All countries</a></p>
+        <div class="fw-chead"><span class="fw-code big" aria-hidden="true">${esc(info.code || '')}</span><div><span class="eyebrow">Radiation oncology fellowships</span><h1>${esc(country)}</h1><p class="lead">${fs.length} ${fs.length === 1 ? 'fellowship' : 'fellowships'}. ${esc(info.blurb || '')}</p></div></div>
+        ${(info.need || []).length ? `<div class="panel glass fw-need"><h2>${country === 'Across Europe' ? 'Before you apply' : 'Before you apply in ' + esc(country)}</h2><ul>${info.need.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${fs.length > 2 ? `<nav class="fw-jump" aria-label="Fellowships in ${esc(country)}">${fs.map(f => `<a href="#careers/fellowships/${countrySlug(country)}" data-jump="${esc(f.id)}">${esc(f.org.split(/[,(]/)[0].trim())}</a>`).join('')}</nav>` : ''}
+        ${fs.map(f => { const n = nextInfo(f); return `<article class="panel glass fw-entry" id="fw-${esc(f.id)}">
+          <div class="fw-entry-head"><div><div class="x-meta">${tag(f.kind)}${tag(f.funding, isPaid(f) ? 'tag-ok' : '')}${trackTag(f)}</div>
+            <h2>${esc(f.name)}</h2><p class="muted">${esc(f.org)}${f.city ? ' · ' + esc(f.city) : ''}</p></div>
+            <span class="fw-dl ${n.cls}">${esc(n.short)}</span></div>
+          <dl class="fw-kv"><div><dt>Duration</dt><dd>${esc(f.duration)}</dd></div><div><dt>Areas</dt><dd>${esc((f.topics || []).join(', '))}</dd></div><div><dt>Funding</dt><dd>${esc(f.money)}</dd></div></dl>
+          <div class="fw-cols"><div><h3>Who can apply</h3><p>${esc(f.who)}</p>${(f.needs || []).length ? `<h3>Key requirements</h3><ul>${f.needs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>
+            <div><h3>When</h3><p>${esc(f.cycle)}</p><h3>Documents</h3><p class="x-small">${esc(f.docs.map(d => (FW.DOCS[d] || d).replace(/ \(.*\)$/, '')).join(' · '))}</p></div></div>
+          <p class="fw-actions"><a class="btn btn-primary small" href="#careers/fellowship/${esc(f.id)}">${tracked.has(f.id) ? 'Details and my checklist' : 'Details and tracking'}</a> <a class="btn btn-glass small" href="${safeUrl(f.url)}" target="_blank" rel="noopener">Official page</a></p></article>`; }).join('')}
+        <div class="fw-pager">${prev ? `<a href="#careers/fellowships/${countrySlug(prev)}">← ${esc(prev)}</a>` : '<span></span>'}<a href="#careers/fellowships/all">All fellowships</a>${next ? `<a href="#careers/fellowships/${countrySlug(next)}">${esc(next)} →</a>` : '<span></span>'}</div>` + help);
+      $$('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const el = document.getElementById('fw-' + a.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+      return;
+    }
+
+    // ---------- All fellowships: one combined list with filters
     const uniq = k => [...new Set(all.flatMap(f => [].concat(f[k] || [])))].sort();
     const opt = (v, cur, label) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label || v)}</option>`;
-    const regions = (FW.REGIONS || uniq('region')).filter(r => all.some(f => f.region === r));
-    const realC = fs => new Set(fs.map(f => f.country).filter(c => c !== 'International' && c !== 'Any European country')).size;
-    const countryCount = realC(all);
-    page('careers', 'fellowships', head('Careers', 'Fellowship directory', `${all.length} fellowships, observerships, courses and funding schemes in ${countryCount} countries, plus Europe-wide and international schemes, with who can apply, what each one asks for and when it closes. Checked on ${fmt(FW.CHECKED)}; always confirm on the official page.`) +
-      `<div class="fw-regions" role="group" aria-label="Region"><button type="button" class="fw-chip${!FS.region ? ' on' : ''}" data-region="">All <b>${all.length}</b></button>${regions.map(r => `<button type="button" class="fw-chip${FS.region === r ? ' on' : ''}" data-region="${esc(r)}">${esc(r)} <b>${all.filter(f => f.region === r).length}</b></button>`).join('')}</div>
-      <div class="toolbar x-toolbar fw-toolbar"><input type="search" id="fw-q" placeholder="Search by name, centre, country, technique or requirement" aria-label="Search fellowships" value="${esc(FS.q)}">
-        <select id="fw-country" aria-label="Country"></select>
+    page('careers', 'fellowships', head('Careers', 'All radiation oncology fellowships', `Every fellowship in the directory in one list. Filter by country, area, funding or deadline, or open a <a href="#careers/fellowships">country</a> for the full details side by side.`) + tabs +
+      `<div class="toolbar x-toolbar fw-toolbar"><input type="search" id="fw-q" placeholder="Search by centre, city, technique or requirement" aria-label="Search fellowships" value="${esc(FS.q)}">
+        <select id="fw-country" aria-label="Country">${opt('', FS.country, 'All countries')}${countries.map(c => opt(c, FS.country)).join('')}</select>
         <select id="fw-kind" aria-label="Type">${opt('', FS.kind, 'All types')}${uniq('kind').map(k => opt(k, FS.kind)).join('')}</select>
         <select id="fw-topic" aria-label="Area">${opt('', FS.topic, 'All areas')}${uniq('topics').map(k => opt(k, FS.topic)).join('')}</select>
-        <select id="fw-funding" aria-label="Funding">${opt('', FS.funding, 'Any funding')}${['Paid post', 'Funded', 'Part-funded', 'Self-funded', 'Varies'].map(k => opt(k, FS.funding)).join('')}</select>
-        <select id="fw-when" aria-label="Deadline">${opt('', FS.when, 'Any deadline')}${opt('90', FS.when, 'Closing within 3 months')}${opt('180', FS.when, 'Closing within 6 months')}${opt('365', FS.when, 'Closing within a year')}${opt('rolling', FS.when, 'Rolling (apply any time)')}</select></div>
+        <select id="fw-funding" aria-label="Funding">${opt('', FS.funding, 'Any funding')}${['Paid post', 'Funded', 'Self-funded', 'Varies'].map(k => opt(k, FS.funding)).join('')}</select>
+        <select id="fw-when" aria-label="Deadline">${opt('', FS.when, 'Any deadline')}${opt('180', FS.when, 'Closing within 6 months')}${opt('365', FS.when, 'Closing within a year')}${opt('rolling', FS.when, 'Rolling (apply any time)')}</select></div>
       <div class="fw-bar"><p class="muted" id="fw-count" aria-live="polite"></p>
-        <div class="fw-bar-r"><label class="fw-sort">Sort <select id="fw-sort" aria-label="Sort">${opt('deadline', FS.sort, 'Next deadline')}${opt('name', FS.sort, 'Name')}${opt('country', FS.sort, 'Country')}</select></label>
-        <div class="fw-view" role="group" aria-label="View"><button type="button" data-view="cards" class="${FS.view === 'cards' ? 'on' : ''}">Cards</button><button type="button" data-view="country" class="${FS.view === 'country' ? 'on' : ''}">By country</button></div>
+        <div class="fw-bar-r"><label class="fw-sort">Sort <select id="fw-sort" aria-label="Sort">${opt('country', FS.sort, 'Country')}${opt('deadline', FS.sort, 'Next deadline')}${opt('name', FS.sort, 'Name')}</select></label>
         <button type="button" class="btn btn-glass small" id="fw-clear">Clear filters</button></div></div>
-      <h2 class="sr-only">Fellowships</h2><div id="fw-list"></div>
-      <p class="hint fw-legend"><span class="fw-dl fw-open">Closes</span> date published for the coming round · <span class="fw-dl fw-est">~ Month</span> expected, estimated from the last round · <span class="fw-dl fw-roll">Rolling</span> apply any time</p>
-      <div class="panel glass"><h2>Applying?</h2><p>Open a programme and choose <b>Track this application</b>: ROAR builds a checklist for it, plans the dates back from the deadline and keeps your referees in one place. Use the <a href="#careers/templates">templates</a> for your statement, referee letters and emails to hosts, build your CV in the <a href="#careers/cv">CV builder</a>, and ask a <a href="#mentorship">ROAR mentor</a> to read your draft. Know a programme we have missed? Tell a Council member and we will add it.</p></div>`);
-
-    const fillCountry = () => {
-      const cs = [...new Set(all.filter(f => !FS.region || f.region === FS.region).map(f => f.country))].sort();
-      if (FS.country && !cs.includes(FS.country)) FS.country = '';
-      $('#fw-country').innerHTML = opt('', FS.country, 'All countries') + cs.map(c => opt(c, FS.country)).join('');
-    };
-    const card = f => {
-      const n = nextInfo(f);
-      return `<a class="panel glass x-card fw-card" href="#careers/fellowship/${esc(f.id)}">
-        <div class="x-meta">${tag(f.kind)}${tag(f.funding, f.funding === 'Funded' || f.funding === 'Paid post' ? 'tag-ok' : '')}${tracked.has(f.id) ? tag('Tracking', 'tag-warn') : ''}</div>
-        <h3>${esc(f.name)}</h3><p class="muted">${esc(f.org)}</p>
-        <p class="fw-place">${esc(f.country)}${f.city ? ' · ' + esc(f.city) : ''}</p>
-        <p class="fw-dl ${n.cls}">${esc(n.short)}</p>
-        <p class="x-small">${esc(f.duration)}</p>
-        <div class="fw-topics">${(f.topics || []).map(t => `<span>${esc(t)}</span>`).join('')}</div></a>`;
-    };
+      <div class="panel glass fw-table" role="table" aria-label="Fellowships"><div class="fw-trow fw-thead" role="row"><span role="columnheader">Fellowship</span><span role="columnheader">Country</span><span role="columnheader">Duration</span><span role="columnheader">Funding</span><span role="columnheader">Next deadline</span></div><div id="fw-list"></div></div>
+      <p class="hint fw-legend"><span class="fw-dl fw-open">Closes</span> date published · <span class="fw-dl fw-est">~ Month</span> expected from the last round · <span class="fw-dl fw-roll">Rolling</span> apply any time</p>` + help);
     const draw = () => {
       const q = FS.q.trim().toLowerCase();
-      let shown = all.filter(f => {
-        if (FS.region && f.region !== FS.region) return false;
+      const shown = all.filter(f => {
         if (FS.country && f.country !== FS.country) return false;
         if (FS.kind && f.kind !== FS.kind) return false;
         if (FS.topic && !(f.topics || []).includes(FS.topic)) return false;
         if (FS.funding && f.funding !== FS.funding) return false;
-        if (FS.when) {
-          const n = nextInfo(f);
-          if (FS.when === 'rolling') { if (n.cls !== 'fw-roll') return false; }
-          else if (!(n.days >= 0 && n.days <= +FS.when)) return false;
-        }
+        if (FS.when) { const n = nextInfo(f); if (FS.when === 'rolling' ? n.cls !== 'fw-roll' : !(n.days >= 0 && n.days <= +FS.when)) return false; }
         return !q || q.split(/\s+/).every(w => [f.name, f.org, f.country, f.city, f.kind, f.who, f.tips, f.cycle, f.funding, (f.topics || []).join(' '), (f.needs || []).join(' ')].join(' ').toLowerCase().includes(w));
       });
-      const by = { deadline: (a, b) => nextInfo(a).sort - nextInfo(b).sort || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name), country: (a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name) };
-      shown.sort(by[FS.sort] || by.deadline);
-      $('#fw-count').textContent = shown.length === all.length ? `All ${all.length} programmes` : `${shown.length} of ${all.length} programmes`;
-      if (!shown.length) { $('#fw-list').innerHTML = '<div class="card empty-state">Nothing matches. <button type="button" class="btn btn-glass small" data-clear>Clear filters</button></div>'; return; }
-      if (FS.view === 'country') {
-        const groups = {};
-        shown.forEach(f => { (groups[f.region] = groups[f.region] || {}); (groups[f.region][f.country] = groups[f.region][f.country] || []).push(f); });
-        $('#fw-list').innerHTML = regions.filter(r => groups[r]).map(r => `<section class="fw-region"><h3 class="fw-rh">${esc(r)}</h3>${Object.keys(groups[r]).sort().map(c => `
-          <div class="panel glass fw-country"><h4>${esc(c)} <span class="muted">${groups[r][c].length}</span></h4><div class="fw-rows">${groups[r][c].map(f => { const n = nextInfo(f); return `
-            <a class="fw-row" href="#careers/fellowship/${esc(f.id)}"><span class="fw-row-name"><b>${esc(f.name)}</b><small>${esc(f.org)}${f.city ? ' · ' + esc(f.city) : ''}</small></span>
-              <span class="fw-row-kind">${esc(f.kind)}<small>${esc(f.funding)}</small></span><span class="fw-dl ${n.cls}">${esc(n.short)}</span>${tracked.has(f.id) ? '<span class="tag tag-warn">Tracking</span>' : ''}</a>`; }).join('')}</div></div>`).join('')}</section>`).join('');
-      } else {
-        $('#fw-list').innerHTML = `<div class="x-grid">${shown.map(card).join('')}</div>`;
-      }
+      const by = { deadline: (a, b) => nextInfo(a).sort - nextInfo(b).sort || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name), country: (a, b) => countries.indexOf(a.country) - countries.indexOf(b.country) || a.org.localeCompare(b.org) };
+      shown.sort(by[FS.sort] || by.country);
+      $('#fw-count').textContent = shown.length === all.length ? `All ${all.length} fellowships` : `${shown.length} of ${all.length} fellowships`;
+      $('#fw-list').innerHTML = shown.map(f => { const n = nextInfo(f); return `<a class="fw-trow" role="row" href="#careers/fellowship/${esc(f.id)}">
+          <span role="cell" class="fw-tname"><b>${esc(f.name)}</b><small>${esc(f.org)}${f.city ? ' · ' + esc(f.city) : ''}</small><span class="fw-topics">${(f.topics || []).map(t => `<span>${esc(t)}</span>`).join('')}</span></span>
+          <span role="cell" class="fw-tc"><i>Country</i>${esc(f.country)}</span><span role="cell" class="fw-tc"><i>Duration</i>${esc(f.duration)}</span><span role="cell" class="fw-tc"><i>Funding</i>${esc(f.funding)}</span>
+          <span role="cell" class="fw-tc"><i>Next deadline</i><span class="fw-dl ${n.cls}">${esc(n.short)}</span>${trackTag(f)}</span></a>`; }).join('')
+        || '<div class="empty-state" style="padding:20px">Nothing matches. <button type="button" class="btn btn-glass small" data-clear>Clear filters</button></div>';
     };
-    const clear = () => { Object.assign(FS, { q: '', region: '', country: '', kind: '', topic: '', funding: '', when: '' }); fellowships(); };
-    fillCountry(); draw();
+    const clear = () => { Object.assign(FS, { q: '', country: '', kind: '', topic: '', funding: '', when: '' }); fellowships('all'); };
+    draw();
     $('#fw-q').addEventListener('input', e => { FS.q = e.target.value; draw(); });
     [['#fw-country', 'country'], ['#fw-kind', 'kind'], ['#fw-topic', 'topic'], ['#fw-funding', 'funding'], ['#fw-when', 'when'], ['#fw-sort', 'sort']]
       .forEach(([s, k]) => $(s).addEventListener('change', e => { FS[k] = e.target.value; draw(); }));
-    $$('[data-region]').forEach(b => b.addEventListener('click', () => { FS.region = b.dataset.region; $$('[data-region]').forEach(x => x.classList.toggle('on', x === b)); fillCountry(); draw(); }));
-    $$('[data-view]').forEach(b => b.addEventListener('click', () => { FS.view = b.dataset.view; $$('[data-view]').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
     $('#fw-clear').addEventListener('click', clear);
     $('#fw-list').addEventListener('click', e => { if (e.target.closest('[data-clear]')) clear(); });
   }
@@ -613,8 +638,8 @@
     ];
     const overlap = x => (x.topics || []).filter(t => t !== 'General' && (f.topics || []).includes(t)).length;
     const similar = FW.list.filter(x => x.id !== f.id && (overlap(x) || x.country === f.country))
-      .sort((a, b) => (b.region === f.region) - (a.region === f.region) || overlap(b) - overlap(a)).slice(0, 4);
-    page('careers', 'fellowship', `<p class="x-back"><a href="#careers/fellowships">← All fellowships</a></p>
+      .sort((a, b) => (b.country === f.country) - (a.country === f.country) || overlap(b) - overlap(a)).slice(0, 4);
+    page('careers', 'fellowship', `<p class="x-back"><a href="#careers/fellowships/${countrySlug(f.country)}">← ${esc(f.country)}</a> · <a href="#careers/fellowships/all">All fellowships</a></p>
       ${head(esc(f.kind + ' · ' + f.country + (f.city ? ', ' + f.city : '')), esc(f.name), esc(f.org))}
       <div class="fw-facts">
         <div><span>Next deadline</span><b class="fw-dl ${n.cls}">${esc(n.label)}</b></div>
@@ -640,7 +665,7 @@
         <p class="muted">Always check the programme's own list.</p>
         ${canLearn() ? '' : '<p class="muted">ROAR members can track applications, deadlines and documents here.</p>'}</div>
         <div class="panel glass"><h2>Help with your application</h2><ul><li><a href="#careers/templates">Templates</a>: statement, referee letter, emails to hosts</li><li><a href="#careers/cv">CV builder</a></li><li><a href="#mentorship">Ask a ROAR mentor</a> to read your draft</li></ul></div>
-        ${similar.length ? `<div class="panel glass"><h2>Similar programmes</h2><ul class="fw-similar">${similar.map(x => `<li><a href="#careers/fellowship/${esc(x.id)}">${esc(x.name)}</a><small>${esc(x.org)} · ${esc(x.country)}</small></li>`).join('')}</ul></div>` : ''}</div></div>`);
+        ${similar.length ? `<div class="panel glass"><h2>Similar fellowships</h2><ul class="fw-similar">${similar.map(x => `<li><a href="#careers/fellowship/${esc(x.id)}">${esc(x.name)}</a><small>${esc(x.org)} · ${esc(x.country)}</small></li>`).join('')}</ul></div>` : ''}</div></div>`);
     const ic = $('#fw-ics'); if (ic) ic.addEventListener('click', () => icsDownload(f.name + ' (' + f.org + ')', n.date, f.url));
     const b = $('#fw-track');
     if (b) b.addEventListener('click', async () => {
@@ -1024,7 +1049,7 @@
     const map = {
       'learning/recordings': () => recordings(), 'learning/recording': () => recording(arg), 'learning/journal-club': () => journalClub(),
       'learning/exam-groups': () => examGroups(), 'learning/exam-group': () => examGroup(arg), 'learning/images': () => images(), 'learning/calendar': () => calendar(),
-      'careers/fellowships': () => fellowships(), 'careers/fellowship': () => fellowship(arg), 'careers/applications': () => applications(arg), 'careers/templates': () => templates(),
+      'careers/fellowships': () => fellowships(arg), 'careers/fellowship': () => fellowship(arg), 'careers/applications': () => applications(arg), 'careers/templates': () => templates(),
       'careers/cv': () => cv(), 'careers/pay': () => pay(), 'careers/passport': () => passport(), 'careers/reviews': () => reviews(),
       'community/groups': () => cgroups(), 'community/group': () => cgroup(arg), 'community/ama': () => amas(arg), 'community/directory': () => directory(),
     };

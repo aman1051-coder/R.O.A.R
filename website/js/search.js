@@ -54,7 +54,7 @@
     ['Exam groups (members)', 'portal/#learning/exam-groups', 'exam countdown study group DNB MD final plan leaderboard'],
     ['Image questions (members)', 'portal/#learning/images', 'image based questions CT MRI contour DVH plan spotters'],
     ['Calendar subscription', 'portal/#learning/calendar', 'calendar subscribe ics google calendar outlook apple phone events sync'],
-    ['Fellowship directory (members)', 'portal/#careers/fellowships', 'fellowships abroad India international country Canada UK USA Australia Singapore Japan Europe Toronto McGill Christie Marsden MTI Peter Mac MSK MD Anderson NCCS QST carbon proton brachytherapy SBRT MR-Linac DHR ICMR Fulbright Commonwealth ESTRO ESO UICC IAEA ASCO Tata Memorial Manipal observership deadlines requirements eligibility apply'],
+    ['Fellowship directory (members)', 'portal/#careers/fellowships', 'fellowships abroad India international country radiation oncology Canada UK USA Australia Singapore Taiwan Austria Europe Toronto McGill BC Cancer Alberta Christie Marsden MTI Peter Mac Austin Cleveland Henry Ford NCCS Chang Gung Vienna ESO EuroBrachytherapy proton brachytherapy SBRT neuro Tata Memorial Manipal Amrita deadlines requirements eligibility apply'],
     ['Application tracker (members)', 'portal/#careers/applications', 'fellowship applications tracker checklist documents deadline status referees progress calendar plan'],
     ['Letter and statement templates', 'portal/#careers/templates', 'templates personal statement letter of recommendation LOR referee request host email CV checklist'],
     ['CV builder (members)', 'portal/#careers/cv', 'CV curriculum vitae builder resume print'],

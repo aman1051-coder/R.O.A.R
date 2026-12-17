@@ -307,10 +307,11 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
 - **Calendar:** `events.ics` is rebuilt from published events on every deploy and every morning. Members subscribe from My ROAR → Learning → Calendar.
 
 ## Careers for members (schema PART 20)
-- **Fellowship directory:** the list is in `website/data/fellowships.js` (46 programmes in 13 countries plus international schemes, checked 17 Dec 2026). Each entry has a region, country, type, areas, funding, key requirements (`needs`), documents and `next` deadline:
-  - `next: { date, sure: true }` when the date is published for the coming round; `sure: false` when it is our estimate from the last round (shown as "Expected around ..."); `{ rolling: true }` for programmes that take applications all year; `null` when no date is published.
-  - Each autumn, update the `next` dates and the `cycle` text from the official pages and change `CHECKED`. The public Careers page lists the coverage by region; update its counts if you add programmes.
-  - The application tracker stores each member's checklist, step states, due dates and referees in the existing `fellowship_apps.checklist` column, so no database change was needed. Older entries are converted when opened.
+- **Fellowship directory:** radiation oncology fellowships only (no grants, courses or observerships), in `website/data/fellowships.js`: 30 fellowships in 8 countries plus two Europe-wide schemes, checked 17 Dec 2026. Members see a country index (`#careers/fellowships`), a full page per country (`#careers/fellowships/canada`) and one combined list with filters (`#careers/fellowships/all`).
+  - `COUNTRIES` holds each country's code, one-line summary and "Before you apply" notes (licensing, visas, where posts are advertised); `ORDER` sets the order countries appear in. A new country needs an entry in both.
+  - Each fellowship has a country, type, areas, funding, key requirements (`needs`), documents and a `next` deadline: `{ date, sure: true }` when published for the coming round, `sure: false` when estimated from the last round, `{ rolling: true }` for applications all year, `null` when no date is published.
+  - Each autumn, update `next`, the `cycle` text and `CHECKED` from the official pages, and the counts on the public Careers page (`opportunities.html`) and in `js/layout.js`.
+  - The application tracker stores each member's checklist, step states, due dates and referees in the existing `fellowship_apps.checklist` column. Older entries are converted when opened.
 - **Application tracker and CV builder:** private to each member. The CV is kept in the member's browser and can import their ROAR certificates and CME.
 - **Pay survey:** anonymous. Answers are stored against a one-way code, never against an account, and results are shown only for groups of 5 or more.
 - **ROAR Passport** (console → Observerships): add host centres; members apply in My ROAR. Changing an application's status emails the applicant.
