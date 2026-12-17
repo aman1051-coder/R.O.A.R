@@ -1013,15 +1013,15 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 #hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; opacity: 0; transition: opacity 1.2s ease; }
 #hero-canvas.on { opacity: 1; }
 .hero-dose::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(90deg, rgba(11,18,34,.92) 0%, rgba(11,18,34,.78) 38%, rgba(11,18,34,.15) 68%, rgba(11,18,34,0) 100%), linear-gradient(0deg, rgba(11,18,34,.85), transparent 30%); }
+  background: linear-gradient(90deg, rgba(10,18,48,.92) 0%, rgba(10,18,48,.78) 38%, rgba(10,18,48,.15) 68%, rgba(10,18,48,0) 100%), linear-gradient(0deg, rgba(10,18,48,.85), transparent 30%); }
 .hero-dose h1 { color: #fff; font-size: clamp(2.2rem, 4.6vw, 3.5rem); line-height: 1.08; letter-spacing: -.015em; max-width: 15ch; }
 .hero-dose .eyebrow { color: #ff9c8a; }
 .hero-dose .lead { color: #c8d2e2; max-width: 54ch; }
-.hero-dose .hero-status { color: #c8d2e2; border-color: rgba(255,255,255,.2); background: rgba(11,18,34,.5); }
+.hero-dose .hero-status { color: #c8d2e2; border-color: rgba(255,255,255,.2); background: rgba(10,18,48,.5); }
 .hero-dose .btn-glass { color: #fff; border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.06); }
 .hero-dose .btn-glass:hover { background: rgba(255,255,255,.14); }
 .hero-dose .hero-grid { align-items: end; padding-bottom: 40px; }
-.hero-dose .vision-panel { background: rgba(11,18,34,.72); border: 1px solid rgba(255,255,255,.16); color: #e8edf5; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.hero-dose .vision-panel { background: rgba(10,18,48,.72); border: 1px solid rgba(255,255,255,.16); color: #e8edf5; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .hero-dose .vision-panel .panel-label, .hero-dose .vision-src { color: #ff9c8a; }
 .hero-dose .vision-quote { color: #fff; }
 .hero-figures { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-top: 1px solid rgba(255,255,255,.14); }
@@ -1033,7 +1033,7 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 :root[data-theme="light"] .hero-dose + .quick { background: transparent; }
 @media (max-width: 960px) {
   .hero-dose { padding-top: 120px; }
-  .hero-dose::after { background: linear-gradient(180deg, rgba(11,18,34,.55), rgba(11,18,34,.85) 60%, rgba(11,18,34,.95)); }
+  .hero-dose::after { background: linear-gradient(180deg, rgba(10,18,48,.55), rgba(10,18,48,.85) 60%, rgba(10,18,48,.95)); }
 }
 @media (max-width: 760px) {
   .hero-dose { margin-top: -120px; padding-top: 150px; }

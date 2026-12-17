@@ -31,9 +31,9 @@ void main() {
   dose = dose / 7.0;
   dose *= exp(-dot(uv, uv) * 0.9);                            // falls off with depth
   dose += 0.06 * exp(-dot(uv, uv) * 6.0);                     // a soft core at the isocentre
-  vec3 navy  = vec3(0.043, 0.071, 0.133);
+  vec3 navy  = vec3(0.039, 0.071, 0.188);   // ROAR navy #0A1230
   vec3 blue  = vec3(0.165, 0.392, 0.651);
-  vec3 amber = vec3(0.941, 0.541, 0.235);
+  vec3 amber = vec3(0.949, 0.333, 0.227);   // ROAR coral #F2553A
   vec3 col = mix(navy, blue, smoothstep(0.03, 0.42, dose));
   col = mix(col, amber, smoothstep(0.5, 0.92, dose));
   float lv = dose * 9.0;                                      // isodose lines every ~11%
