@@ -3,8 +3,8 @@
 :root {
   --bg: #0A1230;
   --text: #e8edf5;          /* headings */
-  --body: #b4c0d3;          /* body text */
-  --muted: #8291a8;
+  --body: #c3cddc;          /* body text */
+  --muted: #9aa8bd;
   --accent: #F2553A;        /* ROAR coral */
   --accent-deep: #E04A2F;
   --accent-glow: rgba(242,85,58,.45);
@@ -43,8 +43,8 @@
 :root[data-theme="light"] {
   --bg: #f4f6f9;
   --text: #0A1230;
-  --body: #34445a;
-  --muted: #5c6a7f;
+  --body: #2b3a50;
+  --muted: #4c596d;
   --accent: #B9361F;        /* deeper coral so text links pass contrast on light backgrounds (5.4:1) */
   --accent-deep: #C63D24;   /* white text on buttons stays readable */
   --accent-glow: rgba(242,85,58,.30);
@@ -1151,3 +1151,14 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 .spot-who { margin: 0 0 12px; }
 .spot-story { white-space: pre-line; margin: 0; }
 @media (max-width: 640px) { .spot { grid-template-columns: 1fr; gap: 16px; } .spot-photo { width: 112px; height: 112px; font-size: 2rem; } }
+
+/* ---------- Typography: serif display headings, larger reading text ---------- */
+h1, h2, .vision-quote, .vision-quote blockquote, .hero-vision blockquote {
+  font-family: "Fraunces", Georgia, "Times New Roman", serif; font-optical-sizing: auto; letter-spacing: -.005em; }
+h1, h2 { font-weight: 600; }
+.vision-quote blockquote { font-weight: 500; }
+.site-footer h2 { font-family: "IBM Plex Sans", system-ui, sans-serif; }   /* footer column labels stay small caps sans */
+@media (min-width: 1024px) { body { font-size: 18px; } }
+.card p, .offer-list li { font-size: 1rem; }
+.person span, .founder span:not(.avatar) { font-size: .88rem; }
+.footer-contact a { display: inline-flex; gap: 8px; align-items: center; }

@@ -129,6 +129,7 @@
         <div>
           <h2>Contact</h2>
           <ul>
+            <li class="footer-contact"><a href="mailto:rising.oncologistsalliance@gmail.com">rising.oncologistsalliance@gmail.com</a></li>
             <li><a href="${root}contact.html">Contact &amp; FAQ</a></li>
             <li><a href="${root}certificate.html">Check a certificate</a></li>
             <!-- TODO: replace with ROAR's social links once created -->
