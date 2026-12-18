@@ -349,14 +349,13 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - `BACKUP_PASSPHRASE`: a long passphrase. Store it in a password manager: without it the backup can't be opened.
   Then run the workflow once from the Actions tab to check it. To restore: download the artifact, run `gpg -d roar-DATE.dump.gpg > roar.dump`, then `pg_restore --no-owner -d "<connection string>" roar.dump` (into a new Supabase project if the old one is lost).
 
-## ROAR's own web address
-The site works at the GitHub address until ROAR has a domain (for example roar.org.in, from a registrar such as the .IN registry's accredited sellers). Once bought:
-1. In the repository, add a file `website/CNAME` containing only the domain, e.g. `roar.org.in`.
-2. At the registrar, add DNS records: four `A` records for the root pointing to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, and a `CNAME` record for `www` pointing to `aman1051-coder.github.io`.
-3. In GitHub → Settings → Pages, enter the domain and tick **Enforce HTTPS** once it's offered.
-4. In Supabase → Authentication → URL configuration, set the Site URL to the new address and add it to the redirect URLs.
-5. Replace `https://aman1051-coder.github.io/R.O.A.R/` with the new address in each page's `og:image` tag, so link previews keep working.
-6. The same domain lets the email service (Resend) send from `@roar.org.in`: see "Email notifications".
+## ROAR's own web address: roarin.org
+Bought at GoDaddy on 18 December 2026 (renews 18 December 2027: keep auto-renew on, or the site and email stop working).
+- **DNS at GoDaddy** (Domain Portfolio → roarin.org → DNS): `A @ 185.199.108.153` and `CNAME www aman1051-coder.github.io`. GoDaddy texts a code for every change. For extra resilience you can add three more `A @` records: 185.199.109.153, 185.199.110.153 and 185.199.111.153.
+- **GitHub** → Settings → Pages: custom domain `roarin.org`, **Enforce HTTPS** ticked. The old github.io address forwards to it automatically.
+- **Supabase** → Authentication → URL configuration: Site URL `https://roarin.org/portal/`; redirect URLs `https://roarin.org/**` and `https://www.roarin.org/**` (the old github.io one is kept so old emailed links still work).
+- Link previews (`og:image`) and the uptime check use roarin.org.
+- The same domain lets the email service (Resend) send from `@roarin.org`: see "Email notifications".
 
 ## Running a ballot
 
