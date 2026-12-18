@@ -720,6 +720,29 @@
 :root[data-theme="light"] .cx-answered, :root[data-theme="light"] .cx-acc { color: #1f7a45; }
 :root[data-theme="light"] .cx-vote[data-v="1"] button:first-child, :root[data-theme="light"] .cx-vote[data-v="1"] b { color: #d4500f; }
 @media (prefers-reduced-motion: reduce) { .cx-burst.go, .cx-act.pop .ic, .cx-poll-row i, .cx-menu, .cx-dialog[open] { animation: none; } }
+
+/* Profile photo nudge, pinned tiles, photo message */
+.cx-nudge { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--glass-fill); border: 1px solid var(--accent); }
+.cx-nudge > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-nudge b { color: var(--text); }
+.cx-nudge small { color: var(--muted); font-size: .84rem; }
+.cx-tpin { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; font-size: .7rem; font-weight: 600; }
+.cx-tpin .ic { width: 12px; height: 12px; }
+.cx-tile { position: relative; }
+#cm-av-msg { margin: 6px 0 0; font-size: .84rem; }
+#cm-av-msg.ok { color: #1f9d63; }
+@media (max-width: 520px) { .cx-nudge { flex-wrap: wrap; } .cx-nudge .btn { margin-left: 52px; } }
+
+/* PART 27: top contributors and publications on profiles */
+.cx-toprow { display: flex; align-items: center; gap: 10px; padding: 8px 4px; color: inherit; text-decoration: none; border-radius: 10px; }
+.cx-toprow:hover { background: rgba(var(--fg), .05); }
+.cx-toprow > span:nth-of-type(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-rank { width: 22px; text-align: center; font-weight: 700; color: var(--muted); }
+.cx-pts { color: var(--accent); }
+.cx-pubs { display: grid; gap: 10px; padding: 12px 0; }
+.cx-pub { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid rgba(var(--fg), .12); border-radius: 12px; }
+.cx-pub a { font-size: .85rem; }
+
 /* Report a chat: choose which messages the Council sees */
 .cm-pick { margin: 14px 0 0; padding: 0; border: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
 .cm-pick legend { font-weight: 600; margin-bottom: 6px; }

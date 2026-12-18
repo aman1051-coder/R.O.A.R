@@ -55,12 +55,10 @@ Nothing to do here: running `schema.sql` in step 2 creates a login for each of t
 | FC-08 | Dr. Honey Sharma | `honey.sharma` |
 | FC-09 | Dr. Abhishek Bhadri | `abhishek.bhadri` |
 
-**First sign-in:** each founder opens `/council/`, enters their username, chooses a password of at least 10 characters, and is signed in. From then on that username asks for their password.
-
-> **Do this soon.** By the founders' decision, the first sign-in has no other check. Until a founder has chosen their password, anyone who knows the username could choose it first. Ask all nine to sign in as soon as the database is live, and check the **Password** column on the console's **Founders** page shows "chosen" for everyone.
+**First sign-in:** each founder opens `/council/`, enters their username, chooses a password of at least 10 characters, and is signed in. From then on that username asks for their password. All nine founders have chosen theirs.
 
 **Forgotten or compromised passwords:** only the **Chairman** can help. On the console's **Founders** page, open the founder and choose either:
-- **Reset**, so the old password stops working and the founder chooses a new one at their next sign-in; or
+- **Reset:** the old password stops working and the console shows an 8-character **setup code** (for example `K7QM-3XPA`). Send it to the founder privately (phone or WhatsApp). At their next sign-in they enter the code and choose a new password. The code works once, lasts 3 days and stops after 5 wrong tries (schema PART 25). Without the code nobody can choose the password, so knowing a username is no longer enough; or
 - **Set a new password**, then pass it on by phone.
 
 To give this power to someone else later, change `can_reset_passwords` for that founder in Supabase (**Table Editor → founders**).
@@ -103,6 +101,7 @@ Change a founder's username or name on the console's **Founders** page. Their lo
 Schema PART 14 does this.
 
 ## Founders' photos
+- **Uploading a photo for a founder** (console → Founders' Council → **Upload photo** on their row): any founder can do this for any founder. It appears on the About page straight away, and becomes their Community picture until they choose their own. Phone photos, including iPhone HEIC pictures where the browser can open them, are cropped square and shrunk first (schema PART 24).
 
 When a founder uploads a profile picture to ROAR Community, it replaces their initials wherever the founders are listed: the About page's Founders' Council section, and the console's sidebar and Founders page. Schema PART 13 makes **only founders' current profile pictures** readable on the public site; every other Community photo stays private.
 
@@ -168,8 +167,9 @@ Visitors who are not signed in get a **question of the day** on the Education pa
    This writes `academy-build/` (the full content plus a `preview/` folder) and a local copy for demo mode; neither is pushed to GitHub. It also refreshes `website/assets/academy-taster.json`, which is public: commit and push it.
 2. In the Founders' console → **ROAR Academy**, choose the `academy-build` folder to upload it.
 
+**Figures:** by the Founders' Council's decision (December 2026), the notes show Beacon's figures to approved members and founders only, each captioned with its source (book or handout). They are in the private bucket under `figures/` and load as short-lived links; tapping one enlarges it. Uploading the `academy-build` folder includes them (about 1,400 images, 145 MB); the uploader skips files already there, so later uploads are quick. **If a publisher asks for a figure to be removed:** delete it (or the whole `figures/` folder) in Supabase → Storage → academy. The note then says the figure isn't available, and nothing else breaks.
+
 **Left out on purpose, because they are copyrighted:**
-- the textbook figures (each note keeps a one-line description instead);
 - the AJCC staging tables;
 - every book, journal and contouring-atlas PDF.
 
@@ -288,6 +288,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - **Who can message you** (in your Community profile settings): any member, only people you follow, or no one.
   - **Mute** a chat, or **delete chat for me** (the other person keeps their copy).
   - **Privacy:** only the people in a chat can read it. The Founders' Council can't. Photos go to a private storage bucket (`dm`) that only the chat's members can open. Reporting a message sends the Council a copy of that one message.
+- **Pins and drafts:** pin one of your own posts to the top of your profile (⋯ → Pin to your profile), and pin up to 5 chats to the top of Messages (chat details → Pin to the top). An unsent post is kept as a draft on that device.
 - **Block and mute** (a post's ⋯ menu or a profile's ⋯ button): blocking stops someone following you, messaging you, commenting on your posts or reposting them, removes any follows between you, and hides their posts from you. Muting quietly hides someone's posts and notifications; they aren't told.
 - **Notifications:** likes, comments, replies, mentions, quotes, reposts, new followers and accepted answers. They're created by the database itself, so nobody can fake one.
 - **Privacy:**
@@ -301,7 +302,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 23 (PART 23 adds messages, reposts, blocking and muting). If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 24 (PART 23 adds messages, reposts, blocking and muting; PART 24 adds pins and founders' photos from the console). If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
 
 ## Renewals, receipts, invites and the card (schema PART 19)
 - **Renewal reminders:** annual members get an email 30 days and 7 days before their membership ends, and on the day. A daily job sends them at 08:00 IST (Supabase's pg_cron; if it isn't on, open **Reports** in the console and click **Send due reminders now**).
@@ -348,14 +349,13 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - `BACKUP_PASSPHRASE`: a long passphrase. Store it in a password manager: without it the backup can't be opened.
   Then run the workflow once from the Actions tab to check it. To restore: download the artifact, run `gpg -d roar-DATE.dump.gpg > roar.dump`, then `pg_restore --no-owner -d "<connection string>" roar.dump` (into a new Supabase project if the old one is lost).
 
-## ROAR's own web address
-The site works at the GitHub address until ROAR has a domain (for example roar.org.in, from a registrar such as the .IN registry's accredited sellers). Once bought:
-1. In the repository, add a file `website/CNAME` containing only the domain, e.g. `roar.org.in`.
-2. At the registrar, add DNS records: four `A` records for the root pointing to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, and a `CNAME` record for `www` pointing to `aman1051-coder.github.io`.
-3. In GitHub → Settings → Pages, enter the domain and tick **Enforce HTTPS** once it's offered.
-4. In Supabase → Authentication → URL configuration, set the Site URL to the new address and add it to the redirect URLs.
-5. Replace `https://aman1051-coder.github.io/R.O.A.R/` with the new address in each page's `og:image` tag, so link previews keep working.
-6. The same domain lets the email service (Resend) send from `@roar.org.in`: see "Email notifications".
+## ROAR's own web address: roarin.org
+Bought at GoDaddy on 18 December 2026 (renews 18 December 2027: keep auto-renew on, or the site and email stop working).
+- **DNS at GoDaddy** (Domain Portfolio → roarin.org → DNS): `A @ 185.199.108.153` and `CNAME www aman1051-coder.github.io`. GoDaddy texts a code for every change. For extra resilience you can add three more `A @` records: 185.199.109.153, 185.199.110.153 and 185.199.111.153.
+- **GitHub** → Settings → Pages: custom domain `roarin.org`, **Enforce HTTPS** ticked. The old github.io address forwards to it automatically.
+- **Supabase** → Authentication → URL configuration: Site URL `https://roarin.org/portal/`; redirect URLs `https://roarin.org/**` and `https://www.roarin.org/**` (the old github.io one is kept so old emailed links still work).
+- Link previews (`og:image`) and the uptime check use roarin.org.
+- The same domain lets the email service (Resend) send from `@roarin.org`: see "Email notifications".
 
 ## Running a ballot
 
@@ -416,3 +416,45 @@ ROAR opens registration in two stages:
 
 - **Approvals:** any member of the Founders' Council can approve or refuse in the console → Members. A refusal needs reasons.
 - **Switches (console → Members, admins only):** "Open/Close Founding Member registration" (`founding_open`) and "Open/Close general membership" (`membership_open`). `registration_mode()` reports `founding`, `open` or `closed`, and `founding_places_left()` the places left; the Membership and home pages show both live (`js/founding.js`).
+
+## Community notifications (schema PART 26)
+
+**On the site:** the Community tab in My ROAR shows a count of new notifications and unread chats, the browser tab title shows it too, e.g. "(3) My ROAR", and a short pop-up appears when something new arrives while the page is open.
+
+**On phones and computers (web push):** members turn this on per device in **My ROAR → Settings → Notifications on this device**, or at the top of Community → Notifications. They choose **Community activity** (likes, comments, replies, mentions, quotes, reposts, new followers, accepted answers) and/or **Messages**. A message notification says who wrote, never what they wrote. Muted chats, message requests and blocked people don't notify.
+- **Android, Windows, Mac, Linux:** works in Chrome, Edge, Firefox and Samsung Internet.
+- **iPhone and iPad (iOS 16.4 or later):** only after adding ROAR to the Home Screen (Safari → Share → Add to Home Screen) and opening it from that icon. The settings panel explains this.
+
+**How it works:** a new notification or message calls the `send-push` Edge Function through `pg_net`. The function checks a shared secret and sends the push. Keys live in **Supabase → Project Settings → Vault**: `push_hook_secret`, `push_function_url`, `vapid_public`, `vapid_private`, `vapid_subject`. The public key is also in `website/js/config.js` (`vapidPublicKey`); that is safe to publish. The private key is never in the repository.
+- **To pause all pushes:** delete the `push_function_url` secret in Vault. Nothing else breaks.
+- **If you ever replace the keys:** update `vapid_public`/`vapid_private` in Vault and `vapidPublicKey` in config.js together. Everyone then turns notifications on again once.
+- Devices that stop accepting pushes are removed automatically.
+
+## Security (audit, December 2026, schema PART 25)
+
+Checked with Supabase's security advisors and the approach of current open-source Supabase audit tools (RLS policy checks, anon-key exposure scans, function permission checks):
+- **Database functions:** visitors who aren't signed in can run only the functions public pages need (sign-in steps, places left, founders' photos, certificate checks, page counts). Every other function needs a signed-in account; trigger functions can't be called directly. Every function has a fixed search path.
+- **Founder password resets** need the Chairman's one-time setup code (above).
+- **Content Security Policy** on every page: scripts load only from ROAR's own site (and Razorpay's checkout), and data goes only to ROAR's Supabase project. The Supabase and QR-code libraries are served from `website/vendor/` instead of a public CDN. If you add an outside service (analytics, video, a new font), add its address to the policy in each page's `<meta http-equiv="Content-Security-Policy">`.
+- **Kept on purpose:** the `motion_tallies` and `public_ambassadors` views, and the `ballot_votes` and `pay_survey` tables with no read rules (so nobody can read them).
+- **Still to do in the dashboard:** Authentication → Settings → turn on **leaked password protection** (refuses passwords found in known data breaches), if your plan offers it.
+
+
+## Member features added December 2026 (schema PART 27)
+
+Already applied to the live database. Everything below is for approved members and founders only; applicants and visitors see nothing.
+
+- **Terms, community guidelines and code of conduct** (`terms.html`, linked in the footer). Members accept them once, the first time they open My ROAR, and again whenever the version changes: change `TERMS_VERSION` in `website/portal/more.js` (for example to `'2027-06'`) after editing the page. Acceptances are kept in `terms_acceptances`. **Have a lawyer read the page before launch.**
+- **Welcome tour.** Shown once on a member's first visit to My ROAR; "Take the tour again" is in the quick actions.
+- **Case of the week** (My ROAR → Learning → Case of the week; console → Case of the week). Add an anonymised case with 2 to 5 options, opening and closing times, and the expert view. Members see others' votes after voting; the expert view appears when voting closes.
+- **Flashcards** (Academy → Flashcards). Each note's revision card, with spaced repetition (boxes of 1, 1, 3, 7, 14, 30 and 60 days).
+- **Conference deadlines** (Careers → Conferences; console → Conferences). Seven meetings were entered on 18 December 2026. Members who follow one get an email (once email is switched on) and a notification 30, 7 and 1 day before each deadline, from the daily job `roar-deadlines` (08:15 IST). Update dates when organisers announce them, especially AROICON 2027, ASCO and ESMO abstract deadlines.
+- **Research partners** (Careers → Research partners; console → Research ideas). Members post study ideas; others offer to join; the author is notified and replies through Community messages. Founders can hide an idea.
+- **Publications** (Careers → Publications). Shown on the member's Community profile and imported by the CV builder.
+- **Stipend index** (Careers → Stipend index). The pay survey now also shows results by state and a year-by-year median, only for groups of 5 or more.
+- **Reputation and badges** (Community profiles and Explore). Points: 1 per like, 2 per upvoted answer or comment, 2 per repost, 15 per accepted answer. Badges: Helpful, Trusted answerer, Contributor (100), Top contributor (500), Mentor, Peer listener, Spotlight.
+- **Event RSVPs and QR check-in** (Learning → Events; console → RSVPs & check-in). Members going to an event get a ticket with a QR code. At the door, a founder signed in to the console scans it with the phone camera; the ticket opens in the console and one tap checks the member in and issues the attendance certificate and CME hours.
+- **Member spotlight** (console → Member spotlight; home page). Ask the member first and tick "They agreed". When published, the story, name and Community photo are public on the home page.
+- **Monthly wellbeing check-in** (Welfare → Monthly check-in; console → Wellbeing check-in). Two questions; answers are stored without any link to the person. Founders see monthly averages only for months with 5 or more answers.
+- **Peer listeners** (Welfare → Peer listeners; console → Peer listeners). Members volunteer; a founder speaks to them, then approves. Members message listeners through Community; founders can't read those messages. Guidelines are on the terms page.
+- **Year in review** (My ROAR → Your year with ROAR). Each member's own totals for the year, saved as an image to share.

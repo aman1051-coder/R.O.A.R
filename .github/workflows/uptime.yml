@@ -25,7 +25,7 @@ jobs:
           set -u
           URL=$(grep -o "supabaseUrl: '[^']*" website/js/config.js | cut -d"'" -f2)
           KEY=$(grep -o "supabaseAnonKey: '[^']*" website/js/config.js | cut -d"'" -f2)
-          SITE="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          SITE="https://roarin.org/"
           fail=0
           check() {
             for i in 1 2 3; do

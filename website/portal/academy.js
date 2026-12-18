@@ -5,6 +5,7 @@
 //   #academy/n/<subject>/<slug>    a note: revision card, text, self-test, cautions, sources
 //   #academy/search                search titles, summaries, key terms and questions
 //   #academy/quiz[/due]            practice questions (random, missed, new, or due for review)
+//   #academy/cards                 flashcards from the revision cards, on spaced repetition
 //   #academy/mock                  a timed mock theory paper, marked against the model answers
 //   #academy/plan                  exam date, daily goal and what to read next
 //   #academy/members               what the full Academy adds (shown to accounts on the free preview)
@@ -163,6 +164,10 @@
         html += `<div class="ac-table"><table>${head ? `<thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
         continue;
       }
+      if ((m = l.match(/^@@fig ([a-z0-9-]+)\|([^|]*)\|(.*)$/))) {
+        html += `<figure class="ac-fig" data-fig="${esc(m[1])}"><button type="button" class="ac-fig-img" aria-label="Enlarge the figure"><span class="ac-fig-wait">Loading the figure…</span></button><figcaption>${inline(m[2])}${m[3] ? `<span class="ac-fig-src">Source: ${esc(m[3])}</span>` : ''}</figcaption></figure>`;
+        i++; continue;
+      }
       if (/^>\s?/.test(l)) {
         const q = [];
         while (i < lines.length && /^>\s?/.test(lines[i])) { q.push(lines[i].replace(/^>\s?/, '')); i++; }
@@ -179,7 +184,7 @@
         html += `<${tag}>` + items.map(it => `<li${it.sub ? ' class="sub"' : ''}>${inline(it.t)}</li>`).join('') + `</${tag}>`; continue;
       }
       const para = [];
-      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) { para.push(lines[i].trim()); i++; }
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|@@fig |\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) { para.push(lines[i].trim()); i++; }
       html += `<p>${inline(para.join(' '))}</p>`;
     }
     return { html, toc };
@@ -191,7 +196,7 @@
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const statusLabel = { read: 'Read', revise: 'Revise', known: 'Known' };
   const nav = active => `<nav class="ac-nav" aria-label="Academy">
-      ${[['', 'Library'], ['quiz', 'Practice'], ['mock', 'Mock paper'], ['plan', 'Exam plan'], ['search', 'Search'], ['eqd2', 'EQD2 & gaps'], ['constraints', 'Dose constraints'], ['guidelines', 'Guidelines']]
+      ${[['', 'Library'], ['quiz', 'Practice'], ['cards', 'Flashcards'], ['mock', 'Mock paper'], ['plan', 'Exam plan'], ['search', 'Search'], ['eqd2', 'EQD2 & gaps'], ['constraints', 'Dose constraints'], ['guidelines', 'Guidelines']]
         .map(([k, l]) => `<a href="#academy${k ? '/' + k : ''}" class="${active === k ? 'on' : ''}"${active === k ? ' aria-current="page"' : ''}>${l}</a>`).join('')}
     </nav>`;
   const page = (active, crumbs, body) => {
@@ -203,12 +208,101 @@
   const loading = active => page(active, '<h1>Academy</h1>', '<div class="card empty-state">Loading…</div>');
   const problem = (active, e) => page(active, '<h1>Academy</h1>', `<div class="panel glass"><h2>The Academy isn't available yet</h2><p style="margin:0">${esc(e.message || e)}</p></div>`);
 
+  // ---------------------------------------------------------------- flashcards: each note's revision card, on spaced repetition
+  // Box 0 comes back tomorrow; each "Got it" moves the card up a box: 1, 3, 7, 14, 30 and 60 days.
+  const BOX_DAYS = [1, 1, 3, 7, 14, 30, 60];
+  const Cards = {
+    r: null,
+    async load() {
+      if (this.r) return;
+      if (ctx.LIVE) {
+        const { data, error } = await ctx.sb.from('flashcard_reviews').select('note_key, box, due').eq('user_id', uid);
+        if (error) throw error;
+        this.r = Object.fromEntries((data || []).map(x => [x.note_key, x]));
+      } else this.r = JSON.parse(localStorage.getItem('roar-cards-' + uid) || '{}');
+    },
+    async rate(key, how) {
+      const old = this.r[key] || { box: 0 };
+      const box = how === 'again' ? 0 : how === 'hard' ? old.box : Math.min(6, old.box + 1);
+      const row = { note_key: key, box, due: dayAdd(today(), BOX_DAYS[box]) };
+      this.r[key] = row;
+      if (ctx.LIVE) { const { error } = await ctx.sb.from('flashcard_reviews').upsert({ user_id: uid, ...row, reviewed_at: new Date().toISOString() }); if (error) throw error; }
+      else localStorage.setItem('roar-cards-' + uid, JSON.stringify(this.r));
+    },
+  };
+  async function cards() {
+    try { await Cards.load(); } catch (e) { return problem('cards', e); }
+    const notes = allNotes().filter(n => full || n.p);
+    const due = notes.filter(n => Cards.r[n.key] && Cards.r[n.key].due <= today());
+    const started = notes.filter(n => Cards.r[n.key]).length;
+    const unread = n => !Cards.r[n.key];
+    const readNew = notes.filter(n => unread(n) && Progress.s[n.key]);
+    page('cards', '<h1>Flashcards</h1>', `<p class="lead" style="margin-top:-8px">Each note's revision card as a flashcard. Recall the key points, turn the card, and say how it went. Cards you know come back less often (after 1, 3, 7, 14, 30 and then 60 days); cards you miss come back tomorrow.</p>
+      <div class="hub-tiles" style="margin-bottom:18px">
+        <div class="hub-tile glass"><span class="hub-tile-l">Due today</span><b>${due.length}</b><span class="hub-tile-s">cards to review</span></div>
+        <div class="hub-tile glass"><span class="hub-tile-l">In your deck</span><b>${started}</b><span class="hub-tile-s">cards started</span></div>
+        <div class="hub-tile glass"><span class="hub-tile-l">Ready to add</span><b>${readNew.length}</b><span class="hub-tile-s">notes you have read</span></div>
+      </div>
+      <form class="panel glass pform" id="fc-start"><h2>Start a round</h2>
+        <div class="row"><div><label for="fc-from">New cards from</label><select id="fc-from"><option value="read">Notes I have read or marked</option><option value="all">Any note</option>${idx.subjects.map(s => `<option value="s:${esc(s.key)}">${esc(s.title)}</option>`).join('')}</select></div>
+          <div><label for="fc-new">How many new cards</label><select id="fc-new">${[0, 5, 10, 20].map(n => `<option${n === 10 ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>
+        <p class="hint">A round has every card due today, then the new cards. Keys: Space turns the card; 1 Again, 2 Hard, 3 Got it.</p>
+        <button class="btn btn-primary">Start</button></form>`);
+    $('#fc-start').addEventListener('submit', async e => {
+      e.preventDefault();
+      const from = $('#fc-from').value, nNew = +$('#fc-new').value;
+      let pool = notes.filter(unread);
+      if (from === 'read') pool = pool.filter(n => Progress.s[n.key]);
+      else if (from.startsWith('s:')) pool = pool.filter(n => n.subject === from.slice(2));
+      const deck = [...due.sort(() => Math.random() - .5), ...pool.slice(0, nNew)];
+      if (!deck.length) return ctx.toast(from === 'read' ? 'No cards due and no read notes to add. Choose "Any note" or a subject.' : 'No cards to show.', true);
+      round(deck);
+    });
+  }
+  async function round(deck) {
+    let i = 0, tally = { again: 0, hard: 0, good: 0 }, flipped = false, card = null;
+    const keys = e => {
+      if (!root().querySelector('.fc-card')) return document.removeEventListener('keydown', keys);
+      if (e.target.closest('input, textarea, select')) return;
+      if (e.key === ' ' && !flipped) { e.preventDefault(); flip(); }
+      else if (flipped && ['1', '2', '3'].includes(e.key)) rate(['again', 'hard', 'good'][+e.key - 1]);
+    };
+    document.addEventListener('keydown', keys);
+    const show = async () => {
+      if (i >= deck.length) {
+        document.removeEventListener('keydown', keys);
+        return page('cards', '<h1>Flashcards</h1>', `<div class="panel glass ac-done"><h2>Round done: ${deck.length} ${deck.length === 1 ? 'card' : 'cards'}</h2>
+          <p>Got it ${tally.good} · Hard ${tally.hard} · Again ${tally.again}</p><div class="hub-dacts" style="justify-content:flex-start;margin-top:16px"><a class="btn btn-primary small" href="#academy/cards" id="fc-back">Back to flashcards</a><a class="btn btn-glass small" href="#academy">Library</a></div></div>`), $('#fc-back').addEventListener('click', e => { e.preventDefault(); cards(); });
+      }
+      const n = deck[i]; flipped = false;
+      try { card = (await get(n.file)).notes.find(x => x.key === n.key); } catch (e) { card = null; }
+      const pts = card && card.key_points && card.key_points.length ? card.key_points : [card ? card.summary : 'This card could not be loaded.'];
+      page('cards', '<h1>Flashcards</h1>', `<p class="muted" style="margin:-6px 0 12px">Card ${i + 1} of ${deck.length}${Cards.r[n.key] ? '' : ' · new'}</p>
+        <div class="panel glass fc-card" aria-live="polite">
+          <p class="ac-crumb" style="margin:0">${esc(n.subjectTitle)} › ${esc(n.chapterTitle)}</p>
+          <h2 class="fc-front">${esc(n.title)}</h2>
+          <p class="muted fc-prompt">What are the key points? Say them to yourself, then turn the card.</p>
+          <div class="fc-back" hidden><ul>${pts.map(k => `<li>${inline(k)}</li>`).join('')}</ul><p class="x-small"><a href="#academy/n/${esc(n.key)}">Read the full note</a></p></div>
+          <div class="fc-acts"><button class="btn btn-primary" type="button" id="fc-flip">Turn the card</button>
+            <span class="fc-rate" hidden><button class="btn btn-glass" type="button" data-r="again">Again</button><button class="btn btn-glass" type="button" data-r="hard">Hard</button><button class="btn btn-primary" type="button" data-r="good">Got it</button></span></div>
+        </div>`);
+      $('#fc-flip').addEventListener('click', flip);
+      root().querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => rate(b.dataset.r)));
+    };
+    function flip() { flipped = true; $('.fc-back').hidden = false; $('.fc-prompt').hidden = true; $('#fc-flip').hidden = true; $('.fc-rate').hidden = false; root().querySelector('[data-r="good"]').focus(); }
+    async function rate(how) {
+      if (!flipped) return; flipped = false;
+      try { await Cards.rate(deck[i].key, how); tally[how]++; i++; show(); } catch (e) { ctx.fail(e); flipped = true; }
+    }
+    show();
+  }
+
   // ---------------------------------------------------------------- entry
   async function view(c, route) {
     ctx = c;
     uid = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
     const [what, a, b] = route;
-    const active = ['search', 'quiz', 'mock', 'plan', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
+    const active = ['search', 'quiz', 'cards', 'mock', 'plan', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
     if (fullFor !== uid) {
       full = null; fullFor = uid; idx = null; cache.clear(); Progress.s = null; Extra.act = null;
       try { const m = ctx.isFounder ? null : await ctx.me(); full = ctx.isFounder || !!(m && m.status === 'approved'); }
@@ -226,6 +320,7 @@
     if (what === 'n' && a && b) return note(`${a}/${b}`);
     if (what === 'search') return search();
     if (what === 'quiz') return quiz(a);
+    if (what === 'cards') return cards();
     if (what === 'mock') return mock();
     if (what === 'plan') return plan();
     if (what === 'constraints') return constraints();
@@ -289,6 +384,38 @@
   }
 
   // ---------------------------------------------------------------- note
+  // Figures are textbook crops kept in the members-only store (figures/<name>.jpg), each shown with its source.
+  const figUrls = new Map();
+  async function showFigures(box) {
+    const figs = [...(box ? box.querySelectorAll('.ac-fig[data-fig]') : [])];
+    if (!figs.length) return;
+    const names = [...new Set(figs.map(f => f.dataset.fig))].filter(n => !figUrls.has(n));
+    if (names.length) {
+      if (ctx.LIVE) {
+        const { data } = await ctx.sb.storage.from('academy').createSignedUrls(names.map(n => `figures/${n}.jpg`), 3600);
+        (data || []).forEach((d, i) => figUrls.set(names[i], d && !d.error && d.signedUrl ? d.signedUrl : null));
+      } else names.forEach(n => figUrls.set(n, `../_academy-local/figures/${n}.jpg`));
+    }
+    figs.forEach(f => {
+      const url = figUrls.get(f.dataset.fig), btn = f.querySelector('.ac-fig-img');
+      if (!url) { btn.outerHTML = '<span class="ac-fig-none">This figure hasn\'t been uploaded yet.</span>'; return; }
+      const img = new Image();
+      img.alt = f.querySelector('figcaption').firstChild ? f.querySelector('figcaption').textContent.replace(/Source:.*$/, '').trim() : '';
+      img.loading = 'lazy'; img.decoding = 'async';
+      img.onerror = () => { btn.outerHTML = '<span class="ac-fig-none">This figure hasn\'t been uploaded yet.</span>'; };
+      img.src = url;
+      btn.replaceChildren(img);
+      btn.addEventListener('click', () => {
+        const d = document.createElement('dialog'); d.className = 'ac-lightbox';
+        d.innerHTML = `<button type="button" class="ac-lb-close" aria-label="Close">✕</button><img src="${esc(url)}" alt="${esc(img.alt)}"><p>${f.querySelector('figcaption').innerHTML}</p>`;
+        document.body.appendChild(d);
+        d.addEventListener('close', () => d.remove());
+        d.addEventListener('click', e => { if (e.target === d || e.target.closest('.ac-lb-close')) d.close(); });
+        d.showModal();
+      });
+    });
+  }
+
   async function note(key) {
     const meta = findNote(key);
     if (!meta) return home();
@@ -348,6 +475,7 @@
     });
     const qn = root().querySelector('[data-quiz-note]');
     if (qn) qn.addEventListener('click', () => { quizState.only = key; });
+    showFigures(root().querySelector('.ac-body'));
     window.scrollTo({ top: 0 });
   }
 

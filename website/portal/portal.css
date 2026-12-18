@@ -10,6 +10,16 @@
 
 /* Shared form look (matches the interest form) */
 .pform label { display: block; font-size: .86rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+/* Any field without its own styling (filters, poll choices, search boxes) still follows the theme.
+   :where() keeps this weaker than every specific rule. */
+:where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), select, textarea) {
+  padding: 9px 12px; border-radius: 10px; font: inherit; font-size: .95rem; color: var(--text);
+  background: var(--input-bg); border: 1px solid rgba(var(--fg), .16);
+}
+:where(select) option { background: var(--option-bg); }
+:where(input, select, textarea):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,85,58,.18); }
+:where(input, select, textarea)::placeholder { color: var(--muted); opacity: .8; }
+
 .pform input:not([type=checkbox]):not([type=radio]):not([type=file]), .pform select, .pform textarea {
   width: 100%; padding: 12px 14px; border-radius: 12px; font: inherit; font-size: .96rem; color: var(--text);
   background: var(--input-bg); border: 1px solid rgba(255,255,255,.14);
@@ -535,3 +545,51 @@ a.fw-trow:hover b { color: var(--accent); }
   .ap-item .ap-due { display: none; }
   .ap-bar { flex-basis: 110px; }
 }
+
+/* Unread badge on the Community tab, live pop-up and the device notification switch (push.js) */
+.area-tabs a { position: relative; }
+.tab-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: .72rem; line-height: 18px; text-align: center; font-weight: 700; vertical-align: 1px; }
+.live-pop { position: fixed; right: 18px; bottom: 18px; z-index: 90; display: grid; gap: 2px; max-width: min(340px, calc(100vw - 36px)); padding: 12px 16px; border-radius: 12px; background: var(--option-bg, #13203f); color: var(--text); border: 1px solid rgba(var(--fg), .14); border-left: 4px solid var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,.28); text-decoration: none; transition: opacity .5s, transform .5s; }
+.live-pop b { font-size: .95rem; } .live-pop span { font-size: .88rem; color: var(--muted); }
+.live-pop.gone { opacity: 0; transform: translateY(10px); }
+@media (max-width: 700px) { .live-pop { left: 12px; right: 12px; bottom: 76px; max-width: none; } }
+.push-card { display: grid; gap: 8px; }
+.push-card.compact { margin: 0 0 14px; padding: 14px 16px; border: 1px solid rgba(var(--fg), .12); border-radius: 12px; background: rgba(var(--fg), .03); }
+.push-card > b { font-size: 1rem; } .push-card p { margin: 0; }
+.push-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.push-mini { margin: 0 0 12px; font-size: .88rem; color: var(--muted); }
+.area-tabs a.on .tab-badge { background: #fff; color: var(--accent); }
+
+/* PART 27: case of the week, events tickets, conferences, check-in, year in review, tour (portal/more.js) */
+.mo-bars { display: grid; gap: 10px; margin-top: 14px; }
+.mo-bar-l { display: flex; justify-content: space-between; gap: 12px; font-size: .92rem; margin-bottom: 4px; }
+.mo-bar-t { height: 8px; border-radius: 4px; background: rgba(var(--fg), .1); overflow: hidden; }
+.mo-bar-t i { display: block; height: 100%; background: rgba(var(--fg), .35); border-radius: 4px; }
+.mo-bar.mine .mo-bar-t i { background: var(--accent); }
+.mo-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid rgba(var(--fg), .14); border-radius: 10px; margin: 0 0 8px; cursor: pointer; }
+.mo-opt:has(input:checked) { border-color: var(--accent); background: rgba(242, 85, 58, .08); }
+.cf-dl { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; font-size: .9rem; }
+.cf-dl li { display: flex; flex-wrap: wrap; gap: 6px; } .cf-dl li span:first-child { min-width: 112px; color: var(--muted); }
+.x-join summary { list-style: none; display: inline-block; cursor: pointer; } .x-join summary::-webkit-details-marker { display: none; }
+.x-join[open] summary { margin-bottom: 10px; }
+.wb-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.wb-scale label { position: relative; display: block; cursor: pointer; }
+.wb-scale input { position: absolute; opacity: 0; inset: 0; }
+.wb-scale span { display: grid; gap: 2px; text-align: center; padding: 10px 6px; border: 1px solid rgba(var(--fg), .16); border-radius: 10px; font-size: .82rem; min-height: 64px; align-content: center; }
+.wb-scale span b { font-size: 1.2rem; }
+.wb-scale input:checked + span { border-color: var(--accent); background: rgba(242, 85, 58, .1); }
+.wb-scale input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) { .wb-scale { grid-template-columns: 1fr; } .wb-scale span { grid-template-columns: 28px 1fr; text-align: left; min-height: 0; } }
+.yr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+dialog.tk-dialog { border: 0; border-radius: 16px; padding: 0; max-width: min(420px, calc(100vw - 24px)); background: var(--option-bg, #13203f); color: var(--text); }
+dialog.tk-dialog::backdrop { background: rgba(5, 10, 25, .6); }
+dialog.terms-dialog { max-width: min(560px, calc(100vw - 24px)); }
+.tk { padding: 24px; text-align: center; } .tk h2 { margin: 6px 0; }
+.tk-qr { background: #fff; border-radius: 12px; padding: 12px; margin: 14px auto; width: min(280px, 70vw); }
+.tk-qr svg { display: block; width: 100%; height: auto; }
+.tour { position: absolute; z-index: 95; width: min(340px, calc(100vw - 24px)); padding: 16px 18px; border-radius: 14px; background: var(--option-bg, #13203f); color: var(--text); border: 1px solid rgba(var(--fg), .16); border-top: 4px solid var(--accent); box-shadow: 0 16px 40px rgba(0,0,0,.3); }
+.tour h3 { margin: 6px 0 4px; } .tour p { margin: 0 0 10px; font-size: .92rem; }
+.tour-acts { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .tour-acts span { display: flex; gap: 6px; }
+.tour-on { outline: 3px solid var(--accent) !important; outline-offset: 2px; border-radius: 999px; position: relative; z-index: 2; }
+.rep-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rep-badge { font-size: .74rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(242, 85, 58, .5); color: var(--text); }

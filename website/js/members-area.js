@@ -1,3 +1,5 @@
+// Libraries are served from ROAR's own site (website/vendor), not a third-party CDN
+const ROAR_VENDOR_js_members_area_js = new URL('../vendor/', (document.currentScript && document.currentScript.src) || location.href).href;
 // Members' panel on the Education, Careers, Welfare and Community pages.
 // Visitors see the invitation already in the page. Signed-in members (one login for the whole site)
 // see the live content in its place: the learning library and sessions, open positions and their
@@ -7,7 +9,7 @@
   const zone = document.querySelector('[data-members-zone]');
   if (!zone) return;
   const AREA = zone.dataset.membersZone;
-  const SB_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+  const SB_URL = ROAR_VENDOR_js_members_area_js + 'supabase-2.45.4.min.js';
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';

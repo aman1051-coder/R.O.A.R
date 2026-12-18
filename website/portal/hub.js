@@ -232,7 +232,13 @@
               <a href="#mentorship" class="hub-act"><b>Find a mentor</b><span>CV, fellowships, exams</span></a>
               <a href="#careers" class="hub-act"><b>Ask for career help</b><span>One-to-one guidance</span></a>
               <a href="#welfare" class="hub-act"><b>Raise a concern</b><span>In confidence</span></a>
-              <a href="../research.html" class="hub-act"><b>Join a research project</b><span>Research Collective</span></a>
+              <a href="#learning/cases" class="hub-act"><b>Case of the week</b><span>Vote, then see the expert view</span></a>
+              <a href="#academy/cards" class="hub-act"><b>Flashcards</b><span>Today's revision cards</span></a>
+              <a href="#careers/conferences" class="hub-act"><b>Conference deadlines</b><span>Follow and get reminders</span></a>
+              <a href="#careers/research" class="hub-act"><b>Find research partners</b><span>Post or join a study idea</span></a>
+              <a href="#welfare/checkin" class="hub-act"><b>Monthly check-in</b><span>Two anonymous questions</span></a>
+              <a href="#home/year" class="hub-act"><b>Your year with ROAR</b><span>Your activity, as an image to share</span></a>
+              <a href="#home" class="hub-act" id="hub-tour"><b>Take the tour again</b><span>A one-minute guide to My ROAR</span></a>
             </div>
           </div>
           ${digestPanel}
@@ -242,6 +248,8 @@
       </div>`;
     const hb = $('#start-hide');
     if (hb) hb.addEventListener('click', () => { localStorage.setItem(hideKey, '1'); const p = hb.closest('.hub-start'); if (p) p.remove(); });
+    const tg = $('#hub-tour');
+    if (tg) tg.addEventListener('click', e => { e.preventDefault(); if (window.ROAR_MORE) window.ROAR_MORE.tour(ctx, true); });
   }
 
   // ---------------------------------------------------------------- Learning: check-in, certificates, CME log, library
@@ -459,9 +467,11 @@
             <div class="row one"><div><label for="pw2">Type it again</label><input id="pw2" type="password" required minlength="10" autocomplete="new-password"></div></div>
             <button class="btn btn-glass" type="submit">Change password</button><p class="msg" id="pw-msg" role="status"></p></form>` : ''}
           ${founderLogin ? '<div class="panel glass"><h2>Password</h2><p style="margin:0 0 12px">Founders change their password in the Founders\' console.</p><a class="btn btn-glass small" href="../council/">Open the console</a></div>' : ''}
+          <div class="panel glass"><h2>Notifications on this device</h2><div id="push-panel"></div></div>
           <div class="panel glass"><h2>Your data</h2><p style="margin:0">ROAR keeps your details private and never sells or shares them. Read the <a href="../privacy.html">privacy note</a>, or write to us through <a href="../contact.html">Contact</a> to have your account deleted.</p></div>
         </div>
       </div>`;
+    if (window.ROAR_PUSH) window.ROAR_PUSH.panel(ctx, $('#push-panel'));
     $('#p-jobs').addEventListener('change', e => { $('#p-jobopts').hidden = !e.target.checked; });
     $('#prefs').addEventListener('submit', async e => {
       e.preventDefault();

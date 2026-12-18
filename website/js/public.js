@@ -1,3 +1,5 @@
+// Libraries are served from ROAR's own site (website/vendor), not a third-party CDN
+const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript && document.currentScript.src) || location.href).href;
 // Public website: content and forms backed by the database.
 // Live (js/config.js filled in): reads published content from Supabase and saves forms there.
 // Not live: forms post to Netlify Forms. If this browser has the Founders' console demo data,
@@ -26,7 +28,7 @@
     if (sb) return Promise.resolve(sb);
     return new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+      s.src = ROAR_VENDOR_js_public_js + 'supabase-2.45.4.min.js';
       s.onload = () => { sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: false } }); res(sb); };
       s.onerror = rej;
       document.head.appendChild(s);

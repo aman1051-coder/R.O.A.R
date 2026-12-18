@@ -137,7 +137,7 @@
             <li><a href="${root}council/">Founders' console</a></li>
           </ul>
         </div>
-        <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · <a href="${root}status.html">Service status</a> · © ${new Date().getFullYear()} ROAR</div>
+        <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · <a href="${root}terms.html">Terms and conduct</a> · <a href="${root}status.html">Service status</a> · © ${new Date().getFullYear()} ROAR</div>
       </div>
     </footer>`;
 

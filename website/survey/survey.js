@@ -1,3 +1,5 @@
+// Libraries are served from ROAR's own site (website/vendor), not a third-party CDN
+const ROAR_VENDOR_survey_survey_js = new URL('../vendor/', (document.currentScript && document.currentScript.src) || location.href).href;
 // ROAR surveys and polls: anonymous, one section per page, answers kept in this browser until submitted.
 // Links:  /survey/?s=<slug>        take a survey or poll (default: the national survey)
 //         /survey/?s=<slug>&review=1  every question on one printable page
@@ -37,7 +39,7 @@
     if (sb || !LIVE) return Promise.resolve(sb);
     return new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+      s.src = ROAR_VENDOR_survey_survey_js + 'supabase-2.45.4.min.js';
       s.onload = () => { sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); res(sb); };   // shares the portal's sign-in
       s.onerror = rej; document.head.appendChild(s);
     });
@@ -288,7 +290,7 @@
     root.innerHTML = `<div class="survey-wrap wide">
       <div class="review-head">
         <div><span class="eyebrow">Review copy · ${esc(S.version)}${membersTag()}</span><h1 class="survey-title">${esc(S.title)}</h1></div>
-        <div class="step-actions no-print"><button class="btn btn-glass" onclick="window.print()">Print or save as PDF</button><a class="btn btn-primary" href="?s=${esc(S.id)}">Take it</a></div>
+        <div class="step-actions no-print"><button class="btn btn-glass" data-print>Print or save as PDF</button><a class="btn btn-primary" href="?s=${esc(S.id)}">Take it</a></div>
       </div>
       <p class="lead">${esc(S.intro)}</p>
       <p class="hint">${esc(S.helpline)} Questions marked "optional" can be skipped. About ${S.minutes} minutes.</p>
@@ -320,3 +322,5 @@
     intro();
   })();
 })();
+
+document.addEventListener('click', e => { if (e.target.closest('[data-print]')) window.print(); });

@@ -198,18 +198,31 @@
           <input type="file" id="ac-up" webkitdirectory multiple accept=".json">
           <p class="muted" id="ac-up-msg" style="margin:10px 0 0"></p>` : '<p class="muted" style="margin:0">Demo mode reads the content from website/_academy-local on this computer, so there is nothing to upload.</p>'}
       </div>
-      <div class="panel glass"><h2>What is included</h2><p style="margin:0">Teaching notes (with figures described in words only), self-test questions, cited dose constraints and site-wise guidelines. Not included, because they are copyrighted: textbook figures, the AJCC staging tables, and any book, journal or atlas PDF.</p></div>`;
+      <div class="panel glass"><h2>What is included</h2><p style="margin:0">Teaching notes with their figures, self-test questions, cited dose constraints and site-wise guidelines. The figures are crops from textbooks and handouts: only approved members and founders can see them, and each shows its source. If a publisher asks for one to be removed, delete it from the <code>figures</code> folder in Supabase Storage. Not included: the AJCC staging tables, and any book, journal or atlas PDF.</p></div>`;
     const up = $('#ac-up');
     if (up) up.addEventListener('change', async () => {
       const msg = $('#ac-up-msg');
-      const list = [...up.files].filter(f => f.name.endsWith('.json')).map(f => ({ f, path: (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name }));
-      if (!list.length || !list.some(x => x.path === 'index.json')) { msg.textContent = 'That folder has no index.json. Choose the academy-build folder itself.'; return; }
-      let done = 0, failed = 0;
-      for (const { f, path } of list) {
-        msg.textContent = `Uploading ${done + failed + 1} of ${list.length}: ${path}`;
-        const { error } = await C.sb.storage.from('academy').upload(path, f, { upsert: true, contentType: 'application/json', cacheControl: '300' });
-        if (error) { failed++; console.warn(path, error); } else done++;
+      const rel = f => (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name;
+      const list = [...up.files].filter(f => /\.(json|jpg)$/i.test(f.name)).map(f => ({ f, path: rel(f) }));
+      if (!list.some(x => x.path === 'index.json')) { msg.textContent = 'That folder has no index.json. Choose the academy-build folder itself.'; return; }
+      // Figures rarely change: skip the ones already in the store (same name and size)
+      msg.textContent = 'Checking which figures are already uploaded…';
+      const have = new Map();
+      for (let off = 0; ; off += 1000) {
+        const { data, error } = await C.sb.storage.from('academy').list('figures', { limit: 1000, offset: off });
+        if (error || !data || !data.length) break;
+        data.forEach(o => have.set('figures/' + o.name, o.metadata && o.metadata.size));
+        if (data.length < 1000) break;
       }
+      const todo = list.filter(x => !(x.path.startsWith('figures/') && have.get(x.path) === x.f.size));
+      let done = 0, failed = 0, i = 0;
+      const one = async ({ f, path }) => {
+        const type = /\.jpg$/i.test(path) ? 'image/jpeg' : 'application/json';
+        const { error } = await C.sb.storage.from('academy').upload(path, f, { upsert: true, contentType: type, cacheControl: type === 'image/jpeg' ? '86400' : '300' });
+        if (error) { failed++; console.warn(path, error); } else done++;
+        msg.textContent = `Uploaded ${done + failed} of ${todo.length}${list.length > todo.length ? ` (${list.length - todo.length} figures already there)` : ''}`;
+      };
+      await Promise.all(Array.from({ length: 6 }, async () => { while (i < todo.length) await one(todo[i++]); }));
       toast(failed ? `${done} uploaded, ${failed} failed` : `All ${done} files uploaded`, !!failed);
       academy().catch(fail);
     });

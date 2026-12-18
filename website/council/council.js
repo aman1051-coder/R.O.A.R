@@ -252,6 +252,7 @@
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
     return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
   };
+  document.addEventListener('click', e => { const r = e.target.closest('tr[data-go]'); if (r) location.hash = r.dataset.go; });
   const Auth = {
     // Username or Founder ID -> the founder's current username (the database knows about renames)
     async resolve(id) {
@@ -264,14 +265,15 @@
       if (error) throw error;
       return data;
     },
-    async firstLogin(username, pw) {
+    async firstLogin(username, pw, code) {
       if (!LIVE) {
         const f = founders.find(x => x.username === username);
         if (!f || f.password_set) throw new Error('This account already has a password. Sign in with it, or ask the Chairman to reset it.');
         f.pw_hash = await sha(f.email + ':' + pw); f.password_set = true; Demo.save(); return;
       }
-      const { error } = await sb.rpc('founder_first_login', { p_username: username, p_password: pw });
+      const { data, error } = await sb.rpc('founder_first_login', { p_username: username, p_password: pw, p_code: code });
       if (error) throw error;
+      if (data !== 'ok') throw new Error(data || 'Something went wrong. Try again.');
     },
     async signIn(username, pw) {
       if (!LIVE) {
@@ -284,9 +286,10 @@
       if (error) throw new Error(/invalid/i.test(error.message) ? 'That password is not right. Try again, or ask the Chairman to reset it.' : error.message);
     },
     async reset(username) {
-      if (!LIVE) { const f = founders.find(x => x.username === username); f.password_set = false; delete f.pw_hash; Demo.save(); return; }
-      const { error } = await sb.rpc('founder_reset_password', { p_username: username });
+      if (!LIVE) { const f = founders.find(x => x.username === username); f.password_set = false; delete f.pw_hash; Demo.save(); return 'DEMO-CODE'; }
+      const { data, error } = await sb.rpc('founder_reset_password', { p_username: username });
       if (error) throw error;
+      return data;
     },
     async setFor(username, pw) {
       if (!LIVE) { const f = founders.find(x => x.username === username); f.pw_hash = await sha(f.email + ':' + pw); f.password_set = true; Demo.save(); return; }
@@ -333,16 +336,17 @@
         msg(m, 'Signing in…');
         await Auth.signIn(lfUsername, pw);
       } else {
-        const p1 = $('#lf-new1').value, p2 = $('#lf-new2').value;
+        const p1 = $('#lf-new1').value, p2 = $('#lf-new2').value, code = $('#lf-code').value.trim();
+        if (LIVE && !code) return msg(m, 'Enter the setup code from the Chairman.', 'err');
         if (p1.length < 10) return msg(m, 'Use at least 10 characters.', 'err');
         if (p1 !== p2) return msg(m, 'The two passwords do not match.', 'err');
         msg(m, 'Saving your password…');
-        await Auth.firstLogin(lfUsername, p1);
+        await Auth.firstLogin(lfUsername, p1, code);
         await Auth.signIn(lfUsername, p1);
         toast('Password saved. Use it every time you sign in.');
       }
       msg(m, '');
-      ['#login-password', '#lf-new1', '#lf-new2'].forEach(s => { $(s).value = ''; });
+      ['#login-password', '#lf-new1', '#lf-new2', '#lf-code'].forEach(s => { $(s).value = ''; });
       if (LIVE) afterSignIn(false); else startApp();
     } catch (err) { msg(m, err.message || 'Something went wrong.', 'err'); }
     finally { if (btn) btn.disabled = false; }
@@ -424,6 +428,14 @@
     opportunities: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/>',
     resources: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
     founders: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
+    cases: '<path d="M9 3h6l1 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3z"/><path d="M9 13l2 2 4-4"/>',
+    conferences: '<path d="M3 21h18M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6"/>',
+    ideas: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+    rsvps: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v7h-3"/>',
+    checkin: '<path d="M20 6 9 17l-5-5"/>',
+    listeners: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>',
+    wellbeing: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 1 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
+    spotlight: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/><path d="M19 3l1 2 2 .3-1.5 1.4.4 2.1L19 7.8 17.1 8.8l.4-2.1L16 5.3l2-.3z"/>',
     recordings: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/>',
     journalclub: '<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 9h8M8 13h6"/>',
     examgroups: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -446,9 +458,10 @@
     ['section:Programmes'],
     ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'],
     ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['groups', 'Interest groups'], ['ama', 'Ask an expert'],
+    ['cases', 'Case of the week'], ['conferences', 'Conferences'], ['ideas', 'Research ideas'], ['rsvps', 'RSVPs & check-in'], ['listeners', 'Peer listeners'], ['wellbeing', 'Wellbeing check-in'],
     ['digest', 'Quarterly digest'], ['bulk', 'Email members'], ['outbox', 'Email outbox'],
     ['section:Public website'],
-    ['inbox', 'Inbox'], ['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'],
+    ['inbox', 'Inbox'], ['spotlight', 'Member spotlight'], ['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'],
     ['section:Council'],
     ['reports', 'Reports'], ['annual', 'Annual report'], ['signing', 'Signed minutes'], ['audit', 'Activity log'], ['site', 'Site health'],
     ['library', 'Library'], ['founders', 'Founders'],
@@ -729,7 +742,7 @@
             </div>
             <div class="panel glass">
               <h2>Latest registrations</h2>
-              ${regs.length ? `<table class="data"><tbody>${regs.slice(0, 5).map(r => `<tr onclick="location.hash='#/registrations'"><td class="strong">${esc(r.name)}</td><td>${esc(r.institution)}</td><td>${r.ambassador ? pill('ambassador') : ''} ${pill(r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No registrations yet. They arrive from the form on the public website.</p>'}
+              ${regs.length ? `<table class="data"><tbody>${regs.slice(0, 5).map(r => `<tr data-go="#/registrations" tabindex="0"><td class="strong">${esc(r.name)}</td><td>${esc(r.institution)}</td><td>${r.ambassador ? pill('ambassador') : ''} ${pill(r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No registrations yet. They arrive from the form on the public website.</p>'}
             </div>
           </div>
           <div>
@@ -1268,7 +1281,8 @@
         canEdit: () => me.is_admin || me.can_reset_passwords,
         columns: [{ key: 'founder_id', label: 'Founder ID' }, { key: 'name', label: 'Name', fmt: (v, r) => `<span class="fc-name"><span class="avatar xs"${r.founder_id ? ` data-founder="${esc(r.founder_id)}"` : ''}>${esc(initials(v))}</span>${esc(v)}</span>` }, { key: 'username', label: 'Username' }, { key: 'cabinet_role', label: 'Cabinet role' },
           { key: 'password_set', label: 'Password', fmt: v => v ? '<span class="pill done">chosen</span>' : '<span class="pill todo">not yet chosen</span>' },
-          { key: 'is_admin', label: 'Admin', fmt: v => v ? '✓' : '' }],
+          { key: 'is_admin', label: 'Admin', fmt: v => v ? '✓' : '' },
+          { key: 'photo_path', label: 'Photo', fmt: (v, r) => r.founder_id ? `<button type="button" class="btn btn-glass small" data-fphoto="${esc(r.founder_id)}" data-fname="${esc(r.name)}">${v ? 'Change photo' : 'Upload photo'}</button>` : '' }],
         info: r => me.can_reset_passwords && r.username && r.username !== me.username ? `<dl class="info-kv"><dt>Password</dt><dd>${r.password_set ? 'Chosen by the founder' : 'Not chosen yet: they choose one at their next sign-in'}<br>
           <button type="button" class="btn btn-glass small" data-pw-action="reset" data-user="${esc(r.username)}" style="margin-top:8px">Reset: they choose a new one</button>
           <button type="button" class="btn btn-glass small" data-pw-action="set" data-user="${esc(r.username)}" style="margin-top:8px">Set a new password</button></dd></dl>` : '',
@@ -1319,14 +1333,60 @@
   }
 
 
+  // Founders' photos: any founder can upload one for any founder (shown on the website's About page,
+  // and as their Community picture until they choose their own). Schema PART 24.
+  async function squarePhoto(file) {
+    let img = null;
+    try { if (window.createImageBitmap) img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { img = null; }
+    if (!img) img = await new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => res(i); i.onerror = () => rej(new Error(/hei[cf]/i.test(file.type + file.name) ? "This browser can't open iPhone HEIC photos. Save the photo as a JPEG (or take a screenshot of it) and choose that." : "Couldn't read that picture. Try a JPG or PNG.")); i.src = u; });
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, s = Math.min(w, h), k = Math.min(1, 640 / s);
+    const c = document.createElement('canvas'); c.width = c.height = Math.round(s * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, (w - s) / 2, Math.max(0, (h - s) / 2 - s * 0.08), s, s, 0, 0, c.width, c.height);   // a little above centre, where faces usually are
+    return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("Couldn't prepare that picture."))), 'image/jpeg', 0.88));
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fphoto]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const fid = b.dataset.fphoto;
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; if (!f) return;
+      const label = b.textContent; b.disabled = true; b.textContent = 'Uploading…';
+      try {
+        const blob = await squarePhoto(f);
+        if (LIVE) {
+          const path = `council/${crypto.randomUUID()}.jpg`;
+          const up = await sb.storage.from('community').upload(path, blob, { contentType: 'image/jpeg' });
+          if (up.error) throw up.error;
+          const old = (founders.find(x => x.founder_id === fid) || {}).photo_path;
+          const r = await sb.rpc('set_founder_photo', { p_founder_id: fid, p_path: path });
+          if (r.error) { sb.storage.from('community').remove([path]); throw r.error; }
+          if (old && old !== path) sb.storage.from('community').remove([old]);
+        } else {
+          const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+          const row = Demo.s.founders.find(x => x.founder_id === fid); if (row) row.photo_path = url; Demo.save();
+        }
+        toast(`Photo saved for ${b.dataset.fname || fid}. It now shows on the About page.`);
+        if (window.ROAR_FOUNDER_PHOTOS && window.ROAR_FOUNDER_PHOTOS.refresh) window.ROAR_FOUNDER_PHOTOS.refresh();
+        route();
+      } catch (err) { b.disabled = false; b.textContent = label; fail(err); }
+    });
+    inp.click();
+  }, true);
+
   // Chairman's password controls (buttons inside the Founders editor)
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-pw-action]');
     if (!b || !me || !me.can_reset_passwords) return;
     const u = b.dataset.user;
     if (b.dataset.pwAction === 'reset') {
-      if (!confirm(`Reset ${u}? Their current password stops working, and they choose a new one at their next sign-in.`)) return;
-      try { await Auth.reset(u); dlg.close(); toast(`${u} will choose a new password at their next sign-in`); route(); } catch (err) { fail(err); }
+      if (!confirm(`Reset ${u}? Their current password stops working. You'll get a one-time setup code to pass on to them privately; they need it to choose a new password.`)) return;
+      try {
+        const code = await Auth.reset(u); dlg.close(); route();
+        prompt(`Setup code for ${u}. Send it to them privately (phone or WhatsApp, not a group). It works once and lasts 3 days:`, code || '');
+      } catch (err) { fail(err); }
     } else {
       dlg.close();
       openEditor({

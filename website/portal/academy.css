@@ -198,3 +198,25 @@ a.ac-s { color: var(--accent); text-decoration: none; }
 .ac textarea { width: 100%; font: inherit; font-size: .95rem; color: var(--text); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(var(--fg), .2); background: var(--input-bg); resize: vertical; }
 .ac textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
 .ac textarea::placeholder { color: var(--muted); }
+
+/* Figures from the sources (members only), with their credit */
+.ac-fig { margin: 22px 0; }
+.ac-fig-img { display: block; width: 100%; padding: 10px; border: 1px solid rgba(var(--fg), .12); border-radius: 12px; background: #fff; cursor: zoom-in; min-height: 120px; }
+.ac-fig-img img { display: block; max-width: 100%; max-height: 560px; height: auto; margin: 0 auto; }
+.ac-fig-wait { display: block; padding: 40px 0; text-align: center; color: #5a6478; font-size: .9rem; }
+.ac-fig figcaption { margin-top: 8px; font-size: .9rem; line-height: 1.45; color: var(--muted); }
+.ac-fig-src { display: block; margin-top: 3px; font-size: .8rem; opacity: .85; }
+.ac-fig-none { display: block; padding: 14px; border: 1px dashed rgba(var(--fg), .2); border-radius: 12px; color: var(--muted); font-size: .9rem; }
+.ac-lightbox { max-width: min(1100px, 96vw); max-height: 94vh; padding: 16px; border: 0; border-radius: 14px; background: #fff; color: #1b2433; }
+.ac-lightbox::backdrop { background: rgba(4, 8, 20, .82); }
+.ac-lightbox img { display: block; max-width: 100%; max-height: 78vh; margin: 0 auto; }
+.ac-lightbox p { margin: 10px 0 0; font-size: .9rem; }
+.ac-lightbox .ac-fig-src { color: #5a6478; }
+.ac-lb-close { position: sticky; top: 0; float: right; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #eef1f6; font-size: 1.1rem; cursor: pointer; }
+
+/* Flashcards */
+.fc-card { max-width: 760px; min-height: 280px; display: grid; gap: 10px; align-content: start; }
+.fc-front { font-size: 1.5rem; margin: 4px 0; }
+.fc-back ul { margin: 6px 0 4px; padding-left: 20px; line-height: 1.6; }
+.fc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fc-rate { display: inline-flex; flex-wrap: wrap; gap: 8px; }
