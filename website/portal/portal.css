@@ -10,6 +10,16 @@
 
 /* Shared form look (matches the interest form) */
 .pform label { display: block; font-size: .86rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+/* Any field without its own styling (filters, poll choices, search boxes) still follows the theme.
+   :where() keeps this weaker than every specific rule. */
+:where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), select, textarea) {
+  padding: 9px 12px; border-radius: 10px; font: inherit; font-size: .95rem; color: var(--text);
+  background: var(--input-bg); border: 1px solid rgba(var(--fg), .16);
+}
+:where(select) option { background: var(--option-bg); }
+:where(input, select, textarea):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,85,58,.18); }
+:where(input, select, textarea)::placeholder { color: var(--muted); opacity: .8; }
+
 .pform input:not([type=checkbox]):not([type=radio]):not([type=file]), .pform select, .pform textarea {
   width: 100%; padding: 12px 14px; border-radius: 12px; font: inherit; font-size: .96rem; color: var(--text);
   background: var(--input-bg); border: 1px solid rgba(255,255,255,.14);
