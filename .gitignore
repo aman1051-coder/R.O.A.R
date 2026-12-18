@@ -15,3 +15,6 @@ Thumbs.db
 # ROAR Academy content (members only): built locally, uploaded to the private "academy" bucket, never pushed
 academy-build/
 website/_academy-local/
+
+# Instagram reels: large video files, kept out of the repository
+social/reels/*.mp4
