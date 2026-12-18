@@ -68,6 +68,12 @@
     ['Service status', 'status.html', 'status is the site down working uptime outage'],
     ['Job alerts and notifications', 'portal/#settings', 'job alerts email notifications settings preferences'],
     ['Privacy', 'privacy.html', 'privacy data personal information delete'],
+    ['Terms of use, community guidelines and code of conduct', 'terms.html', 'terms rules guidelines conduct moderation patient privacy harassment posh listeners'],
+    ['Peer listeners', 'portal/#welfare/listeners', 'peer listener support talk confidential wellbeing mental health'],
+    ['Case of the week', 'portal/#learning/cases', 'case vote expert view discussion'],
+    ['Conference deadlines', 'portal/#careers/conferences', 'conference abstract deadline estro astro aroicon asco reminder'],
+    ['Research partners', 'portal/#careers/research', 'research idea co-author collaborator statistician study'],
+    ['Stipend index', 'portal/#careers/pay', 'stipend pay salary state index survey'],
   ];
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

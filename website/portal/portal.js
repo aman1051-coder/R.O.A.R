@@ -278,6 +278,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (sess) { member = await API.me(sess); full = isFounder || !!(member && member.status === 'approved'); } else full = false;
       drawTabs();
       if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
+      const M = window.ROAR_MORE;
+      if (full && M && !render.termsOk) { render.termsOk = await M.ensureTerms(portalCtx); }
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
       if (!full) {   // no free accounts: until an application is approved, only the application itself is open
@@ -286,6 +288,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         return dashboard();
       }
       const X = window.ROAR_EXTRAS;
+      if (M && M.handles(tab, route()[1])) return M.view(portalCtx, tab, route().slice(1));
       if (X && X.handles(tab, route()[1])) return X.view(portalCtx, tab, route().slice(1));
       if (tab === 'academy') {
         if (!window.ROAR_ACADEMY) throw new Error('The Academy failed to load. Refresh the page.');
@@ -294,11 +297,12 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (['home', 'learning', 'mentorship', 'settings'].includes(tab)) {
         if (!window.ROAR_HUB) throw new Error('My ROAR failed to load. Refresh the page.');
         await window.ROAR_HUB.view(portalCtx, tab, route().slice(1));
+        if (tab === 'home' && M && !route()[1]) M.tour(portalCtx);
         if (X && tab === 'learning') X.decorate(portalCtx, tab);
         return;
       }
       if (tab === 'careers') { await careersView(); if (X) X.decorate(portalCtx, tab); return; }
-      if (tab === 'welfare') return welfareView();
+      if (tab === 'welfare') { welfareView(); if (X) X.decorate(portalCtx, tab); return; }
       if (tab === 'community') {
         if (!window.ROAR_COMMUNITY) throw new Error('Community failed to load. Refresh the page.');
         await window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));   // its own left menu links to groups, experts and the directory
@@ -324,7 +328,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
 
   // Shared with community.js
   const portalCtx = {
-    LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(),
+    LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(), qrMatrix, qrSvg,
     get sess() { return sess; }, get isFounder() { return isFounder; }, me: () => API.me(sess),
   };
 
@@ -651,7 +655,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         <div class="notice">You don't pay now. After verification, the Treasurer will send the fee and payment details. Your membership starts once payment is received.</div>
         ${isHon ? '' : `<div class="check"><input type="checkbox" id="w-defer"${d.fee_deferral_requested ? ' checked' : ''}><label for="w-defer">My stipend has been unpaid or delayed for 3 months or more. I'd like to join free with the fee deferred (Article 8J).</label></div>`}
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
-        <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's Code of Conduct (Article 39).</label></div>
+        <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's <a href="../terms.html" target="_blank">terms of use, community guidelines and code of conduct</a> (Article 39).</label></div>
         <div class="check"><input type="checkbox" id="w-d3" required><label for="w-d3">ROAR may store and verify these details and documents to process my membership. See the <a href="../privacy.html" target="_blank">privacy note</a>.</label></div>`,
     ];
 

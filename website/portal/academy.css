@@ -213,3 +213,10 @@ a.ac-s { color: var(--accent); text-decoration: none; }
 .ac-lightbox p { margin: 10px 0 0; font-size: .9rem; }
 .ac-lightbox .ac-fig-src { color: #5a6478; }
 .ac-lb-close { position: sticky; top: 0; float: right; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #eef1f6; font-size: 1.1rem; cursor: pointer; }
+
+/* Flashcards */
+.fc-card { max-width: 760px; min-height: 280px; display: grid; gap: 10px; align-content: start; }
+.fc-front { font-size: 1.5rem; margin: 4px 0; }
+.fc-back ul { margin: 6px 0 4px; padding-left: 20px; line-height: 1.6; }
+.fc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fc-rate { display: inline-flex; flex-wrap: wrap; gap: 8px; }

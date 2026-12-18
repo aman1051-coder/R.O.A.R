@@ -27,8 +27,15 @@ Deno.serve(async req => {
   let users: string[] = [], kind = '', payload: Record<string, unknown> = {};
 
   if (table === 'notifications') {
-    const { data: n } = await db.from('notifications').select('user_id, actor_id, kind, post_id, read').eq('id', id).maybeSingle();
+    const { data: n } = await db.from('notifications').select('user_id, actor_id, kind, post_id, read, note').eq('id', id).maybeSingle();
     if (!n || n.read) return Response.json({ skipped: 'gone' });
+    if (n.kind === 'deadline' || n.kind === 'interest') {
+      // Conference reminders and research-partner interest (schema PART 27): the database writes the text.
+      users = [n.user_id]; kind = 'community';
+      payload = n.kind === 'deadline'
+        ? { title: 'Conference deadline', body: cut(String(n.note || ''), 160), url: 'portal/#careers/conferences', tag: `n-deadline-${id}` }
+        : { title: 'Research partners', body: cut(String(n.note || 'Someone would like to join your research idea'), 160), url: 'portal/#careers/research', tag: `n-interest-${id}` };
+    } else {
     const [{ data: actor }, { data: post }] = await Promise.all([
       db.from('profiles').select('display_name').eq('id', n.actor_id).maybeSingle(),
       n.post_id ? db.from('posts').select('title, body').eq('id', n.post_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -41,6 +48,7 @@ Deno.serve(async req => {
       url: n.post_id ? `portal/#community/p/${n.post_id}` : 'portal/#community/notifications',
       tag: n.post_id ? `post-${n.post_id}-${n.kind}` : `n-${n.kind}`,
     };
+    }
   } else if (table === 'dm_messages') {
     const { data: m } = await db.from('dm_messages').select('conversation_id, sender_id, kind, deleted').eq('id', id).maybeSingle();
     if (!m || m.kind !== 'text' || m.deleted) return Response.json({ skipped: 'not a message' });

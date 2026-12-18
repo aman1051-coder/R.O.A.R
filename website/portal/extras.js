@@ -27,11 +27,12 @@
 
   // ---------------------------------------------------------------- navigation within each tab
   const SUB = {
-    learning: [['', 'Overview'], ['recordings', 'Recordings'], ['journal-club', 'Journal club'], ['exam-groups', 'Exam groups'], ['images', 'Image questions'], ['calendar', 'Calendar']],
-    careers: [['', 'Help and openings'], ['fellowships', 'Fellowships'], ['applications', 'My applications'], ['templates', 'Templates'], ['cv', 'CV builder'], ['pay', 'Pay survey'], ['passport', 'Observerships'], ['reviews', 'Department reviews']],
+    learning: [['', 'Overview'], ['cases', 'Case of the week'], ['events', 'Events'], ['recordings', 'Recordings'], ['journal-club', 'Journal club'], ['exam-groups', 'Exam groups'], ['images', 'Image questions'], ['calendar', 'Calendar']],
+    careers: [['', 'Help and openings'], ['fellowships', 'Fellowships'], ['applications', 'My applications'], ['templates', 'Templates'], ['conferences', 'Conferences'], ['research', 'Research partners'], ['publications', 'Publications'], ['cv', 'CV builder'], ['pay', 'Stipend index'], ['passport', 'Observerships'], ['reviews', 'Department reviews']],
+    welfare: [['', 'Overview'], ['checkin', 'Monthly check-in'], ['listeners', 'Peer listeners']],
     community: [['', 'Feed'], ['groups', 'Groups'], ['ama', 'Ask an expert'], ['directory', 'Directory']],
   };
-  const PARENT = { recording: 'recordings', 'exam-group': 'exam-groups', fellowship: 'fellowships', group: 'groups' };
+  const PARENT = { case: 'cases', recording: 'recordings', 'exam-group': 'exam-groups', fellowship: 'fellowships', group: 'groups' };
   function subnav(tab, cur) {
     const on = PARENT[cur] || cur || '';
     return `<nav class="subnav" aria-label="${esc(tab)} sections">${SUB[tab].map(([k, l]) => `<a href="#${tab}${k ? '/' + k : ''}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
@@ -85,6 +86,7 @@
       payMine: () => rpc('pay_survey_mine'),
       paySubmit: p => rpc('submit_pay_survey', { p }),
       payResults: y => rpc('pay_survey_results', { p_year: y }),
+      payTrend: () => rpc('pay_trend'),
       observerships: () => get(sb.from('observerships').select('*').order('centre')),
       obsApps: () => get(sb.from('observership_apps').select('*').eq('user_id', uid).order('created_at', { ascending: false })),
       applyObs: r => one(sb.from('observership_apps').insert(r)),
@@ -177,7 +179,7 @@
         const rows = S().pay_survey.filter(p => p.year === y);
         const med = a => { const v = a.filter(x => x !== '' && x != null).map(Number).sort((p, q) => p - q); if (!v.length) return null; const m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
         const groups = [];
-        for (const by of ['stage', 'sector']) {
+        for (const by of ['stage', 'sector', 'state']) {
           const keys = [...new Set(rows.map(r => r[by]))];
           for (const k of keys) {
             const g = rows.filter(r => r[by] === k);
@@ -189,6 +191,7 @@
         }
         return { year: y, total: rows.length, min_group: 5, groups };
       },
+      payTrend: async () => [],
       observerships: async () => S().observerships.filter(o => o.published),
       obsApps: async () => S().observership_apps.filter(a => a.user_id === uid),
       applyObs: async r => { S().observership_apps.push({ id: id(), user_id: uid, status: 'submitted', created_at: now(), ...r }); save(); },
@@ -818,7 +821,7 @@
       };
     }
     page('careers', 'cv', head('Careers', 'CV builder', 'Fill in the sections, then print it or save it as a PDF. Your CV is kept in this browser only; it is not sent to ROAR.') +
-      `<div class="panel glass"><p style="margin:0"><button class="btn btn-glass small" type="button" id="cv-import">Add my ROAR certificates and CME log</button> <span class="muted">Adds them to "Courses and certificates".</span></p></div>
+      `<div class="panel glass"><p style="margin:0"><button class="btn btn-glass small" type="button" id="cv-import">Add my ROAR certificates, CME log and publications</button> <span class="muted">Adds them to "Courses and certificates".</span></p></div>
       <form class="panel glass pform" id="cv-form">${CV_FIELDS.map(([k, l, t]) => `<div class="row one"><div><label for="cv-${k}">${esc(l)}</label>${t === 'input' ? `<input id="cv-${k}" name="${k}" value="${esc(data[k] || '')}">` : `<textarea id="cv-${k}" name="${k}" rows="${['summary'].includes(k) ? 3 : 4}">${esc(data[k] || '')}</textarea>`}</div></div>`).join('')}
         <button class="btn btn-primary" type="submit">Save</button> <button class="btn btn-glass" type="button" id="cv-print">Print or save as PDF</button> <button class="btn btn-glass" type="button" id="cv-clear">Clear</button>
         <p class="hint">Use the <a href="#careers/templates">CV checklist</a> before you send it.</p></form>`);
@@ -829,14 +832,18 @@
     $('#cv-clear').addEventListener('click', () => { if (!confirm('Clear your CV from this browser?')) return; localStorage.removeItem(key); CV_FIELDS.forEach(([k]) => { $('#cv-' + k).value = ''; }); });
     $('#cv-import').addEventListener('click', async () => {
       try {
-        const [certs, cme] = await Promise.all([D.certificates(), D.cme()]);
+        const [certs, cme, pubs] = await Promise.all([D.certificates(), D.cme(), window.ROAR_MORE ? window.ROAR_MORE.myPublications(ctx).catch(() => []) : []]);
+        const pubLine = p => [p.authors, p.title + '.', p.venue, p.year].filter(Boolean).join(' ');
+        const addTo = (k, arr) => { const el = $('#cv-' + k); const have = new Set(lines(el.value)); const f = arr.filter(x => !have.has(x)); el.value = [el.value.trim(), ...f].filter(Boolean).join('\n'); return f.length; };
+        const np = addTo('publications', pubs.filter(p => ['Journal article', 'Book chapter', 'Thesis', 'Other'].includes(p.kind)).map(pubLine))
+          + addTo('presentations', pubs.filter(p => ['Abstract', 'Poster', 'Oral presentation'].includes(p.kind)).map(p => [p.venue, p.year, p.title, p.kind].filter(Boolean).join(' · ')));
         const add = [...certs.map(c => `${(c.event.starts_on || '').slice(0, 4)} · ${c.event.title || 'ROAR session'} · ROAR · certificate ${c.certificate_no}`),
           ...cme.filter(c => c.provider !== 'ROAR' || !/^ROAR recording/.test(c.title)).map(c => `${(c.activity_date || '').slice(0, 4)} · ${c.title}${c.provider ? ' · ' + c.provider : ''} · ${c.hours} h`)];
         const el = $('#cv-courses');
         const have = new Set(lines(el.value));
         const fresh = add.filter(x => !have.has(x));
         el.value = [el.value.trim(), ...fresh].filter(Boolean).join('\n');
-        store(); ctx.toast(fresh.length ? `Added ${fresh.length}` : 'Nothing new to add');
+        store(); ctx.toast(fresh.length + np ? `Added ${fresh.length + np}` : 'Nothing new to add');
       } catch (err) { ctx.fail(err); }
     });
     $('#cv-print').addEventListener('click', () => {
@@ -862,14 +869,17 @@
   const STAGES = ['PG year 1', 'PG year 2', 'PG year 3', 'Senior resident', 'Fellow', 'Consultant (0-5 years)', 'Consultant (over 5 years)'];
   const SECTORS = ['Government', 'Private', 'Trust or charity', 'Armed forces', 'Other'];
   async function pay() {
-    if (!canLearn()) return page('careers', 'pay', head('Careers', 'Pay and working conditions survey') + gate('The pay survey'));
+    if (!canLearn()) return page('careers', 'pay', head('Careers', 'Stipend index') + gate('The stipend index'));
     const y = +today().slice(0, 4);
-    const [mine, res] = await Promise.all([D.payMine(), D.payResults(y)]);
+    const [mine, res, trend] = await Promise.all([D.payMine(), D.payResults(y), D.payTrend().catch(() => [])]);
+    const tYears = [...new Set(trend.map(x => x.year))].sort(), tStages = [...new Set(trend.map(x => x.stage))];
+    const trendTable = trend.length ? `<div class="table-wrap"><table class="data x-table"><thead><tr><th>Stage</th>${tYears.map(v => `<th>${v}</th>`).join('')}</tr></thead><tbody>${tStages.map(s => `<tr><td>${esc(s)}</td>${tYears.map(v => { const r = trend.find(x => x.year === v && x.stage === s); return `<td>${r ? '₹' + Math.round(r.stipend).toLocaleString('en-IN') : '–'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div><p class="muted x-small">Only groups with 5 or more answers are shown.</p>`
+      : '<p class="muted" style="margin:0">The year-by-year index appears once a stage has 5 or more answers in a year.</p>';
     const inr = n => n == null ? '–' : '₹' + Math.round(n).toLocaleString('en-IN');
     const n0 = n => n == null ? '–' : Math.round(n);
-    const table = by => { const g = (res.groups || []).filter(x => x.by === by); return g.length ? `<div class="table-wrap"><table class="data x-table"><thead><tr><th>${by === 'stage' ? 'Stage' : 'Sector'}</th><th>Answers</th><th>Monthly pay (median)</th><th>Hours a week</th><th>Nights a month</th><th>Leave days</th><th>Paid on time</th><th>Satisfaction (1–5)</th></tr></thead>
+    const table = by => { const g = (res.groups || []).filter(x => x.by === by); return g.length ? `<div class="table-wrap"><table class="data x-table"><thead><tr><th>${{ stage: 'Stage', sector: 'Sector', state: 'State' }[by]}</th><th>Answers</th><th>Monthly pay (median)</th><th>Hours a week</th><th>Nights a month</th><th>Leave days</th><th>Paid on time</th><th>Satisfaction (1–5)</th></tr></thead>
       <tbody>${g.map(r => `<tr><td>${esc(r.group)}</td><td>${r.n}</td><td>${inr(r.stipend)}</td><td>${n0(r.hours)}</td><td>${n0(r.nights)}</td><td>${n0(r.leave)}</td><td>${r.on_time == null ? '–' : r.on_time + '%'}</td><td>${r.satisfaction ?? '–'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">Not enough answers yet: a group is shown once at least ${res.min_group || 5} members have answered.</p>`; };
-    page('careers', 'pay', head('Careers', 'Pay and working conditions', `An anonymous yearly survey of stipends, salaries, hours and leave, so residents and young consultants can see what is normal and ROAR can make the case for change.`) +
+    page('careers', 'pay', head('Careers', 'Stipend index', `An anonymous yearly survey of stipends, salaries, hours and leave, so residents and young consultants can see what is normal and ROAR can make the case for change.`) +
       `<div class="x-two"><form class="panel glass pform" id="pay-form"><h2>${mine ? `Update your ${y} answers` : `Answer for ${y}`}</h2>
         <p class="muted">Anonymous: ROAR stores your answers with a one-way code, not your name or account, so nobody (including founders) can see who answered what. Results show only groups of 5 or more.</p>
         <div class="row"><div><label for="p-stage">Stage</label><select id="p-stage" required><option value="">Choose…</option>${STAGES.map(s => `<option>${s}</option>`).join('')}</select></div>
@@ -882,7 +892,8 @@
           <div><label for="p-sat">Overall satisfaction</label><select id="p-sat"><option value="">Choose…</option>${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n} · ${['Very poor', 'Poor', 'Fair', 'Good', 'Very good'][n - 1]}</option>`).join('')}</select></div></div>
         <label class="check"><input type="checkbox" id="p-ontime"> My pay usually arrives on time</label>
         <button class="btn btn-primary">${mine ? 'Update my answers' : 'Submit'}</button></form>
-      <div class="panel glass"><h2>${y} results</h2><p class="muted">${res.total || 0} ${res.total === 1 ? 'answer' : 'answers'} so far.</p><h3>By stage</h3>${table('stage')}<h3>By sector</h3>${table('sector')}</div></div>`);
+      <div class="panel glass"><h2>${y} results</h2><p class="muted">${res.total || 0} ${res.total === 1 ? 'answer' : 'answers'} so far.</p><h3>By stage</h3>${table('stage')}<h3>By sector</h3>${table('sector')}<h3>By state</h3>${table('state')}</div></div>
+      <div class="panel glass"><h2>Median monthly pay, year by year</h2>${trendTable}</div>`);
     $('#pay-form').addEventListener('submit', async e => {
       e.preventDefault();
       try {
@@ -1052,5 +1063,5 @@
     return map[tab + '/' + sub]();
   }
 
-  window.ROAR_EXTRAS = { view, handles, decorate };
+  window.ROAR_EXTRAS = { view, handles, decorate, subnav: (c, tab, cur) => { if (!ctx) ctx = c; return subnav(tab, cur); } };
 })();

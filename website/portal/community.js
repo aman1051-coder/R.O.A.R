@@ -308,6 +308,9 @@
         return unwrap(await q);
       },
       async trending() { return unwrap(await sb.rpc('community_trending', { p_days: 14 })) || []; },
+      async reputation(ids) { return ids.length ? unwrap(await sb.rpc('community_reputation', { p_users: ids })) || {} : {}; },
+      async topContributors() { return unwrap(await sb.rpc('top_contributors', { p_days: 30 })) || []; },
+      async publications(uid) { return unwrap(await sb.from('publications').select('kind, title, authors, venue, year, link').eq('user_id', uid).order('year', { ascending: false }).limit(50)); },
       async stories() { return unwrap(await sb.from('stories').select(`*, author:profiles!stories_author_id_fkey(${AUTHOR})`).gt('expires_at', now()).order('created_at')); },
       async addStory(blob, caption) { const path = await upload(blob, 'story-'); unwrap(await sb.from('stories').insert({ image_path: path, caption: caption || null })); },
       async deleteStory(s) { unwrap(await sb.from('stories').delete().eq('id', s.id)); removeFiles([s.image_path]).catch(() => { }); },
@@ -540,6 +543,22 @@
       async stories() { const t = now(); return S().stories.filter(s => s.expires_at > t).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(s => ({ ...s, author: author(s.author_id) })); },
       async addStory(blob, caption) { const s = S(); s.stories.push({ id: ctx.uid(), author_id: myId, image_path: await blobToDataUrl(blob), caption: caption || null, created_at: now(), expires_at: new Date(Date.now() + 864e5).toISOString() }); try { save(); } catch (e) { s.stories.pop(); throw e; } },
       async deleteStory(st) { const s = S(); s.stories = s.stories.filter(x => x.id !== st.id); save(); },
+      async reputation(ids) {
+        const s = S(), o = {};
+        ids.forEach(id => {
+          const mine = s.posts.filter(p => p.author_id === id).map(p => p.id);
+          const likes = s.likes.filter(l => mine.includes(l.post_id) && l.user_id !== id).length, reps = s.reposts.filter(r => mine.includes(r.post_id) && r.user_id !== id).length;
+          const pts = likes + 2 * reps;
+          o[id] = { points: pts, accepted: 0, badges: pts >= 100 ? ['Contributor'] : [] };
+        });
+        return o;
+      },
+      async topContributors() {
+        const s = S(), by = {};
+        s.likes.forEach(l => { const p = s.posts.find(x => x.id === l.post_id); if (p && p.author_id !== l.user_id) by[p.author_id] = (by[p.author_id] || 0) + 1; });
+        return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id, points]) => ({ ...author(id), id, points }));
+      },
+      async publications(uid) { return ((ctx.Demo.s.publications) || []).filter(p => p.user_id === uid).sort((a, b) => b.year - a.year); },
       async notifications() {
         const s = S();
         return s.notifications.filter(n => n.user_id === myId).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 80)
@@ -1518,12 +1537,15 @@
     const self = p && p.id === myId;
     if (!p) { shell('', head('Profile', '', '#community') + `<div class="cx-empty">${ic('user', 'big')}<h2>@${esc(username)} isn't on ROAR Community</h2><a class="btn btn-glass small" href="#community/explore">Find people</a></div>`); return; }
     if (state.profileTab === 'saved' && !self) state.profileTab = 'grid';
-    const [n, fc, b] = await Promise.all([D.count({ author: p.id }), D.followCounts(p.id), cache.badges[p.id] ? cache.badges : D.badges([p.id])]);
+    const [n, fc, b, rep, pubs] = await Promise.all([D.count({ author: p.id }), D.followCounts(p.id), cache.badges[p.id] ? cache.badges : D.badges([p.id]),
+      D.reputation ? D.reputation([p.id]).catch(() => ({})) : {}, D.publications ? D.publications(p.id).catch(() => []) : []]);
+    const rp = rep[p.id] || { points: 0, badges: [] };
     Object.assign(cache.badges, b);
     const hasStory = cache.storyAuthors.has(p.id);
     const fol = cache.following.has(p.id);
     const blocked = !self && cache.blocked.has(p.id), muted = !self && cache.muted.has(p.id);
-    const tabs = [['grid', 'Posts', 'grid'], ['list', 'Threads', 'list'], ...(self ? [['saved', 'Saved', 'bookmark']] : [])];
+    if (state.profileTab === 'pubs' && !pubs.length && !self) state.profileTab = 'grid';
+    const tabs = [['grid', 'Posts', 'grid'], ['list', 'Threads', 'list'], ...(pubs.length || self ? [['pubs', 'Publications', 'edit']] : []), ...(self ? [['saved', 'Saved', 'bookmark']] : [])];
     const c = shell(self ? (state.profileTab === 'saved' ? 'saved' : 'profile') : '', `${head(esc(p.display_name), plural(n, 'post'), '#community')}
       <section class="cx-prof">
         <div class="cx-prof-top">
@@ -1532,9 +1554,11 @@
             <span><b>${num(n)}</b><small>posts</small></span>
             <button type="button" data-flist="followers"><b id="cx-nfollowers" data-n="${fc.followers}">${num(fc.followers)}</b><small>followers</small></button>
             <button type="button" data-flist="following"><b>${num(fc.following)}</b><small>following</small></button>
+            <span title="1 point for each like on their posts, 2 for each upvote on an answer or comment, 2 for each repost, 15 for each accepted answer"><b>${num(rp.points)}</b><small>points</small></span>
           </div>
         </div>
         <div class="cx-prof-name"><h2>${esc(p.display_name)}</h2>${badges(cache.badges[p.id])}</div>
+        ${(rp.badges || []).length ? `<div class="rep-badges">${rp.badges.map(x => `<span class="rep-badge">${esc(x)}</span>`).join('')}</div>` : ''}
         <div class="cx-prof-user">@${esc(p.username)}${p.stage ? ` · <span>${esc(p.stage)}</span>` : ''}</div>
         ${p.institution ? `<div class="cx-prof-inst">${esc(p.institution)}</div>` : ''}
         ${p.bio ? `<p class="cx-prof-bio">${richText(p.bio)}</p>` : ''}
@@ -1567,6 +1591,12 @@
     $('#cx-pshare').addEventListener('click', async () => { const url = location.origin + location.pathname + '#community/u/' + p.username; try { await navigator.clipboard.writeText(url); ctx.toast('Profile link copied'); } catch (e) { prompt('Copy this link:', url); } });
     hydrate(c);
     const body = $('#cx-pbody');
+    if (state.profileTab === 'pubs') {
+      const body = $('#cx-pbody');
+      body.innerHTML = pubs.length ? `<div class="cx-pubs">${pubs.map(x => `<div class="cx-pub"><b>${esc(x.title)}</b><small class="muted">${esc([x.kind, x.venue, x.year].filter(Boolean).join(' · '))}</small>${x.authors ? `<small>${esc(x.authors)}</small>` : ''}${/^https?:\/\//i.test(x.link || '') ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>` : ''}</div>`).join('')}</div>`
+        : `<div class="cx-empty">${ic('edit', 'big')}<h2>No publications yet</h2><p>Add papers, posters and talks in My ROAR → Careers → Publications.</p><a class="btn btn-glass small" href="#careers/publications">Add publications</a></div>`;
+      return;
+    }
     if (state.profileTab === 'list') return feedInto(body, $('#cx-more'), before => loadPosts('new', { author: p.id }, before), true,
       `<div class="cx-empty">${ic('list', 'big')}<p>${self ? "You haven't posted yet." : 'No posts yet.'}</p></div>`);
     body.innerHTML = '<div class="cx-grid">' + Array.from({ length: 6 }, () => '<span class="cx-tile cx-skel"></span>').join('') + '</div>';
@@ -1631,7 +1661,8 @@
       return;
     }
     box.innerHTML = `<section class="cx-sec"><h2>Topics</h2><div class="cx-topics">${TOPICS.map(t => `<a class="cx-topic-card" href="#community/t/${t[0]}" style="--h:${t[2]}"><b>${esc(t[1])}</b><small>${esc(t[3])}</small></a>`).join('')}</div></section>
-      <section class="cx-sec" id="cx-etrend"></section><section class="cx-sec" id="cx-epics"></section><section class="cx-sec" id="cx-epeople"></section>`;
+      <section class="cx-sec" id="cx-etrend"></section><section class="cx-sec" id="cx-etop"></section><section class="cx-sec" id="cx-epics"></section><section class="cx-sec" id="cx-epeople"></section>`;
+    if (D.topContributors) D.topContributors().then(top => { const el = $('#cx-etop'); if (el && top.length) el.innerHTML = `<h2>Top contributors this month</h2><p class="muted x-small" style="margin:-4px 0 8px">Points for likes, upvoted answers, reposts and accepted answers.</p>${top.map((u, i) => `<a class="cx-toprow" href="#community/u/${esc(u.username)}"><span class="cx-rank">${i + 1}</span>${avatar(u, 'sm')}<span><b>${esc(u.display_name)}</b> <small class="muted">@${esc(u.username)}</small></span><b class="cx-pts">${num(u.points)}</b></a>`).join('')}`; hydrate(el); }).catch(() => { });
     const [tr, pics, people] = await Promise.all([D.trending(), D.posts({ imagesOnly: true, limit: 30 }), D.people({ limit: 12 })]);
     if (tr.length) $('#cx-etrend').innerHTML = `<h2>Trending hashtags</h2><div class="cx-topic-cloud">${tr.map(t => `<a class="cx-hashchip" href="#community/tag/${esc(t.tag)}">#${esc(t.tag)}<small>${num(Number(t.n))}</small></a>`).join('')}</div>`;
     await decorate(pics);
@@ -1671,12 +1702,13 @@
     const list = await D.notifications();
     const nb = [...new Set(list.map(n => n.actor_id).filter(x => x && !cache.badges[x]))]; if (nb.length) Object.assign(cache.badges, await D.badges(nb));
     const TXT = { like: ['heart', 'liked your post'], comment: ['comment', 'commented on your post'], reply: ['comment', 'replied to you'], follow: ['users', 'followed you'],
-      mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'] };
+      mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'], deadline: ['clock', ''], interest: ['users', ''] };
     const groups = [['Today', n => Date.now() - new Date(n.created_at) < 864e5], ['This week', n => Date.now() - new Date(n.created_at) < 7 * 864e5], ['Earlier', () => true]];
     const used = new Set();
     const rows = groups.map(([label, test]) => { const g = list.filter(n => !used.has(n.id) && test(n)); g.forEach(n => used.add(n.id)); return g.length ? `<h2 class="cx-ngroup">${label}</h2>` + g.map(n => {
       const [icon, verb] = TXT[n.kind] || ['bell', n.kind];
       const a = n.actor || { display_name: 'Someone', username: '' };
+      if (n.kind === 'deadline' || n.kind === 'interest') return `<a class="cx-notif${n.read ? '' : ' unread'} k-${esc(n.kind)}" href="${n.kind === 'deadline' ? '#careers/conferences' : '#careers/research'}"><span class="cx-nic">${ic(icon)}</span>${n.actor ? avatar(n.actor, 'sm') : ''}<span class="cx-ntext"><span>${esc(n.note || '')} <small class="muted">${ago(n.created_at)}</small></span></span></a>`;
       const href = n.kind === 'follow' ? '#community/u/' + esc(a.username) : '#community/p/' + esc(n.post_id || '');
       const snip = n.comment ? n.comment.body : n.post ? (n.post.title || n.post.body) : '';
       const img = n.post && (n.post.image_paths || [])[0];

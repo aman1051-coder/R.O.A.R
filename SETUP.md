@@ -440,3 +440,22 @@ Checked with Supabase's security advisors and the approach of current open-sourc
 - **Kept on purpose:** the `motion_tallies` and `public_ambassadors` views, and the `ballot_votes` and `pay_survey` tables with no read rules (so nobody can read them).
 - **Still to do in the dashboard:** Authentication → Settings → turn on **leaked password protection** (refuses passwords found in known data breaches), if your plan offers it.
 
+
+## Member features added December 2026 (schema PART 27)
+
+Already applied to the live database. Everything below is for approved members and founders only; applicants and visitors see nothing.
+
+- **Terms, community guidelines and code of conduct** (`terms.html`, linked in the footer). Members accept them once, the first time they open My ROAR, and again whenever the version changes: change `TERMS_VERSION` in `website/portal/more.js` (for example to `'2027-06'`) after editing the page. Acceptances are kept in `terms_acceptances`. **Have a lawyer read the page before launch.**
+- **Welcome tour.** Shown once on a member's first visit to My ROAR; "Take the tour again" is in the quick actions.
+- **Case of the week** (My ROAR → Learning → Case of the week; console → Case of the week). Add an anonymised case with 2 to 5 options, opening and closing times, and the expert view. Members see others' votes after voting; the expert view appears when voting closes.
+- **Flashcards** (Academy → Flashcards). Each note's revision card, with spaced repetition (boxes of 1, 1, 3, 7, 14, 30 and 60 days).
+- **Conference deadlines** (Careers → Conferences; console → Conferences). Seven meetings were entered on 18 December 2026. Members who follow one get an email (once email is switched on) and a notification 30, 7 and 1 day before each deadline, from the daily job `roar-deadlines` (08:15 IST). Update dates when organisers announce them, especially AROICON 2027, ASCO and ESMO abstract deadlines.
+- **Research partners** (Careers → Research partners; console → Research ideas). Members post study ideas; others offer to join; the author is notified and replies through Community messages. Founders can hide an idea.
+- **Publications** (Careers → Publications). Shown on the member's Community profile and imported by the CV builder.
+- **Stipend index** (Careers → Stipend index). The pay survey now also shows results by state and a year-by-year median, only for groups of 5 or more.
+- **Reputation and badges** (Community profiles and Explore). Points: 1 per like, 2 per upvoted answer or comment, 2 per repost, 15 per accepted answer. Badges: Helpful, Trusted answerer, Contributor (100), Top contributor (500), Mentor, Peer listener, Spotlight.
+- **Event RSVPs and QR check-in** (Learning → Events; console → RSVPs & check-in). Members going to an event get a ticket with a QR code. At the door, a founder signed in to the console scans it with the phone camera; the ticket opens in the console and one tap checks the member in and issues the attendance certificate and CME hours.
+- **Member spotlight** (console → Member spotlight; home page). Ask the member first and tick "They agreed". When published, the story, name and Community photo are public on the home page.
+- **Monthly wellbeing check-in** (Welfare → Monthly check-in; console → Wellbeing check-in). Two questions; answers are stored without any link to the person. Founders see monthly averages only for months with 5 or more answers.
+- **Peer listeners** (Welfare → Peer listeners; console → Peer listeners). Members volunteer; a founder speaks to them, then approves. Members message listeners through Community; founders can't read those messages. Guidelines are on the terms page.
+- **Year in review** (My ROAR → Your year with ROAR). Each member's own totals for the year, saved as an image to share.
