@@ -1268,7 +1268,8 @@
         canEdit: () => me.is_admin || me.can_reset_passwords,
         columns: [{ key: 'founder_id', label: 'Founder ID' }, { key: 'name', label: 'Name', fmt: (v, r) => `<span class="fc-name"><span class="avatar xs"${r.founder_id ? ` data-founder="${esc(r.founder_id)}"` : ''}>${esc(initials(v))}</span>${esc(v)}</span>` }, { key: 'username', label: 'Username' }, { key: 'cabinet_role', label: 'Cabinet role' },
           { key: 'password_set', label: 'Password', fmt: v => v ? '<span class="pill done">chosen</span>' : '<span class="pill todo">not yet chosen</span>' },
-          { key: 'is_admin', label: 'Admin', fmt: v => v ? '✓' : '' }],
+          { key: 'is_admin', label: 'Admin', fmt: v => v ? '✓' : '' },
+          { key: 'photo_path', label: 'Photo', fmt: (v, r) => r.founder_id ? `<button type="button" class="btn btn-glass small" data-fphoto="${esc(r.founder_id)}" data-fname="${esc(r.name)}">${v ? 'Change photo' : 'Upload photo'}</button>` : '' }],
         info: r => me.can_reset_passwords && r.username && r.username !== me.username ? `<dl class="info-kv"><dt>Password</dt><dd>${r.password_set ? 'Chosen by the founder' : 'Not chosen yet: they choose one at their next sign-in'}<br>
           <button type="button" class="btn btn-glass small" data-pw-action="reset" data-user="${esc(r.username)}" style="margin-top:8px">Reset: they choose a new one</button>
           <button type="button" class="btn btn-glass small" data-pw-action="set" data-user="${esc(r.username)}" style="margin-top:8px">Set a new password</button></dd></dl>` : '',
@@ -1318,6 +1319,49 @@
     } catch (e) { fail(e); }
   }
 
+
+  // Founders' photos: any founder can upload one for any founder (shown on the website's About page,
+  // and as their Community picture until they choose their own). Schema PART 24.
+  async function squarePhoto(file) {
+    let img = null;
+    try { if (window.createImageBitmap) img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { img = null; }
+    if (!img) img = await new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => res(i); i.onerror = () => rej(new Error(/hei[cf]/i.test(file.type + file.name) ? "This browser can't open iPhone HEIC photos. Save the photo as a JPEG (or take a screenshot of it) and choose that." : "Couldn't read that picture. Try a JPG or PNG.")); i.src = u; });
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, s = Math.min(w, h), k = Math.min(1, 640 / s);
+    const c = document.createElement('canvas'); c.width = c.height = Math.round(s * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, (w - s) / 2, Math.max(0, (h - s) / 2 - s * 0.08), s, s, 0, 0, c.width, c.height);   // a little above centre, where faces usually are
+    return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("Couldn't prepare that picture."))), 'image/jpeg', 0.88));
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fphoto]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const fid = b.dataset.fphoto;
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; if (!f) return;
+      const label = b.textContent; b.disabled = true; b.textContent = 'Uploading…';
+      try {
+        const blob = await squarePhoto(f);
+        if (LIVE) {
+          const path = `council/${crypto.randomUUID()}.jpg`;
+          const up = await sb.storage.from('community').upload(path, blob, { contentType: 'image/jpeg' });
+          if (up.error) throw up.error;
+          const old = (founders.find(x => x.founder_id === fid) || {}).photo_path;
+          const r = await sb.rpc('set_founder_photo', { p_founder_id: fid, p_path: path });
+          if (r.error) { sb.storage.from('community').remove([path]); throw r.error; }
+          if (old && old !== path) sb.storage.from('community').remove([old]);
+        } else {
+          const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+          const row = Demo.s.founders.find(x => x.founder_id === fid); if (row) row.photo_path = url; Demo.save();
+        }
+        toast(`Photo saved for ${b.dataset.fname || fid}. It now shows on the About page.`);
+        if (window.ROAR_FOUNDER_PHOTOS && window.ROAR_FOUNDER_PHOTOS.refresh) window.ROAR_FOUNDER_PHOTOS.refresh();
+        route();
+      } catch (err) { b.disabled = false; b.textContent = label; fail(err); }
+    });
+    inp.click();
+  }, true);
 
   // Chairman's password controls (buttons inside the Founders editor)
   document.addEventListener('click', async e => {

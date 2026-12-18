@@ -720,3 +720,15 @@
 :root[data-theme="light"] .cx-answered, :root[data-theme="light"] .cx-acc { color: #1f7a45; }
 :root[data-theme="light"] .cx-vote[data-v="1"] button:first-child, :root[data-theme="light"] .cx-vote[data-v="1"] b { color: #d4500f; }
 @media (prefers-reduced-motion: reduce) { .cx-burst.go, .cx-act.pop .ic, .cx-poll-row i, .cx-menu, .cx-dialog[open] { animation: none; } }
+
+/* Profile photo nudge, pinned tiles, photo message */
+.cx-nudge { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--glass-fill); border: 1px solid var(--accent); }
+.cx-nudge > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-nudge b { color: var(--text); }
+.cx-nudge small { color: var(--muted); font-size: .84rem; }
+.cx-tpin { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; font-size: .7rem; font-weight: 600; }
+.cx-tpin .ic { width: 12px; height: 12px; }
+.cx-tile { position: relative; }
+#cm-av-msg { margin: 6px 0 0; font-size: .84rem; }
+#cm-av-msg.ok { color: #1f9d63; }
+@media (max-width: 520px) { .cx-nudge { flex-wrap: wrap; } .cx-nudge .btn { margin-left: 52px; } }

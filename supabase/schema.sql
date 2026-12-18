@@ -3886,3 +3886,138 @@ end $$;
 -- Their memberships go with them (on delete cascade); any chapter posts stay in the main feed.
 delete from public.groups where kind = 'chapter';
 update public.posts set chapter = null where chapter is not null;
+
+-- ======================================================================================
+-- PART 24: Founders' photos from the console, pinned profile posts, pinned chats (2026-12-18)
+--   * Any founder can upload a photo for any founder in the Founders' console, so a founder
+--     appears with a photo on the website even before they set up a Community profile.
+--     A founder's own Community picture still wins; a new Community profile starts with it.
+--   * Members can pin one of their own posts to the top of their profile.
+--   * Members can pin chats to the top of their Messages list.
+--   Safe to run again.
+-- ======================================================================================
+
+alter table public.founders add column if not exists photo_path text check (photo_path is null or photo_path like 'council/%');
+
+-- Founders upload council photos into the community bucket under council/
+drop policy if exists community_council_photo_insert on storage.objects;
+create policy community_council_photo_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'community' and (storage.foldername(name))[1] = 'council' and public.is_founder());
+drop policy if exists community_council_photo_delete on storage.objects;
+create policy community_council_photo_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'community' and (storage.foldername(name))[1] = 'council' and public.is_founder());
+
+create or replace function public.set_founder_photo(p_founder_id text, p_path text) returns void
+language plpgsql security definer set search_path = public as $$
+declare uid uuid;
+begin
+  if not public.is_founder() then raise exception 'Only the Founders'' Council can change founders'' photos.'; end if;
+  if p_path is not null and p_path !~ '^council/[0-9a-f-]{36}\.jpg$' then raise exception 'Upload the photo first.'; end if;
+  update public.founders set photo_path = p_path where founder_id = p_founder_id;
+  if not found then raise exception 'That founder was not found.'; end if;
+  -- If they have a Community profile without a picture, it gets this one too
+  select u.id into uid from public.founders f join auth.users u on lower(u.email) = f.email where f.founder_id = p_founder_id;
+  if uid is not null and p_path is not null then
+    update public.profiles set avatar_path = p_path where id = uid and avatar_path is null;
+  end if;
+end $$;
+revoke all on function public.set_founder_photo(text, text) from public, anon;
+grant execute on function public.set_founder_photo(text, text) to authenticated;
+
+-- A founder's new Community profile starts with their council photo
+create or replace function public.profiles_founder_photo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.avatar_path is null then
+    select f.photo_path into new.avatar_path from public.founders f join auth.users u on lower(u.email) = f.email where u.id = new.id;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.profiles_founder_photo() from public, anon, authenticated;
+drop trigger if exists profiles_founder_photo on public.profiles;
+create trigger profiles_founder_photo before insert on public.profiles for each row execute function public.profiles_founder_photo();
+
+-- Public photos: a founder's Community picture, or else their council photo
+create or replace function public.is_founder_avatar(p_path text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles p join auth.users u on u.id = p.id join public.founders f on f.email = lower(u.email) where p.avatar_path = p_path)
+      or exists (select 1 from public.founders where photo_path = p_path)
+$$;
+grant execute on function public.is_founder_avatar(text) to anon, authenticated;
+
+create or replace function public.public_founder_photos() returns table (founder_id text, avatar_path text)
+language sql stable security definer set search_path = public as $$
+  select f.founder_id, coalesce(p.avatar_path, f.photo_path)
+  from public.founders f
+  left join auth.users u on lower(u.email) = f.email
+  left join public.profiles p on p.id = u.id
+  where coalesce(p.avatar_path, f.photo_path) is not null and f.founder_id is not null
+  order by f.founder_id
+$$;
+grant execute on function public.public_founder_photos() to anon, authenticated;
+
+create or replace function public.public_founders() returns table (founder_id text, name text, cabinet_role text, avatar_path text, sort int)
+language sql stable security definer set search_path = public as $$
+  select f.founder_id, f.name, f.cabinet_role, coalesce(p.avatar_path, f.photo_path), f.sort::int
+  from public.founders f
+  left join auth.users u on lower(u.email) = f.email
+  left join public.profiles p on p.id = u.id
+  where f.founder_id is not null
+  order by f.sort nulls last, f.founder_id
+$$;
+grant execute on function public.public_founders() to anon, authenticated;
+
+-- ---------------------------------------------------------------- pin a post to your profile
+alter table public.profiles add column if not exists pinned_post_id uuid references public.posts(id) on delete set null;
+create or replace function public.profiles_pin_check() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.pinned_post_id is not null and new.pinned_post_id is distinct from old.pinned_post_id
+     and not exists (select 1 from public.posts where id = new.pinned_post_id and author_id = new.id and not hidden) then
+    raise exception 'You can only pin your own posts.';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.profiles_pin_check() from public, anon, authenticated;
+drop trigger if exists profiles_pin_check on public.profiles;
+create trigger profiles_pin_check before update on public.profiles for each row execute function public.profiles_pin_check();
+
+-- ---------------------------------------------------------------- pinned chats
+alter table public.conversation_members add column if not exists pinned boolean not null default false;
+create or replace function public.dm_set(p_conv uuid, p_action text) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if not public.in_conversation(p_conv) then raise exception 'That chat was not found.'; end if;
+  if p_action = 'pin' and (select count(*) from public.conversation_members where user_id = me and pinned) >= 5 then
+    raise exception 'You can pin up to 5 chats.'; end if;
+  update public.conversation_members set
+    last_read_at = case when p_action = 'read' then now() else last_read_at end,
+    muted        = case when p_action = 'mute' then true when p_action = 'unmute' then false else muted end,
+    status       = case when p_action = 'accept' then 'active' else status end,
+    cleared_at   = case when p_action = 'clear' then now() else cleared_at end,
+    pinned       = case when p_action = 'pin' then true when p_action in ('unpin', 'clear') then false else pinned end
+  where conversation_id = p_conv and user_id = me;
+end $$;
+
+create or replace function public.dm_inbox() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by (x->>'pinned')::boolean desc, x->>'last_message_at' desc), '[]'::jsonb) from (
+    select jsonb_build_object(
+      'id', c.id, 'is_group', c.is_group, 'title', c.title, 'last_message_at', c.last_message_at,
+      'status', me.status, 'muted', me.muted, 'pinned', me.pinned, 'role', me.role, 'last_read_at', me.last_read_at,
+      'unread', (select count(*) from public.dm_messages m where m.conversation_id = c.id and m.created_at > me.last_read_at
+                   and m.created_at > coalesce(me.cleared_at, '-infinity') and m.sender_id is distinct from auth.uid() and m.kind = 'text' and not m.deleted),
+      'last', (select jsonb_build_object('id', m.id, 'kind', m.kind, 'body', left(m.body, 140), 'sender_id', m.sender_id, 'deleted', m.deleted,
+                 'image', m.image_path is not null, 'post', m.post_id is not null, 'created_at', m.created_at)
+               from public.dm_messages m where m.conversation_id = c.id and m.created_at > coalesce(me.cleared_at, '-infinity') order by m.created_at desc limit 1),
+      'n', (select count(*) from public.conversation_members x where x.conversation_id = c.id),
+      'members', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'username', p.username, 'display_name', p.display_name,
+                    'avatar_path', p.avatar_path, 'role', x.role, 'last_read_at', x.last_read_at) order by x.joined_at), '[]')
+                  from public.conversation_members x join public.profiles p on p.id = x.user_id where x.conversation_id = c.id)
+    ) x
+    from public.conversation_members me join public.conversations c on c.id = me.conversation_id
+    where me.user_id = auth.uid() and public.can_learn()
+      and exists (select 1 from public.dm_messages m where m.conversation_id = c.id and m.created_at > coalesce(me.cleared_at, '-infinity'))
+  ) s
+$$;

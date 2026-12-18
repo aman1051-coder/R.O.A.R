@@ -149,24 +149,34 @@
 
   // Resize in the browser before upload. Re-encoding also strips EXIF data such as GPS location.
   async function shrink(file, max, square, quality) {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Please choose a JPG, PNG or WebP picture.');
-    if (file.size > 25 * 1024 * 1024) throw new Error('That picture is too large (over 25 MB).');
-    const img = await new Promise((res, rej) => {
+    const heic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name || '');
+    if (file.type && !/^image\//.test(file.type)) throw new Error('Please choose a photo (JPG, PNG, WebP or iPhone HEIC).');
+    if (file.size > 30 * 1024 * 1024) throw new Error('That picture is too large (over 30 MB).');
+    // createImageBitmap applies the camera's rotation; fall back to <img> where it isn't available
+    let img = null;
+    try { if (window.createImageBitmap) img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { img = null; }
+    if (!img) img = await new Promise((res, rej) => {
       const i = new Image(); const u = URL.createObjectURL(file);
-      i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = () => { URL.revokeObjectURL(u); rej(new Error("Couldn't read that picture.")); };
+      i.onload = () => { URL.revokeObjectURL(u); res(i); };
+      i.onerror = () => { URL.revokeObjectURL(u); rej(new Error(heic
+        ? "This browser can't open iPhone HEIC photos. On the iPhone, open the photo, tap Share › Save to Files as JPEG (or take a screenshot of it) and choose that instead."
+        : "Couldn't read that picture. Try a JPG or PNG, or take a screenshot of the photo and choose that.")); };
       i.src = u;
     });
-    let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+    let sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height, sx = 0, sy = 0;
     if (square) { const s = Math.min(sw, sh); sx = (sw - s) / 2; sy = (sh - s) / 2; sw = sh = s; }
     const k = Math.min(1, max / Math.max(sw, sh));
     const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    return new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+    if (img.close) img.close();
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+    if (!out) throw new Error("Couldn't prepare that picture. Try another one.");
+    return out;
   }
   const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
   const pickFiles = (multiple) => new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/jpeg,image/png,image/webp'; i.multiple = !!multiple;
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = !!multiple;
     i.addEventListener('change', () => res([...i.files])); i.click();
   });
 
@@ -217,6 +227,7 @@
     return {
       async myProfile() { return unwrap(await sb.from('profiles').select('*').eq('id', myId).maybeSingle()); },
       async profile(u) { return unwrap(await sb.from('profiles').select('*').eq('username', u.toLowerCase()).maybeSingle()); },
+      async pinToProfile(id) { unwrap(await sb.from('profiles').update({ pinned_post_id: id }).eq('id', myId)); },
       async usernameTaken(u) { const r = unwrap(await sb.from('profiles').select('id').eq('username', u).maybeSingle()); return !!(r && r.id !== myId); },
       async saveProfile(f, av) {
         const old = me && me.avatar_path;
@@ -450,6 +461,7 @@
     return {
       async myProfile() { return prof(myId); },
       async profile(u) { return S().profiles.find(p => p.username === u.toLowerCase()) || null; },
+      async pinToProfile(id) { const p = prof(myId); if (id && !S().posts.some(x => x.id === id && x.author_id === myId)) throw new Error('You can only pin your own posts.'); p.pinned_post_id = id; save(); },
       async usernameTaken(u) { return S().profiles.some(p => p.username === u && p.id !== myId); },
       async saveProfile(f, av) {
         if (av === 'remove') f.avatar_path = null; else if (av) f.avatar_path = await blobToDataUrl(av);
@@ -544,11 +556,11 @@
           if (!ms.length) return null;
           const l = ms[ms.length - 1];
           const mem = s.conv_members.filter(m => m.conversation_id === c.id).sort((a, b) => a.joined_at.localeCompare(b.joined_at));
-          return { id: c.id, is_group: c.is_group, title: c.title, last_message_at: c.last_message_at, status: me_.status, muted: me_.muted, role: me_.role, last_read_at: me_.last_read_at,
+          return { id: c.id, is_group: c.is_group, title: c.title, last_message_at: c.last_message_at, status: me_.status, muted: me_.muted, pinned: !!me_.pinned, role: me_.role, last_read_at: me_.last_read_at,
             unread: ms.filter(m => m.created_at > me_.last_read_at && m.sender_id !== myId && m.kind === 'text' && !m.deleted).length,
             last: { id: l.id, kind: l.kind, body: (l.body || '').slice(0, 140), sender_id: l.sender_id, deleted: l.deleted, image: !!l.image_path, post: !!l.post_id, created_at: l.created_at },
             n: mem.length, members: mem.map(m => ({ ...(author(m.user_id) || { id: m.user_id, display_name: 'Former member', username: '' }), role: m.role, last_read_at: m.last_read_at })) };
-        }).filter(Boolean).sort((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+        }).filter(Boolean).sort((a, b) => (b.pinned - a.pinned) || b.last_message_at.localeCompare(a.last_message_at));
       },
       async dmUnread() { const l = await this.inbox(); return { chats: l.filter(c => c.status === 'active' && !c.muted && c.unread).length, requests: l.filter(c => c.status === 'request').length }; },
       async conversation(cid) {
@@ -600,7 +612,9 @@
       async dmSet(cid, action) {
         const m = S().conv_members.find(x => x.conversation_id === cid && x.user_id === myId); if (!m) return;
         if (action === 'read') m.last_read_at = now(); if (action === 'mute') m.muted = true; if (action === 'unmute') m.muted = false;
-        if (action === 'accept') m.status = 'active'; if (action === 'clear') m.cleared_at = now();
+        if (action === 'accept') m.status = 'active'; if (action === 'clear') { m.cleared_at = now(); m.pinned = false; }
+        if (action === 'pin') { if (S().conv_members.filter(x => x.user_id === myId && x.pinned).length >= 5) throw new Error('You can pin up to 5 chats.'); m.pinned = true; }
+        if (action === 'unpin') m.pinned = false;
         save();
       },
       async canMessage(cid) {
@@ -884,7 +898,7 @@
         <div class="cm-av-edit">
           <button type="button" class="cx-av-pick" id="cm-av-pick" aria-label="Choose a profile picture"><span id="cm-av-prev">${avatar(me ? p : { display_name: sess.name || sess.email }, 'xl', false)}</span><span class="cx-av-cam">${ic('image')}</span></button>
           <div><b>Profile picture</b><p class="muted" style="font-size:.86rem;margin:4px 0 8px">A clear photo of you. We crop it to a square and remove location data from the file.${ctx.isFounder ? " <b>As a member of the Founders' Council, your picture is also shown on the public website wherever the founders are listed.</b>" : ''}</p>
-            ${p.avatar_path ? '<button type="button" class="linklike" id="cm-av-rm">Remove picture</button>' : ''}</div>
+            ${p.avatar_path ? '<button type="button" class="linklike" id="cm-av-rm">Remove picture</button>' : ''}<p class="msg" id="cm-av-msg" role="status"></p></div>
         </div>
         <div class="row">
           <div><label for="cm-name">Display name</label><input id="cm-name" required minlength="2" maxlength="80" value="${esc(p.display_name || sess.name || '')}" placeholder="Dr. Your Name"></div>
@@ -909,12 +923,14 @@
     userIn.addEventListener('input', () => { userIn.value = userIn.value.toLowerCase().replace(/[^a-z0-9._]/g, ''); });
     $('#cm-av-pick').addEventListener('click', async () => {
       const [f] = await pickFiles(false); if (!f) return;
+      const am = $('#cm-av-msg'); am.className = 'msg'; am.textContent = 'Preparing the photo…';
       try {
-        avBlob = await shrink(f, 480, true, 0.86);
+        avBlob = await shrink(f, 640, true, 0.88);
         if (avPreview) URL.revokeObjectURL(avPreview);
         avPreview = URL.createObjectURL(avBlob);
         $('#cm-av-prev').innerHTML = `<span class="cm-av xl"><img alt="" src="${avPreview}"></span>`;
-      } catch (err) { msg(err.message, 'err'); }
+        am.className = 'msg ok'; am.textContent = 'Looks good. Press Save below to keep it.';
+      } catch (err) { avBlob = null; am.className = 'msg err'; am.textContent = err.message; }
     });
     const rm = $('#cm-av-rm');
     if (rm) rm.addEventListener('click', () => { avBlob = 'remove'; $('#cm-av-prev').innerHTML = `<span class="cm-av xl">${esc(initials($('#cm-name').value))}</span>`; rm.remove(); });
@@ -924,7 +940,7 @@
       const username = userIn.value.trim();
       if (!USERNAME_RE.test(username)) return msg('Usernames use 3–30 lowercase letters, numbers, dots or underscores.', 'err');
       try {
-        msg('Saving…');
+        msg(avBlob && avBlob !== 'remove' ? 'Uploading your photo…' : 'Saving…');
         if (await D.usernameTaken(username)) return msg(`@${username} is taken. Try another.`, 'err');
         me = await D.saveProfile({ username, display_name: $('#cm-name').value.trim(), stage: $('#cm-stage').value.trim() || null, institution: $('#cm-inst').value.trim() || null, bio: $('#cm-bio').value.trim() || null, dm_policy: $('#cm-dm').value }, avBlob);
         shareMe();
@@ -945,7 +961,9 @@
       <div class="cx-stories" id="cx-stories" aria-label="Stories"></div>
       <div class="cx-quick" data-act="compose">${avatar(me, 'md', false)}<span class="cx-qtext">What's on your mind, ${esc(me.display_name.split(' ').slice(0, 2).join(' '))}?</span>
         <i>${ic('image')}${ic('poll')}</i></div>
+      ${!me.avatar_path && !pref('nophoto', '') ? `<div class="cx-nudge" id="cx-nudge">${avatar(me, 'md', false)}<span><b>Add a profile photo</b><small>Colleagues recognise you faster.${cache.badges[myId] && cache.badges[myId].founder ? ' As a founder, it also appears on the About page.' : ''}</small></span><a class="btn btn-primary small" href="#community/edit">Add photo</a><button type="button" class="cx-icon-btn" id="cx-nudge-x" aria-label="Not now">${ic('x')}</button></div>` : ''}
       <div id="cx-feed" class="cx-feed"></div><div id="cx-more"></div>`);
+    const nx = $('#cx-nudge-x'); if (nx) nx.addEventListener('click', () => { setPref('nophoto', '1'); $('#cx-nudge').remove(); });
     drawStories();
     c.querySelectorAll('[data-home]').forEach(b => b.addEventListener('click', () => { state.home = b.dataset.home; setPref('home', state.home); homeView(); }));
     await feedInto($('#cx-feed'), $('#cx-more'), async before => {
@@ -1236,6 +1254,7 @@
       { icon: 'copy', label: 'Copy link', run: () => share(p) },
       { icon: 'send', label: 'Send in a message', run: () => sendPostDialog(p) },
       own && !p.hidden && { icon: 'edit', label: 'Edit post', run: () => compose({ edit: p }) },
+      own && !p.hidden && { icon: 'pin', label: me.pinned_post_id === p.id ? 'Unpin from your profile' : 'Pin to your profile', run: async () => { try { const v = me.pinned_post_id === p.id ? null : p.id; await D.pinToProfile(v); me.pinned_post_id = v; ctx.toast(v ? 'Pinned to the top of your profile' : 'Unpinned'); } catch (e) { ctx.fail(e); } } },
       { icon: 'bookmark', label: p.saved ? 'Remove from saved' : 'Save', run: () => toggleSave(p, card) },
       !own && { icon: 'users', label: (cache.following.has(p.author_id) ? 'Unfollow @' : 'Follow @') + (p.author ? p.author.username : ''), run: async () => { const on = !cache.following.has(p.author_id); on ? cache.following.add(p.author_id) : cache.following.delete(p.author_id); try { await D.follow(p.author_id, on); ctx.toast(on ? 'Following' : 'Unfollowed'); } catch (e) { ctx.fail(e); } } },
       F && { icon: 'pin', label: p.pinned ? 'Unpin' : 'Pin to the top', run: async () => { try { await D.updatePost(p.id, { pinned: !p.pinned }); ctx.toast(p.pinned ? 'Unpinned' : 'Pinned'); ctx.rerender(); } catch (e) { ctx.fail(e); } } },
@@ -1326,6 +1345,12 @@
     d.querySelector('form').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'cancel') e.preventDefault(); });   // Enter in a field must not close the dialog
     const msg = (t, k) => { const m = q('#cx-cmsg'); m.textContent = t; m.className = 'msg ' + (k || ''); };
     const text = q('#cx-text');
+    const DRAFT = 'roar-cm-draft';
+    if (!E && !o.quote) {
+      try { const dr = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (dr && (dr.body || dr.title)) { q('#cx-title').value = dr.title || ''; text.value = dr.body || ''; setTimeout(() => msg('Your unsent draft is back.'), 0); } } catch (e) { }
+      const keep = () => { try { const b = text.value.trim(), ti = q('#cx-title').value.trim(); if (b || ti) localStorage.setItem(DRAFT, JSON.stringify({ title: ti, body: text.value })); else localStorage.removeItem(DRAFT); } catch (e) { } };
+      text.addEventListener('input', keep); q('#cx-title').addEventListener('input', keep);
+    }
     if (E) {
       q('#cx-title').value = E.title || ''; text.value = E.body || '';
       if (E.link_url) { q('#cx-link').value = E.link_url; q('#cx-link').hidden = false; }
@@ -1383,6 +1408,7 @@
         msg(blobs.length ? 'Uploading photos…' : 'Posting…');
         const r = await D.createPost({ kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, poll, quote_of: o.quote ? o.quote.id : null }, blobs);
         blobs.forEach(b => URL.revokeObjectURL(b.url));
+        try { if (!o.quote) localStorage.removeItem('roar-cm-draft'); } catch (e) { }
         d.close('done');
         ctx.toast('Posted');
         if (location.hash === '#community' || location.hash === '') { state.home = 'latest'; setPref('home', 'latest'); ctx.rerender(); } else go('#community/p/' + r.id);
@@ -1544,7 +1570,12 @@
     if (state.profileTab === 'list') return feedInto(body, $('#cx-more'), before => loadPosts('new', { author: p.id }, before), true,
       `<div class="cx-empty">${ic('list', 'big')}<p>${self ? "You haven't posted yet." : 'No posts yet.'}</p></div>`);
     body.innerHTML = '<div class="cx-grid">' + Array.from({ length: 6 }, () => '<span class="cx-tile cx-skel"></span>').join('') + '</div>';
-    const posts = await decorate(state.profileTab === 'saved' ? await D.saved() : await D.posts({ author: p.id, limit: 60 }));
+    let posts = await decorate(state.profileTab === 'saved' ? await D.saved() : await D.posts({ author: p.id, limit: 60 }));
+    if (state.profileTab !== 'saved' && p.pinned_post_id) {
+      const i = posts.findIndex(x => x.id === p.pinned_post_id);
+      if (i > 0) posts = [posts[i], ...posts.slice(0, i), ...posts.slice(i + 1)];
+      if (posts[0] && posts[0].id === p.pinned_post_id) posts[0] = { ...posts[0], _pin: true };
+    }
     body.innerHTML = posts.length ? `<div class="cx-grid">${posts.map(tileHtml).join('')}</div>`
       : `<div class="cx-empty">${ic(state.profileTab === 'saved' ? 'bookmark' : 'image', 'big')}<h2>${state.profileTab === 'saved' ? 'Nothing saved yet' : self ? 'Share your first post' : 'No posts yet'}</h2><p>${state.profileTab === 'saved' ? 'Tap the bookmark on any post to keep it here. Only you can see what you save.' : self ? 'Questions, articles, cases and photos you share appear here.' : ''}</p>${self && state.profileTab !== 'saved' ? '<button type="button" class="btn btn-primary small" data-act="compose">Write a post</button>' : ''}</div>`;
     hydrate(body);
@@ -1555,7 +1586,7 @@
     const label = esc((p.title || p.body).slice(0, 140));
     return `<a class="cx-tile${imgs.length ? ' pic' : ''}${p.hidden ? ' is-hidden' : ''}" href="#community/p/${esc(p.id)}" style="--h:${t[2]}" aria-label="${esc(KIND[p.kind] || 'Post')}: ${label}">
       ${imgs.length ? `<img alt="" loading="lazy" data-path="${esc(imgs[0])}">${imgs.length > 1 ? `<span class="cx-multi">${ic('copy')}</span>` : ''}` : `<span class="cx-tkind">${esc(KIND[p.kind] || '')}</span><span class="cx-ttext">${label}</span><span class="cx-ttopic">${esc(t[1])}</span>`}
-      ${p.poll ? `<span class="cx-multi">${ic('poll')}</span>` : ''}
+      ${p.poll ? `<span class="cx-multi">${ic('poll')}</span>` : ''}${p._pin ? `<span class="cx-tpin">${ic('pin')} Pinned</span>` : ''}
       <span class="cx-tover" aria-hidden="true"><span>${ic('heart', 'fill')} ${num(p.nlikes)}</span><span>${ic('comment', 'fill')} ${num(p.ncomments)}</span></span>
     </a>`;
   }
@@ -1723,7 +1754,7 @@
         const unread = +x.unread > 0 && x.status !== 'request';
         return `<a class="dm-row${x.id === dm.cid ? ' on' : ''}${unread ? ' unread' : ''}" href="#community/messages/${esc(x.id)}">
           ${convAvatar(x, 'md')}<span class="dm-row-main"><b>${esc(convTitle(x))}</b><small>${lastLine(x)}</small></span>
-          <span class="dm-row-side"><small>${x.last ? ago(x.last.created_at) : ''}</small>${x.muted ? ic('mute', 'tiny') : unread ? `<i class="dm-badge">${+x.unread > 9 ? '9+' : +x.unread}</i>` : ''}</span></a>`;
+          <span class="dm-row-side"><small>${x.pinned ? ic('pin', 'tiny') + ' ' : ''}${x.last ? ago(x.last.created_at) : ''}</small>${x.muted ? ic('mute', 'tiny') : unread ? `<i class="dm-badge">${+x.unread > 9 ? '9+' : +x.unread}</i>` : ''}</span></a>`;
       }).join('') : `<p class="muted dm-none">${q ? 'No chats match.' : requests ? 'No message requests. Messages from people you don\'t follow wait here until you accept them.' : 'No chats yet. Start one with the pencil button.'}</p>`;
       hydrate(box);
     };
@@ -2018,6 +2049,7 @@
       <div class="dm-info-body">
         <div class="dm-info-top">${convAvatar(conv, 'lg')}<b>${esc(convTitle(conv))}</b>${other ? `<a href="#community/u/${esc(other.username)}" data-close>@${esc(other.username)} · View profile</a>` : `<small>${(conv.members || []).length} people</small>`}</div>
         ${conv.is_group ? `<form class="dm-rename" id="dm-rename"><input id="dm-title" maxlength="80" value="${esc(conv.title || '')}" aria-label="Group name"><button class="btn btn-glass small">Rename</button></form>` : ''}
+        <label class="dm-switch"><input type="checkbox" id="dm-pin"${conv.pinned ? ' checked' : ''}><span>Pin to the top</span><small>Keep it above your other chats (up to 5)</small></label>
         <label class="dm-switch"><input type="checkbox" id="dm-mute"${conv.muted ? ' checked' : ''}><span>Mute this chat</span><small>No unread count for it</small></label>
         ${conv.is_group ? `<h3>People</h3><div class="dm-people">${(conv.members || []).map(m => `<div class="cx-person"><a href="#community/u/${esc(m.username)}" data-close>${avatar(m, 'sm', false)}</a><a class="cx-pname" href="#community/u/${esc(m.username)}" data-close><b>${esc(m.display_name)}${m.id === myId ? ' (you)' : ''}</b><small>@${esc(m.username)}${m.role === 'admin' ? ' · Admin' : ''}</small></a>
             ${admin && m.id !== myId ? `<button type="button" class="cx-icon-btn" data-person="${esc(m.id)}" aria-label="Options for ${esc(m.display_name)}">${ic('more')}</button>` : ''}</div>`).join('')}</div>
@@ -2031,6 +2063,7 @@
     const q = s => d.querySelector(s);
     q('[data-x]').onclick = () => d.close();
     d.querySelectorAll('[data-close]').forEach(a => a.addEventListener('click', () => d.close()));
+    q('#dm-pin').addEventListener('change', async e => { try { await D.dmSet(conv.id, e.target.checked ? 'pin' : 'unpin'); conv.pinned = e.target.checked; const i = dm.inbox.find(x => x.id === conv.id); if (i) i.pinned = conv.pinned; dm.inbox.sort((a, b) => (b.pinned - a.pinned) || b.last_message_at.localeCompare(a.last_message_at)); if (dm.drawList) dm.drawList(); } catch (err) { e.target.checked = !e.target.checked; ctx.fail(err); } });
     q('#dm-mute').addEventListener('change', async e => { try { await D.dmSet(conv.id, e.target.checked ? 'mute' : 'unmute'); conv.muted = e.target.checked; if (dm.drawList) dm.drawList(); refreshDmBadge(); } catch (err) { ctx.fail(err); } });
     const rn = q('#dm-rename'); if (rn) rn.addEventListener('submit', async e => { e.preventDefault(); try { await D.dmRename(conv.id, q('#dm-title').value); d.close(); poll(); ctx.toast('Group renamed'); const t = root().querySelector('.dm-who b'); if (t) t.textContent = q('#dm-title').value.trim(); } catch (err) { ctx.fail(err); } });
     d.querySelectorAll('[data-person]').forEach(b => b.addEventListener('click', () => {

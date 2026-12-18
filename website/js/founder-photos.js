@@ -35,7 +35,7 @@
           const s = JSON.parse(localStorage.getItem('roar-council-demo-v3') || 'null');
           (s && s.founders || []).forEach(f => {
             const p = s.community && (s.community.profiles || []).find(x => x.id === f.email);
-            if (f.founder_id) map[f.founder_id] = { name: f.name, role: f.cabinet_role, url: p && p.avatar_path };
+            if (f.founder_id) map[f.founder_id] = { name: f.name, role: f.cabinet_role, url: (p && p.avatar_path) || f.photo_path };
           });
         }
       } catch (e) { console.warn('Founders list unavailable', e); }
@@ -80,5 +80,7 @@
     new MutationObserver(() => apply()).observe(document.body, { childList: true, subtree: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  window.ROAR_FOUNDER_PHOTOS = { load, apply };
+  // After a photo changes: forget the cached list and draw the photos again
+  const refresh = () => { loading = null; document.querySelectorAll('[data-photo]').forEach(el => { el.removeAttribute('data-photo'); el.classList.remove('has-photo'); el.style.backgroundImage = ''; }); document.querySelectorAll('[data-synced]').forEach(el => el.removeAttribute('data-synced')); apply(); };
+  window.ROAR_FOUNDER_PHOTOS = { load, apply, refresh };
 })();

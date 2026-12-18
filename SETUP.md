@@ -103,6 +103,7 @@ Change a founder's username or name on the console's **Founders** page. Their lo
 Schema PART 14 does this.
 
 ## Founders' photos
+- **Uploading a photo for a founder** (console → Founders' Council → **Upload photo** on their row): any founder can do this for any founder. It appears on the About page straight away, and becomes their Community picture until they choose their own. Phone photos, including iPhone HEIC pictures where the browser can open them, are cropped square and shrunk first (schema PART 24).
 
 When a founder uploads a profile picture to ROAR Community, it replaces their initials wherever the founders are listed: the About page's Founders' Council section, and the console's sidebar and Founders page. Schema PART 13 makes **only founders' current profile pictures** readable on the public site; every other Community photo stays private.
 
@@ -288,6 +289,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - **Who can message you** (in your Community profile settings): any member, only people you follow, or no one.
   - **Mute** a chat, or **delete chat for me** (the other person keeps their copy).
   - **Privacy:** only the people in a chat can read it. The Founders' Council can't. Photos go to a private storage bucket (`dm`) that only the chat's members can open. Reporting a message sends the Council a copy of that one message.
+- **Pins and drafts:** pin one of your own posts to the top of your profile (⋯ → Pin to your profile), and pin up to 5 chats to the top of Messages (chat details → Pin to the top). An unsent post is kept as a draft on that device.
 - **Block and mute** (a post's ⋯ menu or a profile's ⋯ button): blocking stops someone following you, messaging you, commenting on your posts or reposting them, removes any follows between you, and hides their posts from you. Muting quietly hides someone's posts and notifications; they aren't told.
 - **Notifications:** likes, comments, replies, mentions, quotes, reposts, new followers and accepted answers. They're created by the database itself, so nobody can fake one.
 - **Privacy:**
@@ -301,7 +303,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - delete posts, comments and stories.
 
   Reports arrive in the console's **Community** page, and reporters' names are visible only to the Founders' Council.
-- **Setting it up:** run schema PARTs 11 to 23 (PART 23 adds messages, reposts, blocking and muting). If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
+- **Setting it up:** run schema PARTs 11 to 24 (PART 23 adds messages, reposts, blocking and muting; PART 24 adds pins and founders' photos from the console). If the rest of the schema is already in place, paste and run only the parts you haven't run yet.
 
 ## Renewals, receipts, invites and the card (schema PART 19)
 - **Renewal reminders:** annual members get an email 30 days and 7 days before their membership ends, and on the day. A daily job sends them at 08:00 IST (Supabase's pg_cron; if it isn't on, open **Reports** in the console and click **Send due reminders now**).
