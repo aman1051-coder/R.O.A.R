@@ -545,3 +545,17 @@ a.fw-trow:hover b { color: var(--accent); }
   .ap-item .ap-due { display: none; }
   .ap-bar { flex-basis: 110px; }
 }
+
+/* Unread badge on the Community tab, live pop-up and the device notification switch (push.js) */
+.area-tabs a { position: relative; }
+.tab-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: .72rem; line-height: 18px; text-align: center; font-weight: 700; vertical-align: 1px; }
+.live-pop { position: fixed; right: 18px; bottom: 18px; z-index: 90; display: grid; gap: 2px; max-width: min(340px, calc(100vw - 36px)); padding: 12px 16px; border-radius: 12px; background: var(--option-bg, #13203f); color: var(--text); border: 1px solid rgba(var(--fg), .14); border-left: 4px solid var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,.28); text-decoration: none; transition: opacity .5s, transform .5s; }
+.live-pop b { font-size: .95rem; } .live-pop span { font-size: .88rem; color: var(--muted); }
+.live-pop.gone { opacity: 0; transform: translateY(10px); }
+@media (max-width: 700px) { .live-pop { left: 12px; right: 12px; bottom: 76px; max-width: none; } }
+.push-card { display: grid; gap: 8px; }
+.push-card.compact { margin: 0 0 14px; padding: 14px 16px; border: 1px solid rgba(var(--fg), .12); border-radius: 12px; background: rgba(var(--fg), .03); }
+.push-card > b { font-size: 1rem; } .push-card p { margin: 0; }
+.push-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.push-mini { margin: 0 0 12px; font-size: .88rem; color: var(--muted); }
+.area-tabs a.on .tab-badge { background: #fff; color: var(--accent); }

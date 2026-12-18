@@ -252,6 +252,7 @@
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
     return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
   };
+  document.addEventListener('click', e => { const r = e.target.closest('tr[data-go]'); if (r) location.hash = r.dataset.go; });
   const Auth = {
     // Username or Founder ID -> the founder's current username (the database knows about renames)
     async resolve(id) {
@@ -264,14 +265,15 @@
       if (error) throw error;
       return data;
     },
-    async firstLogin(username, pw) {
+    async firstLogin(username, pw, code) {
       if (!LIVE) {
         const f = founders.find(x => x.username === username);
         if (!f || f.password_set) throw new Error('This account already has a password. Sign in with it, or ask the Chairman to reset it.');
         f.pw_hash = await sha(f.email + ':' + pw); f.password_set = true; Demo.save(); return;
       }
-      const { error } = await sb.rpc('founder_first_login', { p_username: username, p_password: pw });
+      const { data, error } = await sb.rpc('founder_first_login', { p_username: username, p_password: pw, p_code: code });
       if (error) throw error;
+      if (data !== 'ok') throw new Error(data || 'Something went wrong. Try again.');
     },
     async signIn(username, pw) {
       if (!LIVE) {
@@ -284,9 +286,10 @@
       if (error) throw new Error(/invalid/i.test(error.message) ? 'That password is not right. Try again, or ask the Chairman to reset it.' : error.message);
     },
     async reset(username) {
-      if (!LIVE) { const f = founders.find(x => x.username === username); f.password_set = false; delete f.pw_hash; Demo.save(); return; }
-      const { error } = await sb.rpc('founder_reset_password', { p_username: username });
+      if (!LIVE) { const f = founders.find(x => x.username === username); f.password_set = false; delete f.pw_hash; Demo.save(); return 'DEMO-CODE'; }
+      const { data, error } = await sb.rpc('founder_reset_password', { p_username: username });
       if (error) throw error;
+      return data;
     },
     async setFor(username, pw) {
       if (!LIVE) { const f = founders.find(x => x.username === username); f.pw_hash = await sha(f.email + ':' + pw); f.password_set = true; Demo.save(); return; }
@@ -333,16 +336,17 @@
         msg(m, 'Signing in…');
         await Auth.signIn(lfUsername, pw);
       } else {
-        const p1 = $('#lf-new1').value, p2 = $('#lf-new2').value;
+        const p1 = $('#lf-new1').value, p2 = $('#lf-new2').value, code = $('#lf-code').value.trim();
+        if (LIVE && !code) return msg(m, 'Enter the setup code from the Chairman.', 'err');
         if (p1.length < 10) return msg(m, 'Use at least 10 characters.', 'err');
         if (p1 !== p2) return msg(m, 'The two passwords do not match.', 'err');
         msg(m, 'Saving your password…');
-        await Auth.firstLogin(lfUsername, p1);
+        await Auth.firstLogin(lfUsername, p1, code);
         await Auth.signIn(lfUsername, p1);
         toast('Password saved. Use it every time you sign in.');
       }
       msg(m, '');
-      ['#login-password', '#lf-new1', '#lf-new2'].forEach(s => { $(s).value = ''; });
+      ['#login-password', '#lf-new1', '#lf-new2', '#lf-code'].forEach(s => { $(s).value = ''; });
       if (LIVE) afterSignIn(false); else startApp();
     } catch (err) { msg(m, err.message || 'Something went wrong.', 'err'); }
     finally { if (btn) btn.disabled = false; }
@@ -729,7 +733,7 @@
             </div>
             <div class="panel glass">
               <h2>Latest registrations</h2>
-              ${regs.length ? `<table class="data"><tbody>${regs.slice(0, 5).map(r => `<tr onclick="location.hash='#/registrations'"><td class="strong">${esc(r.name)}</td><td>${esc(r.institution)}</td><td>${r.ambassador ? pill('ambassador') : ''} ${pill(r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No registrations yet. They arrive from the form on the public website.</p>'}
+              ${regs.length ? `<table class="data"><tbody>${regs.slice(0, 5).map(r => `<tr data-go="#/registrations" tabindex="0"><td class="strong">${esc(r.name)}</td><td>${esc(r.institution)}</td><td>${r.ambassador ? pill('ambassador') : ''} ${pill(r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No registrations yet. They arrive from the form on the public website.</p>'}
             </div>
           </div>
           <div>
@@ -1369,8 +1373,11 @@
     if (!b || !me || !me.can_reset_passwords) return;
     const u = b.dataset.user;
     if (b.dataset.pwAction === 'reset') {
-      if (!confirm(`Reset ${u}? Their current password stops working, and they choose a new one at their next sign-in.`)) return;
-      try { await Auth.reset(u); dlg.close(); toast(`${u} will choose a new password at their next sign-in`); route(); } catch (err) { fail(err); }
+      if (!confirm(`Reset ${u}? Their current password stops working. You'll get a one-time setup code to pass on to them privately; they need it to choose a new password.`)) return;
+      try {
+        const code = await Auth.reset(u); dlg.close(); route();
+        prompt(`Setup code for ${u}. Send it to them privately (phone or WhatsApp, not a group). It works once and lasts 3 days:`, code || '');
+      } catch (err) { fail(err); }
     } else {
       dlg.close();
       openEditor({

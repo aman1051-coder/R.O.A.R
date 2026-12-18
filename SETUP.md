@@ -55,12 +55,10 @@ Nothing to do here: running `schema.sql` in step 2 creates a login for each of t
 | FC-08 | Dr. Honey Sharma | `honey.sharma` |
 | FC-09 | Dr. Abhishek Bhadri | `abhishek.bhadri` |
 
-**First sign-in:** each founder opens `/council/`, enters their username, chooses a password of at least 10 characters, and is signed in. From then on that username asks for their password.
-
-> **Do this soon.** By the founders' decision, the first sign-in has no other check. Until a founder has chosen their password, anyone who knows the username could choose it first. Ask all nine to sign in as soon as the database is live, and check the **Password** column on the console's **Founders** page shows "chosen" for everyone.
+**First sign-in:** each founder opens `/council/`, enters their username, chooses a password of at least 10 characters, and is signed in. From then on that username asks for their password. All nine founders have chosen theirs.
 
 **Forgotten or compromised passwords:** only the **Chairman** can help. On the console's **Founders** page, open the founder and choose either:
-- **Reset**, so the old password stops working and the founder chooses a new one at their next sign-in; or
+- **Reset:** the old password stops working and the console shows an 8-character **setup code** (for example `K7QM-3XPA`). Send it to the founder privately (phone or WhatsApp). At their next sign-in they enter the code and choose a new password. The code works once, lasts 3 days and stops after 5 wrong tries (schema PART 25). Without the code nobody can choose the password, so knowing a username is no longer enough; or
 - **Set a new password**, then pass it on by phone.
 
 To give this power to someone else later, change `can_reset_passwords` for that founder in Supabase (**Table Editor → founders**).
@@ -169,8 +167,9 @@ Visitors who are not signed in get a **question of the day** on the Education pa
    This writes `academy-build/` (the full content plus a `preview/` folder) and a local copy for demo mode; neither is pushed to GitHub. It also refreshes `website/assets/academy-taster.json`, which is public: commit and push it.
 2. In the Founders' console → **ROAR Academy**, choose the `academy-build` folder to upload it.
 
+**Figures:** by the Founders' Council's decision (December 2026), the notes show Beacon's figures to approved members and founders only, each captioned with its source (book or handout). They are in the private bucket under `figures/` and load as short-lived links; tapping one enlarges it. Uploading the `academy-build` folder includes them (about 1,400 images, 145 MB); the uploader skips files already there, so later uploads are quick. **If a publisher asks for a figure to be removed:** delete it (or the whole `figures/` folder) in Supabase → Storage → academy. The note then says the figure isn't available, and nothing else breaks.
+
 **Left out on purpose, because they are copyrighted:**
-- the textbook figures (each note keeps a one-line description instead);
 - the AJCC staging tables;
 - every book, journal and contouring-atlas PDF.
 
@@ -418,3 +417,26 @@ ROAR opens registration in two stages:
 
 - **Approvals:** any member of the Founders' Council can approve or refuse in the console → Members. A refusal needs reasons.
 - **Switches (console → Members, admins only):** "Open/Close Founding Member registration" (`founding_open`) and "Open/Close general membership" (`membership_open`). `registration_mode()` reports `founding`, `open` or `closed`, and `founding_places_left()` the places left; the Membership and home pages show both live (`js/founding.js`).
+
+## Community notifications (schema PART 26)
+
+**On the site:** the Community tab in My ROAR shows a count of new notifications and unread chats, the browser tab title shows it too, e.g. "(3) My ROAR", and a short pop-up appears when something new arrives while the page is open.
+
+**On phones and computers (web push):** members turn this on per device in **My ROAR → Settings → Notifications on this device**, or at the top of Community → Notifications. They choose **Community activity** (likes, comments, replies, mentions, quotes, reposts, new followers, accepted answers) and/or **Messages**. A message notification says who wrote, never what they wrote. Muted chats, message requests and blocked people don't notify.
+- **Android, Windows, Mac, Linux:** works in Chrome, Edge, Firefox and Samsung Internet.
+- **iPhone and iPad (iOS 16.4 or later):** only after adding ROAR to the Home Screen (Safari → Share → Add to Home Screen) and opening it from that icon. The settings panel explains this.
+
+**How it works:** a new notification or message calls the `send-push` Edge Function through `pg_net`. The function checks a shared secret and sends the push. Keys live in **Supabase → Project Settings → Vault**: `push_hook_secret`, `push_function_url`, `vapid_public`, `vapid_private`, `vapid_subject`. The public key is also in `website/js/config.js` (`vapidPublicKey`); that is safe to publish. The private key is never in the repository.
+- **To pause all pushes:** delete the `push_function_url` secret in Vault. Nothing else breaks.
+- **If you ever replace the keys:** update `vapid_public`/`vapid_private` in Vault and `vapidPublicKey` in config.js together. Everyone then turns notifications on again once.
+- Devices that stop accepting pushes are removed automatically.
+
+## Security (audit, December 2026, schema PART 25)
+
+Checked with Supabase's security advisors and the approach of current open-source Supabase audit tools (RLS policy checks, anon-key exposure scans, function permission checks):
+- **Database functions:** visitors who aren't signed in can run only the functions public pages need (sign-in steps, places left, founders' photos, certificate checks, page counts). Every other function needs a signed-in account; trigger functions can't be called directly. Every function has a fixed search path.
+- **Founder password resets** need the Chairman's one-time setup code (above).
+- **Content Security Policy** on every page: scripts load only from ROAR's own site (and Razorpay's checkout), and data goes only to ROAR's Supabase project. The Supabase and QR-code libraries are served from `website/vendor/` instead of a public CDN. If you add an outside service (analytics, video, a new font), add its address to the policy in each page's `<meta http-equiv="Content-Security-Policy">`.
+- **Kept on purpose:** the `motion_tallies` and `public_ambassadors` views, and the `ballot_votes` and `pay_survey` tables with no read rules (so nobody can read them).
+- **Still to do in the dashboard:** Authentication → Settings → turn on **leaked password protection** (refuses passwords found in known data breaches), if your plan offers it.
+

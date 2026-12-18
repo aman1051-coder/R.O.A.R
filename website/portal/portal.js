@@ -1,3 +1,5 @@
+// Libraries are served from ROAR's own site (website/vendor), not a third-party CDN
+const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScript && document.currentScript.src) || location.href).href;
 // ROAR member portal: sign-up, membership application, dashboard and secret-ballot voting.
 // Live mode uses Supabase (see supabase/schema.sql, PART 3). Demo mode keeps everything in this
 // browser and shares its data with the Founders' console demo, so you can test both sides.
@@ -77,9 +79,10 @@
       if (error) throw error;
       return data;
     },
-    async founderFirstLogin(username, password) {
-      const { error } = await sb.rpc('founder_first_login', { p_username: username, p_password: password });
+    async founderFirstLogin(username, password, code) {
+      const { data, error } = await sb.rpc('founder_first_login', { p_username: username, p_password: password, p_code: code });
       if (error) throw error;
+      if (data !== 'ok') throw new Error(data || 'Something went wrong. Try again.');
     },
 
     async membershipOpen() {
@@ -274,6 +277,7 @@
       if (sess) shareAccount();
       if (sess) { member = await API.me(sess); full = isFounder || !!(member && member.status === 'approved'); } else full = false;
       drawTabs();
+      if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
       if (!full) {   // no free accounts: until an application is approved, only the application itself is open
@@ -529,6 +533,7 @@
       <h1>Choose your password</h1>
       <p>Welcome, <b>${esc(username)}</b>. This is your first sign-in, so choose your own password. You'll use it for the whole site: the members' area, Community and the Founders' console.</p>
       <form id="fc-form" novalidate>
+        <div class="row one"><div><label for="fc-code">Setup code</label><input id="fc-code" type="text" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="e.g. K7M2-9QXD"><small class="hint">The setup code comes from the Chairman (it is shown to them when they reset your password or add you). It works once and lasts 3 days.</small></div></div>
         <div class="row one"><div><label for="fc-p1">Password (at least 10 characters)</label><input id="fc-p1" type="password" required minlength="10" autocomplete="new-password"></div></div>
         <div class="row one"><div><label for="fc-p2">Type it again</label><input id="fc-p2" type="password" required minlength="10" autocomplete="new-password"></div></div>
         <button class="btn btn-primary wide" type="submit">Save password and sign in</button>
@@ -538,15 +543,16 @@
     </div>`;
     const say = (t, k) => { const el = $('#fc-msg'); el.textContent = t; el.className = 'msg ' + (k || ''); };
     $('#fc-back').addEventListener('click', () => authView('signin'));
-    $('#fc-p1').focus();
+    $('#fc-code').focus();
     $('#fc-form').addEventListener('submit', async ev => {
       ev.preventDefault();
-      const p1 = $('#fc-p1').value, p2 = $('#fc-p2').value;
+      const p1 = $('#fc-p1').value, p2 = $('#fc-p2').value, code = $('#fc-code').value.trim();
+      if (!code) return say('Enter the setup code from the Chairman.', 'err');
       if (p1.length < 10) return say('Use at least 10 characters.', 'err');
       if (p1 !== p2) return say('The two passwords do not match.', 'err');
       try {
         say('Saving your password…');
-        await API.founderFirstLogin(username, p1);
+        await API.founderFirstLogin(username, p1, code);
         await API.signIn(username + FOUNDER_DOMAIN, p1);
         toast('Password saved. Use it every time you sign in.');
         render();
@@ -774,7 +780,7 @@
   async function qrMatrix(text) {
     if (!window.qrcode) await new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+      s.src = ROAR_VENDOR_portal_portal_js + 'qrcode-generator-1.4.4.js';
       s.integrity = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
       s.crossOrigin = 'anonymous'; s.onload = res; s.onerror = () => rej(new Error('QR library did not load'));
       document.head.appendChild(s);

@@ -4,6 +4,8 @@
 // While these are empty, the website uses Netlify Forms and the Founders' console runs in DEMO mode.
 window.ROAR_CONFIG = {
   supabaseUrl: 'https://yngnekccjfhgtpbaifdl.supabase.co',
+  // Public half of the web-push key pair (the private half is in Supabase Vault). Safe to publish.
+  vapidPublicKey: 'BLbAHhmlGbttiBpB53WDua9e2IV6JB5aDU3LUnnwceV56bB-R1_du7s4y9OBLdREVg8bf5QDpZJhqI78fJdb-Hs',
   supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InluZ25la2NjamZoZ3RwYmFpZmRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzMzQ4MjUsImV4cCI6MjEwOTkxMDgyNX0.ktEhUS_AqMNJY2U0CusSeNLZ0WrgRlJAKPfJlUx1Y58',
   // Founders sign in with a username; this is the domain of their Supabase login address (see SETUP.md)
   founderLoginDomain: 'founders.roar.invalid',

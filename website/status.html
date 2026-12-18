@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://yngnekccjfhgtpbaifdl.supabase.co; connect-src 'self' https://yngnekccjfhgtpbaifdl.supabase.co wss://yngnekccjfhgtpbaifdl.supabase.co https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://www.youtube-nocookie.com https://drive.google.com https://api.razorpay.com https://checkout.razorpay.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Service status – ROAR</title>
   <meta name="description" content="Whether the ROAR website, database, sign-in and file storage are working right now.">
@@ -63,36 +65,6 @@
 <script src="main.js?v=dev"></script>
 <script src="js/config.js?v=dev"></script>
 <script src="js/public.js?v=dev"></script>
-<script>
-(() => {
-  const c = window.ROAR_CONFIG || {};
-  const h = { apikey: c.supabaseAnonKey, Authorization: 'Bearer ' + c.supabaseAnonKey };
-  const checks = {
-    site: () => fetch('favicon.svg?' + Date.now(), { cache: 'no-store' }),
-    db: () => fetch(c.supabaseUrl + '/rest/v1/events?select=id&limit=1', { headers: h }),
-    auth: () => fetch(c.supabaseUrl + '/auth/v1/health', { headers: h }),
-    storage: () => fetch(c.supabaseUrl + '/storage/v1/bucket/academy', { headers: h }).then(r => (r.status < 500 ? { ok: true } : r)),
-  };
-  async function run() {
-    document.getElementById('status-again').disabled = true;
-    await Promise.all(Object.entries(checks).map(async ([k, f]) => {
-      const li = document.querySelector('[data-check="' + k + '"]'), st = li.querySelector('.st');
-      li.className = ''; st.textContent = 'Checking…';
-      if (k !== 'site' && !c.supabaseUrl) { li.className = 'slow'; st.textContent = 'Not set up'; return; }
-      const t0 = performance.now();
-      try {
-        const r = await Promise.race([f(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
-        const ms = Math.round(performance.now() - t0);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        li.className = ms > 3000 ? 'slow' : 'ok'; st.textContent = (ms > 3000 ? 'Slow' : 'Working') + ' · ' + ms + ' ms';
-      } catch (e) { li.className = 'bad'; st.textContent = e.message === 'timeout' ? 'Not responding' : 'Problem (' + e.message + ')'; }
-    }));
-    document.getElementById('status-time').textContent = 'Checked at ' + new Date().toLocaleTimeString('en-IN');
-    document.getElementById('status-again').disabled = false;
-  }
-  document.getElementById('status-again').addEventListener('click', run);
-  run();
-})();
-</script>
+<script src="js/status-page.js?v=dev"></script>
 </body>
 </html>

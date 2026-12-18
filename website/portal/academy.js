@@ -163,6 +163,10 @@
         html += `<div class="ac-table"><table>${head ? `<thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
         continue;
       }
+      if ((m = l.match(/^@@fig ([a-z0-9-]+)\|([^|]*)\|(.*)$/))) {
+        html += `<figure class="ac-fig" data-fig="${esc(m[1])}"><button type="button" class="ac-fig-img" aria-label="Enlarge the figure"><span class="ac-fig-wait">Loading the figure…</span></button><figcaption>${inline(m[2])}${m[3] ? `<span class="ac-fig-src">Source: ${esc(m[3])}</span>` : ''}</figcaption></figure>`;
+        i++; continue;
+      }
       if (/^>\s?/.test(l)) {
         const q = [];
         while (i < lines.length && /^>\s?/.test(lines[i])) { q.push(lines[i].replace(/^>\s?/, '')); i++; }
@@ -179,7 +183,7 @@
         html += `<${tag}>` + items.map(it => `<li${it.sub ? ' class="sub"' : ''}>${inline(it.t)}</li>`).join('') + `</${tag}>`; continue;
       }
       const para = [];
-      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) { para.push(lines[i].trim()); i++; }
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|@@fig |\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) { para.push(lines[i].trim()); i++; }
       html += `<p>${inline(para.join(' '))}</p>`;
     }
     return { html, toc };
@@ -289,6 +293,38 @@
   }
 
   // ---------------------------------------------------------------- note
+  // Figures are textbook crops kept in the members-only store (figures/<name>.jpg), each shown with its source.
+  const figUrls = new Map();
+  async function showFigures(box) {
+    const figs = [...(box ? box.querySelectorAll('.ac-fig[data-fig]') : [])];
+    if (!figs.length) return;
+    const names = [...new Set(figs.map(f => f.dataset.fig))].filter(n => !figUrls.has(n));
+    if (names.length) {
+      if (ctx.LIVE) {
+        const { data } = await ctx.sb.storage.from('academy').createSignedUrls(names.map(n => `figures/${n}.jpg`), 3600);
+        (data || []).forEach((d, i) => figUrls.set(names[i], d && !d.error && d.signedUrl ? d.signedUrl : null));
+      } else names.forEach(n => figUrls.set(n, `../_academy-local/figures/${n}.jpg`));
+    }
+    figs.forEach(f => {
+      const url = figUrls.get(f.dataset.fig), btn = f.querySelector('.ac-fig-img');
+      if (!url) { btn.outerHTML = '<span class="ac-fig-none">This figure hasn\'t been uploaded yet.</span>'; return; }
+      const img = new Image();
+      img.alt = f.querySelector('figcaption').firstChild ? f.querySelector('figcaption').textContent.replace(/Source:.*$/, '').trim() : '';
+      img.loading = 'lazy'; img.decoding = 'async';
+      img.onerror = () => { btn.outerHTML = '<span class="ac-fig-none">This figure hasn\'t been uploaded yet.</span>'; };
+      img.src = url;
+      btn.replaceChildren(img);
+      btn.addEventListener('click', () => {
+        const d = document.createElement('dialog'); d.className = 'ac-lightbox';
+        d.innerHTML = `<button type="button" class="ac-lb-close" aria-label="Close">✕</button><img src="${esc(url)}" alt="${esc(img.alt)}"><p>${f.querySelector('figcaption').innerHTML}</p>`;
+        document.body.appendChild(d);
+        d.addEventListener('close', () => d.remove());
+        d.addEventListener('click', e => { if (e.target === d || e.target.closest('.ac-lb-close')) d.close(); });
+        d.showModal();
+      });
+    });
+  }
+
   async function note(key) {
     const meta = findNote(key);
     if (!meta) return home();
@@ -348,6 +384,7 @@
     });
     const qn = root().querySelector('[data-quiz-note]');
     if (qn) qn.addEventListener('click', () => { quizState.only = key; });
+    showFigures(root().querySelector('.ac-body'));
     window.scrollTo({ top: 0 });
   }
 

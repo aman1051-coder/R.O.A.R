@@ -459,9 +459,11 @@
             <div class="row one"><div><label for="pw2">Type it again</label><input id="pw2" type="password" required minlength="10" autocomplete="new-password"></div></div>
             <button class="btn btn-glass" type="submit">Change password</button><p class="msg" id="pw-msg" role="status"></p></form>` : ''}
           ${founderLogin ? '<div class="panel glass"><h2>Password</h2><p style="margin:0 0 12px">Founders change their password in the Founders\' console.</p><a class="btn btn-glass small" href="../council/">Open the console</a></div>' : ''}
+          <div class="panel glass"><h2>Notifications on this device</h2><div id="push-panel"></div></div>
           <div class="panel glass"><h2>Your data</h2><p style="margin:0">ROAR keeps your details private and never sells or shares them. Read the <a href="../privacy.html">privacy note</a>, or write to us through <a href="../contact.html">Contact</a> to have your account deleted.</p></div>
         </div>
       </div>`;
+    if (window.ROAR_PUSH) window.ROAR_PUSH.panel(ctx, $('#push-panel'));
     $('#p-jobs').addEventListener('change', e => { $('#p-jobopts').hidden = !e.target.checked; });
     $('#prefs').addEventListener('submit', async e => {
       e.preventDefault();

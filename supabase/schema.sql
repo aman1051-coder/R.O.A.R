@@ -796,6 +796,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Chairman: reset, so the founder chooses a new password at their next sign-in (the old one stops working)
+drop function if exists public.founder_reset_password(text);
 create or replace function public.founder_reset_password(p_username text) returns void
 language plpgsql security definer set search_path = public, extensions as $$
 declare f public.founders;
@@ -1474,6 +1475,7 @@ begin
   if not found then raise exception 'This founder''s login could not be found. Ask the Chairman to check the Founders page.'; end if;
   update public.founders set password_set = true where email = f.email;
 end $$;
+drop function if exists public.founder_reset_password(text);
 create or replace function public.founder_reset_password(p_username text) returns void
 language plpgsql security definer set search_path = public, extensions as $$
 declare f public.founders;
@@ -4021,3 +4023,223 @@ language sql stable security definer set search_path = public as $$
       and exists (select 1 from public.dm_messages m where m.conversation_id = c.id and m.created_at > coalesce(me.cleared_at, '-infinity'))
   ) s
 $$;
+
+-- =====================================================================
+-- PART 25: Security audit fixes and Academy figures (2026-12-18)
+-- * A founder's first sign-in needs a one-time setup code. Before this, anyone who knew the username of a
+--   founder without a password (a new founder, or one whose password was just reset) could choose it.
+--   The Chairman gets the code when resetting a password; it works once, lasts 3 days, and is cleared
+--   after 5 wrong tries. Codes are kept hashed in a table nobody can read through the API.
+-- * Visitors who are not signed in can no longer call helper and trigger functions they never need.
+-- * Fixed search_path on six functions (Supabase linter 0011).
+-- * The Academy store accepts the notes' figures (JPEG), which only approved members and founders can read.
+-- Safe to run again.
+-- =====================================================================
+create table if not exists public.founder_setup_codes (
+  founder_id text primary key references public.founders(founder_id) on update cascade on delete cascade,
+  code_hash  text not null,
+  expires_at timestamptz not null,
+  tries      int not null default 0
+);
+alter table public.founder_setup_codes enable row level security;
+revoke all on public.founder_setup_codes from anon, authenticated;
+
+drop function if exists public.founder_reset_password(text);
+create function public.founder_reset_password(p_username text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare f public.founders; code text := '';
+  abc constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   -- no 0/O, 1/I/L
+begin
+  if not public.can_reset_passwords() then raise exception 'Only the Chairman can reset passwords.'; end if;
+  select * into f from public.founders where lower(username) = lower(trim(p_username)) for update;
+  if f.email is null then raise exception 'Unknown username.'; end if;
+  for i in 1..8 loop
+    code := code || substr(abc, 1 + (get_byte(gen_random_bytes(1), 0) % length(abc)), 1);
+    if i = 4 then code := code || '-'; end if;
+  end loop;
+  update auth.users set encrypted_password = crypt(gen_random_uuid()::text || clock_timestamp()::text, gen_salt('bf')), updated_at = now() where lower(email) = f.email;
+  update public.founders set password_set = false where email = f.email;
+  insert into public.founder_setup_codes (founder_id, code_hash, expires_at, tries)
+    values (f.founder_id, crypt(replace(code, '-', ''), gen_salt('bf')), now() + interval '3 days', 0)
+    on conflict (founder_id) do update set code_hash = excluded.code_hash, expires_at = excluded.expires_at, tries = 0;
+  return code;
+end $$;
+revoke all on function public.founder_reset_password(text) from public, anon;
+grant execute on function public.founder_reset_password(text) to authenticated;
+
+drop function if exists public.founder_first_login(text, text);
+drop function if exists public.founder_first_login(text, text, text);
+-- Returns 'ok', or a message for the person signing in. A wrong code is returned rather than raised, so the
+-- count of wrong tries is kept (raising would roll it back).
+create function public.founder_first_login(p_username text, p_password text, p_code text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare f public.founders; c public.founder_setup_codes; given text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+begin
+  if char_length(coalesce(p_password, '')) < 10 then raise exception 'Use at least 10 characters.'; end if;
+  select * into f from public.founders where lower(username) = lower(trim(p_username)) for update;
+  if f.email is null then raise exception 'That username is not on the Founders'' Council list.'; end if;
+  if f.password_set then raise exception 'This account already has a password. Sign in with it, or ask the Chairman to reset it.'; end if;
+  select * into c from public.founder_setup_codes where founder_id = f.founder_id for update;
+  if c.founder_id is null or c.expires_at < now() then
+    raise exception 'You need a new setup code. Ask the Chairman to reset your password: they get a code to send you.';
+  end if;
+  if c.code_hash <> crypt(given, c.code_hash) then
+    if c.tries + 1 >= 5 then
+      delete from public.founder_setup_codes where founder_id = f.founder_id;
+      return 'That setup code is not right, and it has now been cancelled after 5 tries. Ask the Chairman for a new one.';
+    end if;
+    update public.founder_setup_codes set tries = tries + 1 where founder_id = f.founder_id;
+    return 'That setup code is not right. Check it and try again.';
+  end if;
+  if not exists (select 1 from auth.users where lower(email) = f.email) then
+    perform public.founder_move_login('missing@founders.roar.invalid', f.email, f.founder_id, f.name);
+  end if;
+  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')), updated_at = now() where lower(email) = f.email;
+  if not found then raise exception 'This founder''s login could not be found. Ask the Chairman to check the Founders page.'; end if;
+  update public.founders set password_set = true where email = f.email;
+  delete from public.founder_setup_codes where founder_id = f.founder_id;
+  return 'ok';
+end $$;
+revoke all on function public.founder_first_login(text, text, text) from public;
+grant execute on function public.founder_first_login(text, text, text) to anon, authenticated;
+
+-- Functions visitors never need (signed-in use is unchanged; triggers run whatever the caller's rights)
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as fn, p.prorettype = 'trigger'::regtype as trg
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef
+      and (p.prorettype = 'trigger'::regtype or p.proname in (
+        'can_reset_passwords', 'cast_ballot', 'community_badges', 'community_badges_for', 'election_stats',
+        'event_checkin', 'founder_mark_attendance', 'founder_set_password', 'member_can_vote',
+        'mentorship_contacts', 'post_poll_results'))
+  loop
+    execute format('revoke execute on function %s from public, anon', r.fn);
+    if r.trg then execute format('revoke execute on function %s from authenticated', r.fn);
+    else execute format('grant execute on function %s to authenticated', r.fn); end if;
+  end loop;
+end $$;
+
+-- Linter 0011: pin the search path
+do $$
+declare r record;
+begin
+  for r in select p.oid::regprocedure as fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname in ('my_email', 'stories_fix_times', 'founders_normalise',
+             'membership_certificate_no', 'fee_for', 'referral_code_for')
+  loop execute format('alter function %s set search_path = public', r.fn); end loop;
+end $$;
+
+-- Academy figures (crops from textbooks; members only through the existing academy_read rule)
+update storage.buckets set allowed_mime_types = array['application/json', 'image/jpeg'] where id = 'academy';
+
+-- Visitors' reads of events, opportunities and resources check can_learn() in their row rules (PART 21).
+-- Without this grant every visitor request to those tables failed with "permission denied".
+grant execute on function public.can_learn() to anon;
+
+-- =====================================================================
+-- PART 26: Phone and desktop notifications (web push) (2026-12-18)
+-- Members choose, per device, to get Community activity and/or messages as phone or desktop notifications.
+-- How it works: a new row in notifications or dm_messages calls the "send-push" Edge Function through pg_net.
+-- The function checks a shared secret, works out who should hear about it and sends the push.
+-- The signing keys (VAPID) and the shared secret live in Supabase Vault, never in this file or the website:
+--   push_hook_secret, push_function_url, vapid_public, vapid_private, vapid_subject  (see SETUP.md)
+-- Without them nothing is sent and nothing breaks. Message pushes never include the message text.
+-- Safe to run again.
+-- =====================================================================
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'pg_net is not available here'; end $$;
+
+create table if not exists public.push_subscriptions (
+  endpoint   text primary key check (endpoint ~ '^https://' and char_length(endpoint) <= 1000),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  p256dh     text not null check (char_length(p256dh) <= 200),
+  auth       text not null check (char_length(auth) <= 100),
+  kinds      text[] not null default array['community', 'messages'],
+  agent      text check (char_length(agent) <= 120),
+  created_at timestamptz not null default now(),
+  last_sent  timestamptz
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+alter table public.push_subscriptions enable row level security;
+revoke all on public.push_subscriptions from anon, authenticated;
+drop policy if exists push_own_read on public.push_subscriptions;
+create policy push_own_read on public.push_subscriptions for select to authenticated using (user_id = auth.uid());
+grant select on public.push_subscriptions to authenticated;
+
+-- Subscribing goes through this function, so a device that changes hands moves to the new account
+create or replace function public.push_subscribe(p_endpoint text, p_p256dh text, p_auth text, p_kinds text[], p_agent text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_learn() then raise exception 'Notifications are for ROAR members.'; end if;
+  if p_endpoint !~ '^https://' then raise exception 'Not a push address.'; end if;
+  if (select count(*) from public.push_subscriptions where user_id = auth.uid()) >= 10
+     and not exists (select 1 from public.push_subscriptions where endpoint = p_endpoint) then
+    raise exception 'Notifications are on for 10 devices already. Turn them off on one first.';
+  end if;
+  insert into public.push_subscriptions (endpoint, user_id, p256dh, auth, kinds, agent)
+  values (p_endpoint, auth.uid(), p_p256dh, p_auth,
+          coalesce((select array_agg(k) from unnest(p_kinds) k where k in ('community', 'messages')), '{}'), left(p_agent, 120))
+  on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
+    kinds = excluded.kinds, agent = excluded.agent;
+end $$;
+create or replace function public.push_unsubscribe(p_endpoint text) returns void
+language sql security definer set search_path = public as $$
+  delete from public.push_subscriptions where endpoint = p_endpoint and user_id = auth.uid()
+$$;
+revoke all on function public.push_subscribe(text, text, text, text[], text) from public, anon;
+revoke all on function public.push_unsubscribe(text) from public, anon;
+grant execute on function public.push_subscribe(text, text, text, text[], text) to authenticated;
+grant execute on function public.push_unsubscribe(text) to authenticated;
+
+-- For the Edge Function only (it signs in with the service role)
+create or replace function public.push_config() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare r jsonb;
+begin
+  if to_regnamespace('vault') is null then return '{}'::jsonb; end if;
+  execute $q$select coalesce(jsonb_object_agg(name, decrypted_secret), '{}'::jsonb) from vault.decrypted_secrets
+            where name in ('push_hook_secret', 'vapid_public', 'vapid_private', 'vapid_subject')$q$ into r;
+  return r;
+end $$;
+revoke all on function public.push_config() from public, anon, authenticated;
+grant execute on function public.push_config() to service_role;
+
+-- Calls the Edge Function, but only when someone could actually receive the push
+create or replace function public.push_hook() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare secret text; url text; anyone boolean;
+begin
+  if to_regnamespace('net') is null or to_regnamespace('vault') is null then return null; end if;
+  if tg_table_name = 'notifications' then
+    anyone := exists (select 1 from public.push_subscriptions where user_id = new.user_id and 'community' = any (kinds));
+  else
+    if new.kind <> 'text' or new.deleted then return null; end if;
+    anyone := exists (select 1 from public.conversation_members cm join public.push_subscriptions s on s.user_id = cm.user_id
+                      where cm.conversation_id = new.conversation_id and cm.user_id <> new.sender_id
+                        and cm.status = 'active' and not cm.muted and 'messages' = any (s.kinds));
+  end if;
+  if not anyone then return null; end if;
+  execute $q$select max(decrypted_secret) filter (where name = 'push_hook_secret'), max(decrypted_secret) filter (where name = 'push_function_url')
+            from vault.decrypted_secrets where name in ('push_hook_secret', 'push_function_url')$q$ into secret, url;
+  if secret is null or url is null then return null; end if;
+  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 5000)'
+    using url, jsonb_build_object('table', tg_table_name, 'id', new.id), jsonb_build_object('Content-Type', 'application/json', 'x-roar-hook', secret);
+  return null;
+exception when others then
+  return null;   -- a push problem must never stop a post, like or message
+end $$;
+revoke all on function public.push_hook() from public, anon, authenticated;
+drop trigger if exists notifications_push on public.notifications;
+create trigger notifications_push after insert on public.notifications for each row execute function public.push_hook();
+drop trigger if exists dm_messages_push on public.dm_messages;
+create trigger dm_messages_push after insert on public.dm_messages for each row execute function public.push_hook();
+
+-- Community notifications arrive live in the members' area (Realtime), like messages
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notifications') then
+    execute 'alter publication supabase_realtime add table public.notifications';
+  end if;
+end $$;

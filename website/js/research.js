@@ -1,9 +1,11 @@
+// Libraries are served from ROAR's own site (website/vendor), not a third-party CDN
+const ROAR_VENDOR_js_research_js = new URL('../vendor/', (document.currentScript && document.currentScript.src) || location.href).href;
 // Research Collective: published projects for everyone; signed-in members can express interest.
 (() => {
   'use strict';
   const box = document.getElementById('research-projects');
   if (!box) return;
-  const SB_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+  const SB_URL = ROAR_VENDOR_js_research_js + 'supabase-2.45.4.min.js';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const STATUS = { proposed: 'Proposed', recruiting: 'Recruiting sites', ongoing: 'Under way', completed: 'Completed', published: 'Published' };
   const loadScript = src => new Promise((res, rej) => { if (window.supabase) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });

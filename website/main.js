@@ -58,3 +58,6 @@ try {
   window.addEventListener('error', e => { if (e.message) report(e.message, (e.filename || '').replace(location.origin, '') + ':' + (e.lineno || '')); });
   window.addEventListener('unhandledrejection', e => report(e.reason && (e.reason.message || e.reason), 'promise'));
 })();
+
+// Forms that only calculate on the page never submit
+document.addEventListener('submit', e => { if (e.target.matches('.calc-form')) e.preventDefault(); });

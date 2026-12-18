@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://yngnekccjfhgtpbaifdl.supabase.co; connect-src 'self' https://yngnekccjfhgtpbaifdl.supabase.co wss://yngnekccjfhgtpbaifdl.supabase.co https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://www.youtube-nocookie.com https://drive.google.com https://api.razorpay.com https://checkout.razorpay.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>My ROAR – ROAR</title>
@@ -44,13 +46,14 @@
 <script src="../main.js?v=dev"></script>
 <script src="../js/config.js?v=dev"></script>
 <script src="../js/rules.js?v=dev"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../vendor/supabase-2.45.4.min.js"></script>
 <script src="../council/demo-seed.js?v=dev"></script>
 <script src="community.js?v=dev"></script>
 <script src="hub.js?v=dev"></script>
 <script src="academy.js?v=dev"></script>
 <script src="../data/fellowships.js?v=dev"></script>
 <script src="extras.js?v=dev"></script>
+<script src="push.js?v=dev"></script>
 <script src="portal.js?v=dev"></script>
 </body>
 </html>

@@ -4,9 +4,12 @@
 #   Constraints   data/constraints/*.yaml                (OAR dose limits, each with its literature source)
 #   Guidelines    data/guidelines/*.yaml                 (original site-wise summaries, each with sources)
 #
-# NOT included, on purpose (copyright): the textbook figures (data/study/figures), the AJCC staging tables
-# (data/staging, copied from the manual), and any PDF or source file from Training Files or Contouring Guidelines.
-# A figure in a note becomes a one-line description ("Figure in the source: ...") so the text still reads.
+# Figures (data/study/figures) are crops from copyrighted textbooks and handouts. The Founders' Council chose
+# (Dec 2026) to show them to approved members only, each with its source credit. They go to figures/ in the
+# private bucket, which only approved members and founders can read; a publisher's takedown request means
+# deleting figures/ and rebuilding. A figure without an image keeps a one-line description.
+# NOT included (copyright): the AJCC staging tables (data/staging, copied from the manual), and any PDF or
+# source file from Training Files or Contouring Guidelines.
 #
 # Output: academy-build/ (git-ignored). Upload its files to the private Supabase storage bucket "academy"
 # (Founders' console -> Academy, or Supabase -> Storage). A copy also goes to website/_academy-local/
@@ -39,10 +42,22 @@ def split_front(text):
     m = re.match(r'^---\s*\n(.*?)\n---\s*\n(.*)$', text, re.S)
     return (yaml.safe_load(m.group(1)) or {}, m.group(2)) if m else ({}, text)
 
-FIG = re.compile(r'!\[([^\]]*)\]\((?:fig:[^)]*|[^)]*)\)')
-def clean_body(md):
-    # Figures are copyrighted crops: keep only the original description of what the figure shows
-    md = FIG.sub(lambda m: f'> *Figure in the source:* {m.group(1).strip()}' if m.group(1).strip() else '', md)
+FIG = re.compile(r'!\[([^\]]*)\]\(([^)]*)\)')
+FIGDIR = os.path.join(DATA, 'study', 'figures')
+FIGS_USED = set()
+def clean_body(md, figmeta=None):
+    # A figure becomes a line "@@fig name|caption|credit"; the portal shows it from the members-only store
+    figmeta = figmeta or {}
+    def sub(m):
+        cap, ref = m.group(1).strip(), m.group(2).strip()
+        name = ref[4:] if ref.startswith('fig:') else ''
+        meta = figmeta.get(name) or {}
+        if name and os.path.exists(os.path.join(FIGDIR, name + '.jpg')):
+            FIGS_USED.add(name)
+            clean = lambda s: str(s or '').replace('|', '/').replace('\n', ' ').strip()
+            return f"@@fig {name}|{clean(cap or meta.get('caption'))}|{clean(meta.get('credit') or meta.get('file'))}"
+        return f'> *Figure in the source:* {cap}' if cap else ''
+    md = FIG.sub(sub, md)
     return md.strip()
 
 def as_list(v):
@@ -88,7 +103,7 @@ def build():
                     'cautions': [str(c) for c in as_list(front.get('cautions'))],
                     'sources': [source_text(s) for s in as_list(front.get('sources'))],
                     'related': [str(r) for r in as_list(front.get('related'))],
-                    'body': clean_body(body),
+                    'body': clean_body(body, {f.get('name'): f for f in as_list(front.get('figures')) if isinstance(f, dict)}),
                 }
                 notes.setdefault(n['chapter'], []).append(n)
                 for i, q in enumerate(n['questions']):
@@ -170,6 +185,11 @@ def build():
                   'questions': [{k: q[k] for k in ('q', 'a', 'title', 'subject')} for q in taster[:40]]}
     with open(os.path.join(ROAR, 'website', 'assets', 'academy-taster.json'), 'w', encoding='utf8') as f:
         json.dump(taster_out, f, ensure_ascii=False, separators=(',', ':'))
+
+    os.makedirs(os.path.join(OUT, 'figures'), exist_ok=True)
+    for name in sorted(FIGS_USED):
+        shutil.copy2(os.path.join(FIGDIR, name + '.jpg'), os.path.join(OUT, 'figures', name + '.jpg'))
+    print(f"Figures: {len(FIGS_USED)} copied to academy-build/figures/ (members only)")
 
     shutil.rmtree(LOCAL, ignore_errors=True)
     shutil.copytree(OUT, LOCAL)

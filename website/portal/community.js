@@ -1686,9 +1686,10 @@
         <span class="cx-ntext"><span><b>${esc(a.display_name)}</b>${badges(cache.badges[n.actor_id])} ${verb} <small class="muted">${ago(n.created_at)}</small></span>${snip ? `<small class="muted">${esc(String(snip).slice(0, 140))}</small>` : ''}</span>
         ${img ? `<span class="cx-nthumb"><img alt="" data-path="${esc(img)}"></span>` : ''}
       </a>`; }).join('') : ''; }).join('');
-    c.innerHTML = head('Notifications') + (list.length ? `<div class="cx-notifs">${rows}</div>` : `<div class="cx-empty">${ic('bell', 'big')}<h2>No notifications yet</h2><p>Likes, replies, mentions, quotes and new followers show up here.</p></div>`);
+    c.innerHTML = head('Notifications') + '<div id="cx-push"></div>' + (list.length ? `<div class="cx-notifs">${rows}</div>` : `<div class="cx-empty">${ic('bell', 'big')}<h2>No notifications yet</h2><p>Likes, replies, mentions, quotes and new followers show up here.</p></div>`);
     hydrate(c);
-    if (list.some(n => !n.read)) D.markRead().catch(() => { });
+    if (list.some(n => !n.read)) D.markRead().then(() => window.ROAR_PUSH && window.ROAR_PUSH.refresh()).catch(() => { });
+    if (window.ROAR_PUSH) window.ROAR_PUSH.panel(ctx, c.querySelector('#cx-push'), true);
   }
 
 
@@ -2186,5 +2187,12 @@
     try { const cid = await D.dmOpen(p.id); go('#community/messages/' + cid); } catch (e) { ctx.fail(e); }
   }
 
-  window.ROAR_COMMUNITY = { view, TOPICS };
+  // Unread counts for the badge on the Community tab (used by push.js on every page of My ROAR)
+  async function unread(c) {
+    if (!ctx) { ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email; }
+    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    const [n, d] = await Promise.all([D.unread().catch(() => 0), D.dmUnread().catch(() => ({ chats: 0, requests: 0 }))]);
+    return { notifs: n || 0, chats: (d && d.chats) || 0, requests: (d && d.requests) || 0 };
+  }
+  window.ROAR_COMMUNITY = { view, TOPICS, unread };
 })();
