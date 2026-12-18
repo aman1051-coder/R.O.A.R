@@ -4826,6 +4826,7 @@ $$;
 revoke all on function public.my_year(int) from public, anon;
 grant execute on function public.my_year(int) to authenticated;
 
+-- ======================================================================================
 -- PART 28: Report a whole chat (2026-12-17)
 --   * From a chat's Details, a member can report the chat (a one-to-one chat or a group).
 --   * The reporter picks which of the other people's messages to include, up to 20. Only those
