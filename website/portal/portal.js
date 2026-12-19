@@ -51,7 +51,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     async session() {
       if (!LIVE) return window.ROAR_DEMO_OK ? Demo.user() : null;
       const { data } = await sb.auth.getSession();
-      return data.session ? { email: data.session.user.email.toLowerCase(), id: data.session.user.id } : null;
+      return data.session ? { email: data.session.user.email.toLowerCase(), id: data.session.user.id, tourSeen: !!(data.session.user.user_metadata || {}).tour_seen } : null;
     },
     async signUp(name, email, password) {
       const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: name } } });
@@ -268,6 +268,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     if (on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }
   window.addEventListener('hashchange', () => { if (sess) render(); });
+  // Everyone lands on the My ROAR home page after signing in
+  function afterSignIn() { history.replaceState(null, '', location.pathname + location.search + '#home'); return render(); }
 
   async function render() {
     try {
@@ -509,7 +511,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         msg('Please wait…');
         if (mode === 'signin' && email && !email.includes('@')) return founderSignIn(email, pass, msg);   // founders: username or Founder ID
         if (mode === 'signin' && !pass) return msg('Enter your password.', 'err');
-        if (mode === 'signin') { await API.signIn(email, pass); return render(); }
+        if (mode === 'signin') { await API.signIn(email, pass); return afterSignIn(); }
         if (mode === 'signup') { await API.signUp($('#a-name').value.trim(), email, pass); return msg('Check your inbox and click the link to confirm your email, then sign in.', 'ok'); }
         if (mode === 'reset') { await API.reset(email); return msg('If that email has an account, a reset link is on its way.', 'ok'); }
         if (mode === 'newpass') { await API.setPassword(pass); history.replaceState(null, '', location.pathname); toast('Password saved'); return render(); }
@@ -529,7 +531,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     if (!pass) return msg('Enter your password.', 'err');
     try { await API.signIn(username + FOUNDER_DOMAIN, pass); }
     catch (e) { return msg(/invalid/i.test(e.message) ? 'That password is not right. Try again, or ask the Chairman to reset it.' : e.message, 'err'); }
-    return render();
+    return afterSignIn();
   }
   function founderChooseView(username) {
     root.innerHTML = `<div class="auth glass pform">
@@ -559,7 +561,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         await API.founderFirstLogin(username, p1, code);
         await API.signIn(username + FOUNDER_DOMAIN, p1);
         toast('Password saved. Use it every time you sign in.');
-        render();
+        afterSignIn();
       } catch (e) { say(e.message, 'err'); }
     });
   }
@@ -590,7 +592,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       render();
     });
     const ex = $('#d-example');
-    if (ex) ex.addEventListener('click', () => { store.set(DEMO_USER, { email: example.email, name: example.full_name }); render(); });
+    if (ex) ex.addEventListener('click', () => { store.set(DEMO_USER, { email: example.email, name: example.full_name }); afterSignIn(); });
   }
 
   function closedView() {

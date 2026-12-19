@@ -449,13 +449,19 @@
   function tour(c, force) {
     ctx = c;
     const key = 'roar-tour-' + (c.LIVE ? c.sess.id : c.sess.email);
-    if (!force && localStorage.getItem(key)) return;
+    if (!force && (localStorage.getItem(key) || c.sess.tourSeen)) return;
     const steps = TOUR.filter(([s]) => document.querySelector(s));
     if (!steps.length) return;
     let i = 0;
     const box = document.createElement('div');
     box.className = 'tour'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Welcome tour');
     document.body.appendChild(box);
+    // Shown once per account: remembered in this browser and on the account, so it doesn't return on the next sign-in or another device
+    if (!force) {
+      try { localStorage.setItem(key, '1'); } catch (e) { }
+      c.sess.tourSeen = true;
+      if (c.LIVE && c.sb) c.sb.auth.updateUser({ data: { tour_seen: true } }).catch(() => { });
+    }
     const end = () => { localStorage.setItem(key, '1'); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); box.remove(); };
     const draw = () => {
       document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on'));
