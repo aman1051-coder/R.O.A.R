@@ -358,6 +358,7 @@
         else unwrap(await sb.from('dm_reactions').upsert({ message_id: m.id, user_id: myId, emoji }, { onConflict: 'message_id,user_id' }));
       },
       async reportMessage(m, reason, details) { unwrap(await sb.rpc('dm_report', { p_message: m.id, p_reason: reason, p_details: details })); },
+      async reportChat(conv, ids, reason, details) { unwrap(await sb.rpc('dm_report_chat', { p_conv: conv.id, p_messages: ids, p_reason: reason, p_details: details })); },
       async dmUrls(paths) {
         const out = {}, need = [];
         paths.forEach(p => { const c = urlCache.get('dm:' + p); if (c && c.exp > Date.now()) out[p] = c.url; else need.push(p); });
@@ -663,6 +664,13 @@
       async deleteMessage(m) { const x = S().dms.find(y => y.id === m.id); Object.assign(x, { deleted: true, body: null, image_path: null, post_id: null }); save(); },
       async react(m, emoji) { const s = S(); s.dm_reactions = s.dm_reactions.filter(r => !(r.message_id === m.id && r.user_id === myId)); if (emoji) s.dm_reactions.push({ message_id: m.id, user_id: myId, emoji, created_at: now() }); save(); },
       async reportMessage(m, reason, details) { const a = prof(m.sender_id) || {}; S().reports.push({ id: ctx.uid(), reporter_id: myId, status: 'open', created_at: now(), reason, details: details || null, post_id: null, comment_id: null, message_id: m.id, excerpt: (m.body || '[photo]') + ` (from ${a.display_name} @${a.username})` }); save(); },
+      async reportChat(conv, ids, reason, details) {
+        const lines = S().dms.filter(m => m.conversation_id === conv.id && ids.includes(m.id) && m.sender_id !== myId).sort((x, y) => x.created_at.localeCompare(y.created_at))
+          .map(m => { const a = prof(m.sender_id) || {}; return `${new Date(m.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })} · ${a.display_name} @${a.username}: ${(m.body || '[photo]').slice(0, 400)}`; });
+        const other = !conv.is_group && prof((conv.members || []).map(x => x.id).find(x => x !== myId)) || {};
+        const who = conv.is_group ? `Group chat "${conv.title || 'untitled'}"` : `Private chat with ${other.display_name} @${other.username}`;
+        S().reports.push({ id: ctx.uid(), reporter_id: myId, status: 'open', created_at: now(), reason, details: details || null, post_id: null, comment_id: null, message_id: null, excerpt: (who + (lines.length ? `\n${lines.length} message${lines.length > 1 ? 's' : ''} shared:\n` + lines.join('\n') : '\n(No messages were shared.)')).slice(0, 4000) }); save();
+      },
       async dmUrls(paths) { return Object.fromEntries(paths.map(p => [p, p])); },
       live(cid, onMsg, onTyping) { listeners[cid] = { onMsg, onTyping }; return { realtime: true, typing() { }, close() { delete listeners[cid]; } }; },
       // ---- blocking, muting, reposts
@@ -2089,9 +2097,10 @@
           ${admin ? `<button type="button" class="btn btn-glass small wide" id="dm-addppl">${ic('plus')} Add people</button>` : ''}` : ''}
         <div class="dm-info-danger">
           ${conv.is_group ? '<button type="button" class="linklike danger" id="dm-leave">Leave group</button>' : `<button type="button" class="linklike danger" id="dm-block">${cache.blocked.has(other && other.id) ? 'Unblock' : 'Block'} ${esc(other ? other.display_name : '')}</button>`}
+          <button type="button" class="linklike danger" id="dm-report">Report ${conv.is_group ? 'this group' : esc(other ? other.display_name : 'this chat')}</button>
           <button type="button" class="linklike danger" id="dm-clear">Delete chat for me</button>
         </div>
-        <p class="muted dm-private">${ic('shield', 'tiny')} Only the people in this chat can read it. The Founders' Council can't. If someone is abusive, report the message: the report includes a copy of that one message.</p>
+        <p class="muted dm-private">${ic('shield', 'tiny')} Only the people in this chat can read it. The Founders' Council can't. If someone is abusive, report the chat or a single message: the Council sees only the messages you choose to include.</p>
       </div></div>`);
     const q = s => d.querySelector(s);
     q('[data-x]').onclick = () => d.close();
@@ -2109,7 +2118,37 @@
     const add = q('#dm-addppl'); if (add) add.addEventListener('click', () => { d.close(); newMessageDialog({ addTo: conv }); });
     const lv = q('#dm-leave'); if (lv) lv.addEventListener('click', async () => { if (!confirm('Leave this group? You will stop getting its messages.')) return; try { await D.dmMember(conv.id, myId, 'leave'); d.close(); ctx.toast('You left the group'); go('#community/messages'); } catch (e) { ctx.fail(e); } });
     const bl = q('#dm-block'); if (bl) bl.addEventListener('click', async () => { const on = !cache.blocked.has(other.id); if (on && !confirm(`Block ${other.display_name}? They won't be able to message you, follow you or comment on your posts, and you won't see their posts.`)) return; try { await setBlock(other, on); d.close(); openChat(conv.id); } catch (e) { ctx.fail(e); } });
+    q('#dm-report').addEventListener('click', () => { d.close(); reportChatDialog(conv, other); });
     q('#dm-clear').addEventListener('click', async () => { if (!confirm('Delete this chat from your list? The messages disappear for you only. If they write again, the chat comes back.')) return; try { await D.dmSet(conv.id, 'clear'); d.close(); ctx.toast('Chat deleted'); go('#community/messages'); } catch (e) { ctx.fail(e); } });
+  }
+
+  // Report a whole chat: the reporter picks which of the other people's messages the Council sees
+  function reportChatDialog(conv, other) {
+    const pick = (dm.msgs || []).filter(m => m.sender_id !== myId && m.kind === 'text' && !m.deleted).slice(-30).reverse();
+    const fmt = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const d = dialog('cx-dialog', `<form method="dialog" class="pform cx-pad2">
+      <h2>Report ${conv.is_group ? 'this group chat' : 'chat with ' + esc(other ? other.display_name : 'this person')}</h2>
+      <p class="muted" style="margin:-6px 0 14px;font-size:.9rem">The Founders' Council sees only the messages you tick below, not the rest of the chat. ${conv.is_group ? 'Nobody' : esc(other ? other.display_name : 'The other person')} isn't told who reported.</p>
+      <div class="cm-reasons">${REASONS.map((r, i) => `<label><input type="radio" name="r" value="${esc(r)}"${i === 0 ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div>
+      ${pick.length ? `<fieldset class="cm-pick"><legend>Messages to include <small class="muted">(up to 20, newest first)</small></legend>
+        ${pick.map(m => { const a = conv.is_group ? ((conv.members || []).find(x => x.id === m.sender_id) || {}).display_name : ''; return `<label><input type="checkbox" name="m" value="${esc(m.id)}"> <span><small class="muted">${esc(fmt(m.created_at))}${a ? ' · ' + esc(a) : ''}</small><br>${m.body ? esc(m.body.slice(0, 200)) + (m.body.length > 200 ? '…' : '') : m.image_path ? '[photo]' : '[shared post]'}</span></label>`; }).join('')}
+      </fieldset>` : '<p class="muted" style="font-size:.9rem">There are no messages from others in this chat to include.</p>'}
+      <label for="cm-rdet" style="margin-top:12px">Anything else? (optional)</label>
+      <textarea id="cm-rdet" rows="3" maxlength="1000"></textarea>
+      <p class="msg" id="cm-rmsg" role="status"></p>
+      <div class="cx-form-actions"><button value="cancel" class="btn btn-glass small" formnovalidate>Cancel</button><button value="send" class="btn btn-primary small" id="cm-rsend">Send report</button></div>
+    </form>`);
+    const boxes = [...d.querySelectorAll('[name="m"]')];
+    boxes.forEach(b => b.addEventListener('change', () => {
+      const n = boxes.filter(x => x.checked).length;
+      boxes.forEach(x => { if (!x.checked) x.disabled = n >= 20; });
+      d.querySelector('#cm-rmsg').textContent = n ? `${n} message${n > 1 ? 's' : ''} will be shared with the Council.` : '';
+    }));
+    d.addEventListener('close', async () => {
+      if (d.returnValue !== 'send') return;
+      const ids = boxes.filter(b => b.checked).map(b => b.value);
+      try { await D.reportChat(conv, ids, d.querySelector('[name="r"]:checked').value, d.querySelector('#cm-rdet').value.trim() || null); ctx.toast("Thanks. The Founders' Council will review it."); } catch (e) { ctx.fail(e); }
+    });
   }
 
   // New chat, new group, or add people to a group

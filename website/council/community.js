@@ -81,9 +81,9 @@
         </div>
         ${list.length ? list.map(r => {
           if (r.message_id || (r.excerpt && !r.post_id && !r.comment_id)) return `<div class="mod-item" data-id="${esc(r.id)}">
-            <div class="meta-row"><span class="pill ${r.status === 'open' ? 'open' : 'closed'}">${r.status}</span><span class="tag">${esc(r.reason)}</span><span class="tag tag-quiet">Private message</span></div>
-            <div class="mod-quote">${excerpt(r.excerpt || '')}</div>
-            <div class="muted" style="font-size:.86rem">Reported by ${who(d.people, r.reporter_id)} on ${fmtDate(r.created_at)}. Only this one message was shared with the Council, not the rest of the chat. To act, contact the sender, or suspend their membership in Members.</div>
+            <div class="meta-row"><span class="pill ${r.status === 'open' ? 'open' : 'closed'}">${r.status}</span><span class="tag">${esc(r.reason)}</span><span class="tag tag-quiet">${r.message_id ? 'Private message' : 'Chat report'}</span></div>
+            <div class="mod-quote"${r.message_id ? '' : ' style="white-space:pre-line"'}>${r.message_id ? excerpt(r.excerpt || '') : esc(r.excerpt || '')}</div>
+            <div class="muted" style="font-size:.86rem">Reported by ${who(d.people, r.reporter_id)} on ${fmtDate(r.created_at)}. ${r.message_id ? 'Only this one message was shared with the Council, not the rest of the chat.' : 'Only the messages the reporter chose were shared with the Council, not the rest of the chat.'} To act, contact the sender, or suspend their membership in Members.</div>
             ${r.details ? `<div style="font-size:.9rem;margin-top:6px"><b>Reporter's note:</b> ${esc(r.details)}</div>` : ''}
             <div class="mod-actions"><button type="button" class="btn ${r.status === 'open' ? 'btn-primary' : 'btn-glass'} small" data-do="status">${r.status === 'open' ? 'Mark resolved' : 'Reopen'}</button></div>
           </div>`;

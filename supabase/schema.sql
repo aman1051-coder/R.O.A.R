@@ -4825,3 +4825,49 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.my_year(int) from public, anon;
 grant execute on function public.my_year(int) to authenticated;
+
+-- ======================================================================================
+-- PART 28: Report a whole chat (2026-12-17)
+--   * From a chat's Details, a member can report the chat (a one-to-one chat or a group).
+--   * The reporter picks which of the other people's messages to include, up to 20. Only those
+--     are copied into the report for the Founders' Council; the Council still can't open the chat.
+--   * The report names the other person (or the group), so the Council knows who it is about.
+--   Safe to run again.
+-- ======================================================================================
+create or replace function public.dm_report_chat(p_conv uuid, p_messages uuid[], p_reason text, p_details text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  c public.conversations;
+  who text;
+  body text := '';
+  n int := 0;
+  r record;
+begin
+  perform public.dm_me();
+  select * into c from public.conversations where id = p_conv;
+  if c.id is null or not public.in_conversation(p_conv) then raise exception 'That chat was not found.'; end if;
+  if coalesce(array_length(p_messages, 1), 0) > 20 then raise exception 'Choose up to 20 messages.'; end if;
+  if c.is_group then
+    who := 'Group chat "' || coalesce(c.title, 'untitled') || '"';
+  else
+    who := 'Private chat with ' || coalesce((select p.display_name || ' @' || p.username from public.conversation_members m
+      join public.profiles p on p.id = m.user_id where m.conversation_id = p_conv and m.user_id <> auth.uid() limit 1), 'a former member');
+  end if;
+  for r in
+    select m.created_at, coalesce(nullif(m.body, ''), case when m.image_path is not null then '[photo]' when m.post_id is not null then '[shared post]' else '' end) as txt,
+      coalesce((select p.display_name || ' @' || p.username from public.profiles p where p.id = m.sender_id), 'a former member') as sender
+    from public.dm_messages m
+    where m.id = any(coalesce(p_messages, '{}')) and m.conversation_id = p_conv and m.kind = 'text' and not m.deleted
+      and m.sender_id is distinct from auth.uid() and public.message_visible(p_conv, m.created_at)
+    order by m.created_at
+  loop
+    n := n + 1;
+    body := body || E'\n' || to_char(r.created_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || ' · ' || r.sender || ': ' || left(r.txt, 400);
+  end loop;
+  if coalesce(array_length(p_messages, 1), 0) > 0 and n = 0 then raise exception 'Those messages could not be found in this chat.'; end if;
+  insert into public.post_reports (excerpt, reporter_id, reason, details)
+    values (left(who || case when n = 0 then E'\n(No messages were shared.)' else E'\n' || n || ' message' || case when n > 1 then 's' else '' end || ' shared:' || body end, 4000),
+      auth.uid(), p_reason, left(p_details, 1000));
+end $$;
+revoke all on function public.dm_report_chat(uuid, uuid[], text, text) from public, anon;
+grant execute on function public.dm_report_chat(uuid, uuid[], text, text) to authenticated;

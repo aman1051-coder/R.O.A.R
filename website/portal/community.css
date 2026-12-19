@@ -742,3 +742,9 @@
 .cx-pubs { display: grid; gap: 10px; padding: 12px 0; }
 .cx-pub { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid rgba(var(--fg), .12); border-radius: 12px; }
 .cx-pub a { font-size: .85rem; }
+
+/* Report a chat: choose which messages the Council sees */
+.cm-pick { margin: 14px 0 0; padding: 0; border: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.cm-pick legend { font-weight: 600; margin-bottom: 6px; }
+.cm-pick label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(var(--fg),.04); font-weight: 400; cursor: pointer; overflow-wrap: anywhere; }
+.cm-pick input { margin-top: 4px; flex: 0 0 auto; }
