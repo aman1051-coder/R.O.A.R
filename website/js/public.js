@@ -74,20 +74,61 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
   };
   const icon = k => `<div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${KIND_ICON[k] || KIND_ICON.Course}</svg></div>`;
 
+  const dayPart = (v, o) => new Date(v + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', ...o });
+  const whenText = e => e.ends_on && e.ends_on !== e.starts_on
+    ? `${fmtDay(e.starts_on, { day: 'numeric', month: 'short' })} – ${fmtDay(e.ends_on, { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : fmtDay(e.starts_on, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const daysTo = v => Math.round((new Date(v + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 864e5);
+  const countdown = e => {
+    if (e.starts_on <= today && (e.ends_on || e.starts_on) >= today) return '<span class="ev-soon now">Happening now</span>';
+    const n = daysTo(e.starts_on);
+    return n < 0 ? '' : n === 0 ? '<span class="ev-soon">Today</span>' : n === 1 ? '<span class="ev-soon">Tomorrow</span>' : n <= 30 ? `<span class="ev-soon">In ${n} days</span>` : '';
+  };
+  const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I_CAL = SVG('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>');
+  const I_PIN = SVG('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>');
+  const I_ORG = SVG('<path d="M3 21h18M5 21V8l7-4 7 4v13M10 21v-5h4v5"/>');
+  const icsData = e => esc(JSON.stringify({ id: e.id, title: e.title, starts_on: e.starts_on, ends_on: e.ends_on, city: e.city, description: e.description, url: e.url }));
+  const place = e => [e.format, e.city].filter(Boolean).map(esc).join(' · ');
+
   function eventCard(e) {
-    const d = new Date(e.starts_on + 'T00:00:00+05:30');
-    const range = e.ends_on && e.ends_on !== e.starts_on ? `${fmtDay(e.starts_on, { day: 'numeric', month: 'short' })} – ${fmtDay(e.ends_on)}` : fmtDay(e.starts_on, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    return `<article class="event card${e.roar_event ? ' roar' : ''}">
-      <div class="event-date" aria-hidden="true"><span>${d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' })}</span><b>${d.toLocaleDateString('en-IN', { day: 'numeric', timeZone: 'Asia/Kolkata' })}</b></div>
-      <div class="event-body">
-        <div class="meta-row"><span class="tag">${esc(e.kind)}</span><span class="tag tag-quiet">${esc(e.format)}</span>${e.roar_event ? '<span class="tag tag-roar">ROAR</span>' : ''}</div>
+    return `<article class="ev-row${e.roar_event ? ' roar' : ''}" id="event-${esc(e.id)}">
+      <div class="ev-date" aria-hidden="true"><span>${dayPart(e.starts_on, { month: 'short' })}</span><b>${dayPart(e.starts_on, { day: 'numeric' })}</b><small>${dayPart(e.starts_on, { weekday: 'short' })}</small></div>
+      <div class="ev-body">
+        <div class="meta-row"><span class="tag">${esc(e.kind)}</span>${e.roar_event ? '<span class="tag tag-roar">ROAR event</span>' : ''}${countdown(e)}</div>
         <h3>${esc(e.title)}</h3>
-        <p class="event-when">${range}${e.city ? ' · ' + esc(e.city) : ''}${e.organiser ? ' · ' + esc(e.organiser) : ''}</p>
-        ${e.description ? `<p>${esc(e.description)}</p>` : ''}
-        <div class="event-links">${safeUrl(e.url) ? `<a class="more" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details &amp; registration ↗</a>` : ''}
-          <a class="more" href="#" data-ics="${esc(JSON.stringify({ id: e.id, title: e.title, starts_on: e.starts_on, ends_on: e.ends_on, city: e.city, description: e.description, url: e.url }))}">Add to calendar</a></div>
+        <ul class="ev-facts"><li>${I_CAL}${whenText(e)}</li>${place(e) ? `<li>${I_PIN}${place(e)}</li>` : ''}${e.organiser ? `<li>${I_ORG}${esc(e.organiser)}</li>` : ''}</ul>
+        ${e.description ? `<p class="ev-desc">${esc(e.description)}</p>` : ''}
+        <div class="ev-actions">${safeUrl(e.url) ? `<a class="btn btn-primary small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details and registration ↗</a>` : ''}
+          <a class="btn btn-glass small" href="#" data-ics="${icsData(e)}">Add to calendar</a></div>
       </div>
     </article>`;
+  }
+  // The same event, in a pop-up (opened from the home page)
+  function eventPopup(e, from) {
+    if (!window.ROAR_POPUP) { location.href = 'events.html#event-' + e.id; return; }
+    window.ROAR_POPUP.open({
+      eyebrow: esc(e.kind) + (e.roar_event ? ' · ROAR event' : ''),
+      title: esc(e.title),
+      body: `<div class="ev-pop">
+          <div class="ev-date" aria-hidden="true"><span>${dayPart(e.starts_on, { month: 'short' })}</span><b>${dayPart(e.starts_on, { day: 'numeric' })}</b><small>${dayPart(e.starts_on, { weekday: 'short' })}</small></div>
+          <ul class="ev-facts"><li>${I_CAL}${whenText(e)}</li>${place(e) ? `<li>${I_PIN}${place(e)}</li>` : ''}${e.organiser ? `<li>${I_ORG}${esc(e.organiser)}</li>` : ''}${countdown(e) ? `<li>${countdown(e)}</li>` : ''}</ul>
+        </div>
+        ${e.description ? `<p class="ev-desc">${esc(e.description)}</p>` : ''}
+        <div class="ev-actions">${safeUrl(e.url) ? `<a class="btn btn-primary" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details and registration ↗</a>` : ''}
+          <a class="btn btn-glass" href="#" data-ics="${icsData(e)}">Add to calendar</a>
+          <a class="btn btn-glass" href="events.html">Full calendar</a></div>
+        ${e.roar_event ? '' : '<p class="note">Listed for information. Check dates and fees on the organiser\'s site.</p>'}`,
+    }, from);
+  }
+  function newsPopup(a, from) {
+    if (!window.ROAR_POPUP) { location.href = 'news.html#news-' + a.id; return; }
+    window.ROAR_POPUP.open({
+      eyebrow: 'News · ' + esc(fmtDay(a.created_at, { day: 'numeric', month: 'long', year: 'numeric' })),
+      title: esc(a.title),
+      body: `<div class="news-text">${esc(a.body)}</div>
+        <div class="ev-actions"><a class="btn btn-glass" href="news.html">All news</a></div>`,
+    }, from);
   }
 
   // "Add to calendar": a small .ics file that phones and Outlook/Google Calendar open directly
@@ -131,16 +172,22 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
     </article>`;
   }
 
-  function newsCard(a, full) {
-    return `<article class="card update" id="news-${esc(a.id)}">
-      <div class="update-date">${fmtDay(a.created_at)}</div>
-      <h3>${esc(a.title)}</h3><p>${esc(full ? a.body : a.body.length > 220 ? a.body.slice(0, 220) + '…' : a.body)}</p>
-      ${!full ? `<a class="more" href="news.html#news-${esc(a.id)}">Read more →</a>` : ''}
+  const plain = s => String(s || '').replace(/\s+/g, ' ').trim();
+  function newsCard(a, i) {
+    const long = String(a.body || '').length > 360;
+    return `<article class="news-item${i === 0 ? ' featured' : ''}" id="news-${esc(a.id)}">
+      <div class="news-date"><time datetime="${esc(String(a.created_at).slice(0, 10))}">${fmtDay(a.created_at, { day: 'numeric', month: 'long', year: 'numeric' })}</time>${i === 0 ? '<span class="tag tag-roar">Latest</span>' : ''}</div>
+      <div class="news-main">
+        <h2 class="news-title">${esc(a.title)}</h2>
+        ${long && i !== 0 ? `<p class="news-lede">${esc(plain(a.body).slice(0, 260))}…</p>
+          <div class="news-text" hidden>${esc(a.body)}</div>
+          <button type="button" class="linklike news-more" aria-expanded="false">Read the full story</button>` : `<div class="news-text">${esc(a.body)}</div>`}
+      </div>
     </article>`;
   }
 
   // A filterable list: chips for "kind", a search box, and an empty state
-  function filterable({ box, rows, card, kinds, search, emptyText, extra }) {
+  function filterable({ box, rows, card, kinds, search, emptyText, extra, group }) {
     const root = $(box);
     if (!root) return;
     const wantKind = new URLSearchParams(location.search).get('kind');
@@ -151,14 +198,19 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
         ${extra ? `<div class="chips seg">${extra.options.map(([v, l]) => `<button class="chip${v === extra.initial ? ' on' : ''}" data-extra="${v}">${l}</button>`).join('')}</div>` : ''}
         <input type="search" class="search" placeholder="Search…" aria-label="Search">
       </div>
-      <div class="list-grid" aria-live="polite"></div>`;
-    const grid = root.querySelector('.list-grid');
+      <div class="${group ? 'agenda' : 'list-grid'}" aria-live="polite"></div>`;
+    const grid = root.querySelector(group ? '.agenda' : '.list-grid');
     const draw = () => {
       const shown = rows.filter(r =>
         (!state.kind || r.kind === state.kind) &&
         (!extra || extra.test(r, state.extra)) &&
         (!state.q || search(r).toLowerCase().includes(state.q)));
-      grid.innerHTML = shown.length ? shown.map(card).join('') : `<div class="card empty-state">${emptyText(rows.length)}</div>`;
+      if (!shown.length) { grid.innerHTML = `<div class="card empty-state">${emptyText(rows.length)}</div>`; return; }
+      if (!group) { grid.innerHTML = shown.map(card).join(''); return; }
+      const list = extra && state.extra === 'past' ? shown.slice().reverse() : shown;   // past events: most recent first
+      let last = null, html = '';
+      list.forEach(r => { const g = group(r); if (g !== last) { if (last !== null) html += '</div>'; html += `<h2 class="agenda-month">${esc(g)}</h2><div class="agenda-list">`; last = g; } html += card(r); });
+      grid.innerHTML = html + '</div>';
     };
     root.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => {
       state.kind = b.dataset.kind;
@@ -185,15 +237,22 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
     const home = $('#home-events');
     if (home) {
       const next = rows.filter(upcoming).slice(0, 3);
-      if (next.length) home.innerHTML = next.map(e => `<a class="ne-item" href="events.html"><span class="ne-date">${fmtDay(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ' – ' + fmtDay(e.ends_on) : ''}</span><span class="ne-title">${esc(e.title)}</span><span class="ne-meta">${[e.kind, e.format, e.city].filter(Boolean).map(esc).join(' · ')}</span></a>`).join('');
+      if (next.length) home.innerHTML = next.map(e => `<a class="ne-item" href="events.html#event-${esc(e.id)}" data-event="${esc(e.id)}"><span class="ne-date">${fmtDay(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ' – ' + fmtDay(e.ends_on) : ''}</span><span class="ne-title">${esc(e.title)}</span><span class="ne-meta">${[e.kind, e.format, e.city].filter(Boolean).map(esc).join(' · ')}</span></a>`).join('');
     }
+    if (home) home.addEventListener('click', ev => {
+      const a = ev.target.closest('[data-event]'); if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+      const e = rows.find(r => String(r.id) === a.dataset.event); if (!e) return;
+      ev.preventDefault(); eventPopup(e, a);
+    });
     filterable({
-      box: '#events-list', rows, card: eventCard,
+      box: '#events-list', rows, card: eventCard, group: r => dayPart(r.starts_on, { month: 'long', year: 'numeric' }),
       kinds: ['Conference', 'Workshop', 'Webinar', 'Course', 'Contouring session', 'Deadline'],
       search: r => [r.title, r.city, r.organiser, r.description].join(' '),
       extra: { initial: 'upcoming', options: [['upcoming', 'Upcoming'], ['past', 'Past']], test: (r, v) => v === 'past' ? !upcoming(r) : upcoming(r) },
       emptyText: emptyMsg('events', 'Know an event residents should attend? <a href="contact.html?topic=Suggest%20an%20event">Tell us</a>.'),
     });
+    const target = /^#event-/.test(location.hash) && document.getElementById(location.hash.slice(1));
+    if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('ev-flash'); }
   }
 
   async function renderOpportunities() {
@@ -224,8 +283,22 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
     const home = $('#updates-list'), page = $('#news-list');
     if (!home && !page) return;
     const rows = (await list('announcements')).sort((a, b) => b.created_at.localeCompare(a.created_at));
-    if (home && rows.length) home.innerHTML = rows.slice(0, 4).map(a => `<a class="ne-item" href="news.html#news-${esc(a.id)}"><span class="ne-date">${fmtDay(a.created_at)}</span><span class="ne-title">${esc(a.title)}</span></a>`).join('');
-    if (page) page.innerHTML = rows.length ? rows.map(a => newsCard(a, true)).join('') : '<div class="card empty-state"><b>No news yet.</b><br>Announcements from the founders will appear here.</div>';
+    if (home && rows.length) home.innerHTML = rows.slice(0, 4).map(a => `<a class="ne-item" href="news.html#news-${esc(a.id)}" data-news="${esc(a.id)}"><span class="ne-date">${fmtDay(a.created_at)}</span><span class="ne-title">${esc(a.title)}</span></a>`).join('');
+    if (home) home.addEventListener('click', ev => {
+      const el = ev.target.closest('[data-news]'); if (!el || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+      const a = rows.find(r => String(r.id) === el.dataset.news); if (!a) return;
+      ev.preventDefault(); newsPopup(a, el);
+    });
+    if (page) {
+      page.className = 'news-list';
+      page.innerHTML = rows.length ? rows.map(newsCard).join('') : '<div class="card empty-state"><b>No news yet.</b><br>Announcements from the founders will appear here.</div>';
+      page.addEventListener('click', ev => {
+        const b = ev.target.closest('.news-more'); if (!b) return;
+        const item = b.closest('.news-item'), open = b.getAttribute('aria-expanded') !== 'true';
+        item.querySelector('.news-text').hidden = !open; item.querySelector('.news-lede').hidden = open;
+        b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Show less' : 'Read the full story';
+      });
+    }
     if (page && location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
   }
 

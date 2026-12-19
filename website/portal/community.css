@@ -243,6 +243,9 @@
 .cx-dialog { width: min(600px, calc(100vw - 24px)); max-height: 90vh; padding: 0; border: 1px solid var(--glass-line); border-radius: var(--radius); color: var(--body); background: var(--menu-bg); box-shadow: 0 30px 80px rgba(0,0,0,.45); overflow: hidden; }
 .cx-dialog[open] { animation: cx-in .18s ease-out; }
 .cx-dialog > form, .cx-dialog > div { max-height: 90vh; }
+.cx-dialog > form.pform { overflow-y: auto; overscroll-behavior: contain; }   /* long forms (reports) scroll, so the buttons stay reachable */
+.cx-dialog > form.pform > h2 { margin-bottom: 12px; }
+.cx-dialog > form.pform.cx-pad2 > .cx-form-actions { position: sticky; bottom: -24px; margin: 16px -24px -24px; padding: 12px 24px; background: var(--menu-bg); border-top: 1px solid var(--glass-line); }
 .cx-dialog::backdrop, .cm-lightbox::backdrop, .cx-sviewer::backdrop { background: rgba(3,6,14,.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .cx-dialog h2 { font-size: 1.15rem; margin: 0; }
 .cx-dhead { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(var(--fg), .08); text-align: center; }

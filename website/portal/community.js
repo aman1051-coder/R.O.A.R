@@ -1319,7 +1319,7 @@
   function reportDialog(target) {
     const d = dialog('cx-dialog', `<form method="dialog" class="pform cx-pad2">
       <h2>Report ${target.message ? 'this message' : target.comment_id ? 'this comment' : 'this post'}</h2>
-      <p class="muted" style="margin:-6px 0 14px;font-size:.9rem">${target.message ? "The Founders' Council will see a copy of this one message, not the rest of the chat. The sender isn't told who reported." : "Only the Founders' Council sees reports. The author isn't told who reported."}</p>
+      <p class="muted" style="margin:0 0 14px;font-size:.9rem">${target.message ? "The Founders' Council will see a copy of this one message, not the rest of the chat. The sender isn't told who reported." : "Only the Founders' Council sees reports. The author isn't told who reported."}</p>
       <div class="cm-reasons">${REASONS.map((r, i) => `<label><input type="radio" name="r" value="${esc(r)}"${i === 0 ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div>
       <label for="cm-rdet" style="margin-top:12px">Anything else? (optional)</label>
       <textarea id="cm-rdet" rows="3" maxlength="1000"></textarea>
@@ -2128,7 +2128,7 @@
     const fmt = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const d = dialog('cx-dialog', `<form method="dialog" class="pform cx-pad2">
       <h2>Report ${conv.is_group ? 'this group chat' : 'chat with ' + esc(other ? other.display_name : 'this person')}</h2>
-      <p class="muted" style="margin:-6px 0 14px;font-size:.9rem">The Founders' Council sees only the messages you tick below, not the rest of the chat. ${conv.is_group ? 'Nobody' : esc(other ? other.display_name : 'The other person')} isn't told who reported.</p>
+      <p class="muted" style="margin:0 0 14px;font-size:.9rem">The Founders' Council sees only the messages you tick below, not the rest of the chat. ${conv.is_group ? 'Nobody' : esc(other ? other.display_name : 'The other person')} isn't told who reported.</p>
       <div class="cm-reasons">${REASONS.map((r, i) => `<label><input type="radio" name="r" value="${esc(r)}"${i === 0 ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div>
       ${pick.length ? `<fieldset class="cm-pick"><legend>Messages to include <small class="muted">(up to 20, newest first)</small></legend>
         ${pick.map(m => { const a = conv.is_group ? ((conv.members || []).find(x => x.id === m.sender_id) || {}).display_name : ''; return `<label><input type="checkbox" name="m" value="${esc(m.id)}"> <span><small class="muted">${esc(fmt(m.created_at))}${a ? ' · ' + esc(a) : ''}</small><br>${m.body ? esc(m.body.slice(0, 200)) + (m.body.length > 200 ? '…' : '') : m.image_path ? '[photo]' : '[shared post]'}</span></label>`; }).join('')}

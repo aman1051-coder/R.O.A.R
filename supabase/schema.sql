@@ -4871,3 +4871,31 @@ begin
 end $$;
 revoke all on function public.dm_report_chat(uuid, uuid[], text, text) from public, anon;
 grant execute on function public.dm_report_chat(uuid, uuid[], text, text) to authenticated;
+
+-- ======================================================================================
+-- PART 29: Founders' Council members are always current (2026-12-19)
+--   * Founders don't pay, so their membership certificate shows as current without a payment record.
+--   Safe to run again.
+-- ======================================================================================
+create or replace function public.verify_membership(p_no text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'certificate_no', public.membership_certificate_no(m),
+    'name', m.full_name, 'member_no', m.member_no,
+    'category', case m.category when 'resident' then 'Ordinary Member (Resident)' when 'young_ro' then 'Ordinary Member (Young Radiation Oncologist)'
+                                when 'senior' then 'Senior Member' when 'honorary' then 'Honorary Member' else 'Member' end,
+    'founding', m.plan = 'founding',
+    'life', m.plan in ('lifetime', 'founding'),
+    'since', coalesce(m.approved_at, m.created_at),
+    'paid_until', m.paid_until,
+    'status', m.status,
+    'current', m.status = 'approved' and (m.fee_deferred
+               or exists (select 1 from public.founders f where lower(f.email) = lower(m.email))
+               or (m.plan in ('lifetime', 'founding') and m.payment_ref is not null)
+               or (m.paid_until is not null and m.paid_until >= (now() at time zone 'Asia/Kolkata')::date)))
+  from public.members m
+  where m.member_no is not null and m.status in ('approved', 'lapsed')
+    and public.membership_certificate_no(m) = upper(trim(p_no))
+  limit 1
+$$;
+grant execute on function public.verify_membership(text) to anon, authenticated;

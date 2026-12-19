@@ -831,7 +831,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const results = {};
     await Promise.all(ballots.filter(b => b.status === 'closed').map(async b => { results[b.id] = await API.results(b); }));
     const firstName = m.full_name.replace(/^Dr\.?\s*/i, '').split(' ')[0];
-    const paid = m.plan === 'annual' ? (m.paid_until && m.paid_until >= today) : !!m.payment_ref;
+    const paid = isFounder || (m.plan === 'annual' ? (m.paid_until && m.paid_until >= today) : !!m.payment_ref);   // the Founders' Council never pays
     const due = new Date(new Date(m.created_at).getTime() + R.VERIFY_DAYS * 864e5).toISOString();
     const voteState = !w ? null : today < w.from ? 'Not yet: your vote starts on ' + fmt(w.from) : today > w.until ? 'Ended: you passed the 6-year limit' : 'Within your voting window';
 
@@ -862,7 +862,11 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     ${approved ? `<div class="mcard-actions"><button class="btn btn-glass small" type="button" id="card-png">Save card as image</button>
       <span class="muted">The QR code opens your membership certificate, so anyone can check that the card is genuine.</span></div>` : ''}`;
 
-    const payPanel = !approved ? '' : `<div class="panel glass">
+    const payPanel = !approved ? '' : isFounder ? `<div class="panel glass">
+      <h2>Membership</h2>
+      <dl class="kv"><dt>Plan</dt><dd>Founders' Council · life member</dd><dt>Voting</dt><dd>For life (Article 15A)</dd></dl>
+      <div class="mcert-row" id="mcert-row"></div>
+    </div>` : `<div class="panel glass">
       <h2>Membership &amp; payment</h2>
       <dl class="kv"><dt>Plan</dt><dd>${esc(R.PLAN_LABEL[m.plan])}</dd>
         <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : 'Paid for life') : 'Awaiting payment'}</dd></dl>

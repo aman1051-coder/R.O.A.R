@@ -1014,7 +1014,7 @@
         intro: 'Check each applicant’s PG college ID card and allotment letter or degree certificate, then approve or refuse. Any member of the Founders’ Council can decide. A refusal must give reasons, and the applicant can appeal to the Executive Council. Until general membership opens, new sign-ups can apply only as one of the 20 Founding Members; the Founders’ Council doesn’t use a place.',
         before: `<div class="grid k4" style="margin-bottom:18px">
           <div class="kpi glass"><div class="n">${pending.length}</div><div class="l">Awaiting verification</div><div class="sub">${overdue.length ? overdue.length + ' past 30 days' : 'none overdue'}</div></div>
-          <div class="kpi glass"><div class="n">${rows.filter(r => r.status === 'approved').length}</div><div class="l">Approved members</div><div class="sub">${rows.filter(r => r.status === 'approved' && !R.isCurrent(r, today)).length} awaiting payment or renewal</div></div>
+          <div class="kpi glass"><div class="n">${rows.filter(r => r.status === 'approved').length}</div><div class="l">Approved members</div><div class="sub">${rows.filter(r => r.status === 'approved' && !isF(r) && !R.isCurrent(r, today)).length} awaiting payment or renewal</div></div>
           <div class="kpi glass"><div class="n">${founding}/20</div><div class="l">Founding Member places</div><div class="sub">${Math.max(0, 20 - founding)} left · ${fopen ? 'registration open' : 'registration closed'}</div></div>
           <div class="kpi glass"><div class="n">${voters.length}</div><div class="l">On the electoral roll today</div><div class="sub">${regState}</div></div>
         </div>`,

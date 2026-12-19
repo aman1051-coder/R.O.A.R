@@ -135,7 +135,7 @@
             <!-- TODO: replace with ROAR's social links once created -->
             <li><a href="#" data-todo>Instagram</a></li>
             <li><a href="#" data-todo>LinkedIn</a></li>
-            <li><a href="${root}council/">Founders' console</a></li>
+            <li data-founder-only hidden><a href="${root}council/">Founders' console</a></li>
           </ul>
         </div>
         <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · <a href="${root}terms.html">Terms and conduct</a> · <a href="${root}status.html">Service status</a> · © ${new Date().getFullYear()} ROAR</div>
@@ -209,13 +209,48 @@
     try { [authKey(cfg), 'roar-me', 'roar-portal-demo-user', 'roar-council-demo-user'].forEach(k => k && localStorage.removeItem(k)); } catch (e) { }
     location.href = root + 'index.html';
   }
+  // The header shows the member's profile picture on every page, not only after Community has been opened:
+  // once per visit, read the photo from the Community profile (or, for a founder without one, the console photo)
+  // and keep a small copy in this browser.
+  async function loadAvatar(me) {
+    const cfg = window.ROAR_CONFIG || {};
+    const s = me.session, u = s && (s.user || (s.currentSession && s.currentSession.user));
+    const token = s && (s.access_token || (s.currentSession && s.currentSession.access_token));
+    const flag = 'roar-avatar-checked:' + me.email;
+    if (!cfg.supabaseUrl || !u || !token) return;
+    try { if (sessionStorage.getItem(flag)) return; sessionStorage.setItem(flag, '1'); } catch (e) { return; }
+    try {
+      const h = { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+      const rows = await (await fetch(cfg.supabaseUrl + '/rest/v1/profiles?select=avatar_path&id=eq.' + encodeURIComponent(u.id), { headers: h })).json();
+      let path = Array.isArray(rows) && rows[0] && rows[0].avatar_path;
+      if (!path && me.founder) {
+        const f = await (await fetch(cfg.supabaseUrl + '/rest/v1/rpc/public_founders', { method: 'POST', headers: h, body: '{}' })).json();
+        const mine = Array.isArray(f) && me.founder_id ? f.find(x => x.founder_id === me.founder_id) : null;
+        path = mine && mine.avatar_path;
+      }
+      if (!path) return;
+      const signed = await (await fetch(cfg.supabaseUrl + '/storage/v1/object/sign/community', { method: 'POST', headers: h, body: JSON.stringify({ expiresIn: 600, paths: [path] }) })).json();
+      const url = Array.isArray(signed) && signed[0] && signed[0].signedURL;
+      if (!url) return;
+      const img = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = cfg.supabaseUrl + '/storage/v1' + url; });
+      const c = document.createElement('canvas'); c.width = c.height = 96;
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 96, 96);
+      let prev = {}; try { prev = JSON.parse(localStorage.getItem('roar-me') || '{}') || {}; } catch (e) { }
+      if (prev.email && prev.email !== me.email) return;
+      localStorage.setItem('roar-me', JSON.stringify({ ...prev, email: me.email, avatar: c.toDataURL('image/jpeg', 0.82), avatarPath: path }));
+      drawAccount();
+    } catch (e) { console.warn('Profile picture unavailable', e); }
+  }
   const escA = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let acctWired = false;
   function drawAccount() {
     const box = document.getElementById('acct'); if (!box) return;
     const me = siteAccount();
     document.querySelectorAll('[data-guest]').forEach(a => { a.hidden = !!me; });
+    document.querySelectorAll('[data-founder-only]').forEach(a => { a.hidden = !(me && me.founder); });   // the console link is for signed-in founders only
     if (!me) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!me.avatar) loadAvatar(me);
     const name = me.name || me.login || me.email.split('@')[0];
     const ini = String(name).replace(/^dr\.?\s+/i, '').split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
     const item = (href, icon, label) => `<a href="${href}" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCT_ICON[icon]}</svg>${label}</a>`;
