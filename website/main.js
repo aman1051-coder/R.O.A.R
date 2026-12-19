@@ -1,15 +1,25 @@
-// Mobile menu
+// Mobile menu: opens with a short slide-in, and closes on a link, a tap anywhere else on the page, or Escape
 const toggle = document.querySelector('.nav-toggle');
 const nav = document.getElementById('nav');
 if (toggle && nav) {
-  toggle.addEventListener('click', () => {
-    const open = nav.classList.toggle('open');
-    toggle.setAttribute('aria-expanded', open);
-  });
-  nav.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
-    nav.classList.remove('open');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const isOpen = () => nav.classList.contains('open') && !nav.classList.contains('closing');
+  const openNav = () => {
+    nav.classList.remove('closing');
+    nav.classList.add('open');
+    toggle.setAttribute('aria-expanded', 'true');
+  };
+  const closeNav = () => {
+    if (!isOpen()) return;
     toggle.setAttribute('aria-expanded', 'false');
-  }));
+    if (calm.matches || getComputedStyle(nav).animationName === 'none') { nav.classList.remove('open'); return; }
+    nav.classList.add('closing');
+    nav.addEventListener('animationend', () => { if (nav.classList.contains('closing')) nav.classList.remove('open', 'closing'); }, { once: true });
+  };
+  toggle.addEventListener('click', () => (isOpen() ? closeNav() : openNav()));
+  nav.querySelectorAll('a').forEach(a => a.addEventListener('click', closeNav));
+  document.addEventListener('click', e => { if (isOpen() && !nav.contains(e.target) && !toggle.contains(e.target)) closeNav(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { closeNav(); toggle.focus(); } });
 }
 
 // "Become an Ambassador" button pre-ticks the ambassador box
