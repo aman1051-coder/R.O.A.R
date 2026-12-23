@@ -110,6 +110,12 @@ window.ROAR_RULES = (function () {
   const digestReminderFrom = sendOn => addMonths(sendOn, -1);
   const digestLabel = sendOn => new Date(sendOn + 'T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-  return { STATES, FEES, FOUNDING_FEE_TEXT, feeFor, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
+  // A phone number: 10 to 15 digits, with an optional + and spaces, dots, dashes or brackets
+  function phoneOk(p) {
+    const v = String(p || '').trim();
+    return /^\+?[0-9 ().-]+$/.test(v) && v.length <= 40 && /^[0-9]{10,15}$/.test(v.replace(/[^0-9]/g, ''));
+  }
+
+  return { phoneOk, STATES, FEES, FOUNDING_FEE_TEXT, feeFor, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
     demoCertificateNo, DIGEST_MONTHS, nextDigest, digestReminderFrom, digestLabel };
 })();

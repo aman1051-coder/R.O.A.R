@@ -4935,3 +4935,34 @@ begin
           coalesce(nullif(public.my_email(), ''), 'online payment'));
   return new;
 end $$;
+
+-- ======================================================================================
+-- PART 31: WhatsApp number is compulsory for applicants; members can add an alternate number (2026-12-23)
+--   * The application form no longer offers the fee deferral; founders can still set it in the console.
+--   * Founders are exempt from the rule: their own member records have no number yet.
+--   Safe to run again.
+-- ======================================================================================
+alter table public.members add column if not exists alt_phone text check (char_length(alt_phone) <= 40);
+
+create or replace function public.phone_ok(p text) returns boolean
+language sql immutable as $$
+  select coalesce(trim(p) ~ '^\+?[0-9 ().-]+$' and regexp_replace(p, '[^0-9]', '', 'g') ~ '^[0-9]{10,15}$', false) $$;
+
+create or replace function public.require_member_phone() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.phone := nullif(trim(new.phone), '');
+  new.alt_phone := nullif(trim(new.alt_phone), '');
+  if auth.uid() is null or public.is_founder() then return new; end if;
+  if (tg_op = 'INSERT' or new.phone is distinct from old.phone) and not public.phone_ok(new.phone) then
+    raise exception 'Please enter your WhatsApp number, with at least 10 digits';
+  end if;
+  if new.alt_phone is not null and (tg_op = 'INSERT' or new.alt_phone is distinct from old.alt_phone) and not public.phone_ok(new.alt_phone) then
+    raise exception 'The alternate number needs at least 10 digits';
+  end if;
+  return new;
+end $$;
+revoke all on function public.require_member_phone() from public, anon, authenticated;
+drop trigger if exists members_require_phone on public.members;
+create trigger members_require_phone before insert or update on public.members
+  for each row execute function public.require_member_phone();

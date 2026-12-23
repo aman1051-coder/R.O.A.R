@@ -999,7 +999,7 @@
       const AS = { resident: 'RO resident', post_pg: 'Young RO', honorary: 'Honorary' };
 
       const exportRows = (list, name) => {
-        const cols = ['member_no', 'full_name', 'email', 'phone', 'applying_as', 'category', 'institution', 'state', 'pg_start', 'pg_completion', 'vote_from', 'vote_until', 'plan', 'status', 'paid_until', 'payment_ref'];
+        const cols = ['member_no', 'full_name', 'email', 'phone', 'alt_phone', 'applying_as', 'category', 'institution', 'state', 'pg_start', 'pg_completion', 'vote_from', 'vote_until', 'plan', 'status', 'paid_until', 'payment_ref'];
         const cell = v => { let x = String(v ?? ''); if (/^[=+\-@]/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
         const data = list.map(r => { const w = R.votingWindow(r) || {}; return { ...r, vote_from: w.from, vote_until: w.until }; });
         const csv = [cols.join(','), ...data.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n');
@@ -1040,7 +1040,8 @@
           const cat = r.category || R.category(r);
           const v = R.canVote(r, null, { isFounder: isF(r) });
           return `<dl class="info-kv">
-            <dt>Email</dt><dd>${esc(r.email)}${r.phone ? ' · ' + esc(r.phone) : ''}</dd>
+            <dt>Email</dt><dd>${esc(r.email)}</dd>
+            <dt>WhatsApp</dt><dd>${esc(r.phone || 'Not given')}${r.alt_phone ? ' · alternate: ' + esc(r.alt_phone) : ''}</dd>
             <dt>Applying as</dt><dd>${esc(AS[r.applying_as])}${r.specialty ? ' · ' + esc(r.specialty) : ''} → <b>${esc(R.CATEGORY_LABEL[cat])}</b></dd>
             <dt>Training</dt><dd>${esc(r.course || '')} · ${esc(r.institution || '')}${r.city ? ', ' + esc(r.city) : ''}${r.state ? ', ' + esc(r.state) : ''}</dd>
             <dt>PG dates</dt><dd>${fmtDate(r.pg_start) || '—'} to ${r.pg_completion ? fmtDate(r.pg_completion) : 'in progress'}</dd>

@@ -22,7 +22,7 @@
 
 .pform input:not([type=checkbox]):not([type=radio]):not([type=file]), .pform select, .pform textarea {
   width: 100%; padding: 12px 14px; border-radius: 12px; font: inherit; font-size: .96rem; color: var(--text);
-  background: var(--input-bg); border: 1px solid rgba(255,255,255,.14);
+  background: var(--input-bg); border: 1px solid rgba(var(--fg), .32);
 }
 .pform select option { background: var(--option-bg); }
 .pform input:focus, .pform select:focus, .pform textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(242,85,58,.18); }

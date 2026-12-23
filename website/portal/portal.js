@@ -399,7 +399,6 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
               <li><b>Anonymised.</b> Concerns and survey answers are anonymised (Article 8G).</li>
               <li><b>Never named without consent.</b> No member or institution is named in connection with a concern without written consent.</li>
               <li><b>No exposure.</b> An office-bearer who reveals a reporter's identity is removed from office (Article 8K).</li>
-              <li><b>Free when it's hardest.</b> A resident whose stipend has been unpaid for 3 months or more can join free, with the fee deferred.</li>
             </ul>
           </div>
           <div class="panel glass"><h2>National survey</h2>
@@ -637,7 +636,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const bodies = [
       () => `<h2>About you</h2>
         <div class="row"><div><label for="w-name">Full name (as on your documents)</label><input id="w-name" required value="${esc(d.full_name)}"></div>
-          <div><label for="w-phone">WhatsApp number</label><input id="w-phone" type="tel" value="${esc(d.phone)}" autocomplete="tel"></div></div>
+          <div><label for="w-phone">WhatsApp number</label><input id="w-phone" type="tel" required maxlength="40" value="${esc(d.phone)}" autocomplete="tel"><div class="hint">ROAR uses this to reach you about your application. You can change it later in your profile.</div></div></div>
         <label>I am applying as</label>
         <div class="choice-grid">
           ${[['resident', 'RO resident', 'Currently in MD/DNB Radiation Oncology'], ['post_pg', 'Young RO', 'Completed PG (MD/DNB) in radiation oncology'], ...(foundingOnly ? [] : [['honorary', 'Honorary member', 'RO more than 6 years after PG, or an allied oncology specialist']])].map(([v, b, s]) =>
@@ -668,7 +667,6 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
           <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently. ${R.FOUNDING_FEE_TEXT}.` : 'All 20 places are taken.'}</span></label>
         </div>`}
         <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. Your membership starts once payment is received.</div>
-        ${isHon ? '' : `<div class="check"><input type="checkbox" id="w-defer"${d.fee_deferral_requested ? ' checked' : ''}><label for="w-defer">My stipend has been unpaid or delayed for 3 months or more. I'd like to join free with the fee deferred (Article 8J).</label></div>`}
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
         <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's <a href="../terms.html" target="_blank">terms of use, community guidelines and code of conduct</a> (Article 39).</label></div>
         <div class="check"><input type="checkbox" id="w-d3" required><label for="w-d3">ROAR may store and verify these details and documents to process my membership. See the <a href="../privacy.html" target="_blank">privacy note</a>.</label></div>`,
@@ -722,7 +720,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       const v = s => { const el = $(s); return el ? el.value.trim() : undefined; };
       if (step === 0) save({ full_name: v('#w-name'), phone: v('#w-phone'), applying_as: (root.querySelector('[name="w-as"]:checked') || {}).value || 'resident', specialty: v('#w-spec') });
       if (step === 1) save({ course: v('#w-course'), institution: v('#w-inst'), city: v('#w-city'), state: v('#w-state'), pg_start: v('#w-start'), pg_completion: v('#w-end') });
-      if (step === 3) save({ plan: foundingOnly ? 'founding' : (root.querySelector('[name="w-plan"]:checked') || {}).value || 'annual', fee_deferral_requested: !!(root.querySelector('#w-defer') || {}).checked });
+      if (step === 3) save({ plan: foundingOnly ? 'founding' : (root.querySelector('[name="w-plan"]:checked') || {}).value || 'annual' });
     }
 
     $('#w-form').addEventListener('submit', async ev => {
@@ -730,6 +728,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       collect();
       if (!ev.target.reportValidity()) return;
       if (step === 0 && (!d.full_name || d.full_name.length < 2)) return msg('Please enter your full name.', 'err');
+      if ((step === 0 || step === 3) && !R.phoneOk(d.phone)) return msg(`Please enter your WhatsApp number${step ? ' in step 1' : ''}, with at least 10 digits.`, 'err');
       if (step === 1) {
         if (!isHon && !d.pg_start) return msg('Please enter your PG start date.', 'err');
         if (d.pg_completion && d.pg_start && d.pg_completion <= d.pg_start) return msg('The completion date must be after the start date.', 'err');
@@ -745,10 +744,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         const proof_path = await API.upload('proof', files.proof, sess);
         btn.textContent = 'Submitting…';
         await API.create({
-          full_name: d.full_name, phone: d.phone || null, applying_as: d.applying_as, specialty: isHon ? d.specialty : null,
+          full_name: d.full_name, phone: d.phone, applying_as: d.applying_as, specialty: isHon ? d.specialty : null,
           course: d.course, institution: d.institution, city: d.city || null, state: d.state || null,
           pg_start: d.pg_start || null, pg_completion: d.pg_completion || null,
-          id_card_path, proof_path, plan: d.plan, fee_deferral_requested: !!d.fee_deferral_requested,
+          id_card_path, proof_path, plan: d.plan,
           declarations_at: new Date().toISOString(), redeclared_at: new Date().toISOString(),
           referred_by: (store.get('roar-ref') || '').toUpperCase().slice(0, 8) || null,
         }, sess);
@@ -959,8 +958,9 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         <dt>Documents</dt><dd>${m.id_card_path && m.proof_path ? 'ID card and proof uploaded' : 'Missing'}</dd>
       </dl>
       <form class="pform" id="profile-form" style="margin-top:16px">
-        <div class="row"><div><label for="p-phone">WhatsApp</label><input id="p-phone" value="${esc(m.phone)}"></div>
-          <div><label for="p-inst">Current institution</label><input id="p-inst" value="${esc(m.institution)}"></div></div>
+        <div class="row"><div><label for="p-phone">WhatsApp number</label><input id="p-phone" type="tel" maxlength="40" autocomplete="tel"${isFounder ? '' : ' required'} value="${esc(m.phone)}"></div>
+          <div><label for="p-alt">Alternate number (optional)</label><input id="p-alt" type="tel" maxlength="40" value="${esc(m.alt_phone)}"></div></div>
+        <div class="row one"><div><label for="p-inst">Current institution</label><input id="p-inst" value="${esc(m.institution)}"></div></div>
         <div class="row"><div><label for="p-city">City</label><input id="p-city" value="${esc(m.city)}"></div>
           <div><label for="p-state">State / UT</label><select id="p-state"><option value="">—</option>${R.STATES.map(s => `<option${m.state === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div></div>
         <button class="btn btn-glass small" type="submit">Save changes</button>
@@ -1033,7 +1033,9 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     $('#profile-form').addEventListener('submit', async e => {
       e.preventDefault();
       const v = s => $(s).value.trim() || null;
-      try { await API.update(m, { phone: v('#p-phone'), institution: v('#p-inst'), city: v('#p-city'), state: v('#p-state') }); toast('Saved'); render(); } catch (err) { fail(err); }
+      if (v('#p-phone') ? !R.phoneOk(v('#p-phone')) : !isFounder) return toast('Please enter a WhatsApp number with at least 10 digits.', true);
+      if (v('#p-alt') && !R.phoneOk(v('#p-alt'))) return toast('The alternate number needs at least 10 digits.', true);
+      try { await API.update(m, { phone: v('#p-phone'), alt_phone: v('#p-alt'), institution: v('#p-inst'), city: v('#p-city'), state: v('#p-state') }); toast('Saved'); render(); } catch (err) { fail(err); }
     });
     root.querySelectorAll('.ballot').forEach(el => {
       const b = ballots.find(x => x.id === el.dataset.id);
