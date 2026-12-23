@@ -1,9 +1,9 @@
 // ROAR membership rules from the constitution, in one place.
 // The database (supabase/schema.sql) enforces the same rules; keep the two in step.
 window.ROAR_RULES = (function () {
-  const FEES = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: per month
-  const FOUNDING_YEAR_FEE = 18000;    // founding: when paid for the year
-  const FOUNDING_FEE_TEXT = '₹1,500 a month, or ₹18,000 for the year';
+  const FEES = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: per month, for the first 12 months only
+  const FOUNDING_YEAR_FEE = 18000;    // founding: the whole first year in one payment
+  const FOUNDING_FEE_TEXT = '₹1,500 a month for the first year, or ₹18,000 in one payment. Nothing more to pay after that';
   const feeFor = m => m.plan === 'founding' && m.fee_period === 'yearly' ? FOUNDING_YEAR_FEE : FEES[m.plan] || 0;
   const FOUNDING_LIMIT = 20;          // Article 9
   const MAX_PAUSE_MONTHS = 24;        // Article 11: pause on the 6-year clock

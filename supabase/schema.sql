@@ -4902,7 +4902,7 @@ grant execute on function public.verify_membership(text) to anon, authenticated;
 
 -- ======================================================================================
 -- PART 30: Founding Member fee: Rs 1,500 a month, or Rs 18,000 for the year (2026-12-23)
---   * Founding Membership is still for life; only the fee changes.
+--   * Founding Membership is still for life; the fee is for the first year only (12 months), then nothing.
 --   * members.fee_period: how a Founding Member pays. Only founders can set it. Receipts use it.
 --   Safe to run again.
 -- ======================================================================================
