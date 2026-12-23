@@ -1,9 +1,20 @@
 // ROAR membership rules from the constitution, in one place.
 // The database (supabase/schema.sql) enforces the same rules; keep the two in step.
 window.ROAR_RULES = (function () {
-  const FEES = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: the most per month, for up to two years
+  const FEES = { annual: 500, lifetime: 5000, founding: 1500, mentor: 4500 };   // founding: the most per month, for up to two years
   const FOUNDING_FEE_MAX = 36000;     // founding: two years at the most per month
   const FOUNDING_FEE_TEXT = 'Up to ₹1,500 a month, for up to two years, depending on ROAR\'s funding';
+  const MENTOR_FEE_TEXT = '₹4,500, paid once, for life';
+  const MENTOR_YEARS = 6;             // Mentors: at least this long after completing PG
+  // What Mentors are asked when they register: [key, question, short label]. Answers are kept in members.mentor_form
+  const MENTOR_QUESTIONS = [
+    ['mentoring', 'Are you willing to mentor junior residents?', 'Mentoring junior residents'],
+    ['community', 'Would you take an active part in ROAR Community and connect with radiation oncologists across India?', 'Active in ROAR Community'],
+    ['observership', 'Are you willing to offer observerships at your institute?', 'Observerships at their institute'],
+    ['classes', 'Are you willing to take classes for residents?', 'Classes for residents'],
+    ['research', 'Are you willing to offer research advice and collaborations?', 'Research advice and collaborations'],
+  ];
+  const mentorEligible = (pg_completion, today = todayIST()) => !!pg_completion && addMonths(pg_completion, MENTOR_YEARS * 12) <= today;
   const feeFor = m => (m.plan === 'founding' && m.fee_amount) || FEES[m.plan] || 0;
   const FOUNDING_LIMIT = 20;          // Article 9
   const MAX_PAUSE_MONTHS = 24;        // Article 11: pause on the 6-year clock
@@ -46,6 +57,7 @@ window.ROAR_RULES = (function () {
 
   // Which category an applicant falls in, from what they told us
   function category({ applying_as, pg_completion }, today = todayIST()) {
+    if (applying_as === 'mentor') return 'mentor';
     if (applying_as === 'honorary') return 'honorary';
     if (!pg_completion || pg_completion > today) return 'resident';
     const w = votingWindow({ pg_start: '1900-01-01', pg_completion });
@@ -54,15 +66,15 @@ window.ROAR_RULES = (function () {
 
   const CATEGORY_LABEL = {
     resident: 'Ordinary – Resident', young_ro: 'Ordinary – Young Radiation Oncologist',
-    senior: 'Senior Member (non-voting)', honorary: 'Honorary Member (non-voting)',
+    senior: 'Senior Member (non-voting)', honorary: 'Honorary Member (non-voting)', mentor: 'Mentor (non-voting)',
   };
-  const PLAN_LABEL = { annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding Member' };   // annual and lifetime amounts stay off the site until they are announced
+  const PLAN_LABEL = { annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding Member', mentor: 'Mentor' };   // annual and lifetime amounts stay off the site until they are announced
   const STATUS_LABEL = { submitted: 'Submitted', under_review: 'Under verification', approved: 'Approved', rejected: 'Not approved', lapsed: 'Lapsed' };
 
   function isCurrent(m, today = todayIST()) {
-    // Lifetime and Founding plans count once the Treasurer has recorded the payment
+    // Lifetime, Founding and Mentor plans count once the Treasurer has recorded the payment
     if (m.fee_deferred) return true;
-    if (m.plan === 'lifetime' || m.plan === 'founding') return !!m.payment_ref;
+    if (['lifetime', 'founding', 'mentor'].includes(m.plan)) return !!m.payment_ref;
     return !!m.paid_until && m.paid_until >= today;
   }
 
@@ -70,7 +82,7 @@ window.ROAR_RULES = (function () {
   function canVote(m, e, { isFounder = false, today = todayIST() } = {}) {
     if (!m || m.status !== 'approved') return { ok: false, reason: 'Your membership is not approved yet.' };
     if (isFounder) return { ok: true, reason: "Founders' Council: voting rights for life (Article 15A)." };
-    if (!['resident', 'young_ro'].includes(m.category)) return { ok: false, reason: 'Senior and Honorary Members do not vote.' };
+    if (!['resident', 'young_ro'].includes(m.category)) return { ok: false, reason: m.category === 'mentor' ? 'Mentors guide ROAR in an advisory role and do not vote.' : 'Senior and Honorary Members do not vote.' };
     if (!isCurrent(m, today)) return { ok: false, reason: m.plan === 'annual' && m.paid_until ? 'Your annual membership needs renewing.' : 'Your payment has not been recorded yet.' };
     const w = votingWindow(m);
     if (!w || today < w.from) return { ok: false, reason: `Your vote starts on ${w ? w.from : '—'}, 1 year after your PG start date.` };
@@ -116,6 +128,6 @@ window.ROAR_RULES = (function () {
     return /^\+?[0-9 ().-]+$/.test(v) && v.length <= 40 && /^[0-9]{10,15}$/.test(v.replace(/[^0-9]/g, ''));
   }
 
-  return { phoneOk, STATES, FEES, FOUNDING_FEE_TEXT, FOUNDING_FEE_MAX, feeFor, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
+  return { MENTOR_FEE_TEXT, MENTOR_YEARS, MENTOR_QUESTIONS, mentorEligible, phoneOk, STATES, FEES, FOUNDING_FEE_TEXT, FOUNDING_FEE_MAX, feeFor, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
     demoCertificateNo, DIGEST_MONTHS, nextDigest, digestReminderFrom, digestLabel };
 })();

@@ -18,6 +18,7 @@
     ['Legal status', 'about.html#status', 'registration society societies registration act New Delhi constitution draft'],
     ['Founding Member registration', 'membership.html#founding', 'founding members 20 places register now first members join apply fee 1500 month two years lifetime open'],
     ['Membership', 'membership.html', 'join apply who can join categories resident young radiation oncologist honorary senior mentor'],
+    ['Mentor registration', 'membership.html#mentors', 'register as a mentor senior radiation oncologist consultant professor six years after PG observership classes research fee 4500 lifetime'],
     ['Voting window', 'membership.html#calc', 'vote voting rights eligibility calculator PG start completion six years pause clock'],
     ['Membership types', 'membership.html#fees', 'fees types annual lifetime founding member'],
     ['Membership FAQ', 'membership.html#faq', 'questions first year consultant vote after six years medical oncologist pathologist radiologist refund'],

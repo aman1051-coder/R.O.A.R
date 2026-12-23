@@ -169,13 +169,13 @@
     let memLine = 'Not a member yet', memLink = '#membership', memCta = 'Apply';
     if (member) {
       memLine = (R && R.STATUS_LABEL && R.STATUS_LABEL[member.status]) || member.status;
-      if (member.status === 'approved') memLine = ctx.isFounder ? `Member${member.member_no ? ' ' + member.member_no : ''}` : member.plan === 'founding' ? `Founding member${member.member_no ? ' ' + member.member_no : ''}` : member.member_no ? `Member ${member.member_no}` : 'Approved member';
+      if (member.status === 'approved') memLine = ctx.isFounder ? `Member${member.member_no ? ' ' + member.member_no : ''}` : member.plan === 'founding' ? `Founding member${member.member_no ? ' ' + member.member_no : ''}` : member.plan === 'mentor' ? `Mentor${member.member_no ? ' ' + member.member_no : ''}` : member.member_no ? `Member ${member.member_no}` : 'Approved member';
       memCta = 'View card';
     }
     // Getting started: a short checklist for new accounts, hidden once done or dismissed
     const hideKey = 'roar-start-hidden-' + uid;
     const steps = [
-      ctx.isFounder ? null : member ? { done: true, t: member.status === 'approved' ? 'Membership approved' : 'Apply for membership', s: member.status === 'approved' ? 'The full Academy, your certificate and your vote are open' : 'Application sent. The Membership Secretary will reply within 30 days', h: '#membership' }
+      ctx.isFounder ? null : member ? { done: true, t: member.status === 'approved' ? 'Membership approved' : 'Apply for membership', s: member.status === 'approved' ? member.plan === 'mentor' ? 'The Academy, Community and your certificate are open' : 'The full Academy, your certificate and your vote are open' : 'Application sent. The Membership Secretary will reply within 30 days', h: '#membership' }
         : { done: false, t: 'Apply for membership', s: 'Opens the full Academy, a membership certificate and a vote', h: '#membership' },
       { done: !!st.quiz, t: 'Answer your first Academy questions', s: 'Ten questions take about five minutes', h: '#academy/quiz' },
       { done: !!st.exam, t: 'Set your exam date', s: 'The Academy works out how much to read each day', h: '#academy/plan' },
@@ -356,7 +356,7 @@
       ${inn.length || mine ? `<div class="panel glass"><div class="hub-h"><h2>Mentoring others</h2>${mine ? `<span class="pill ${esc(mine.status)}">${esc({ pending: 'Awaiting approval', approved: 'Listed', paused: 'Paused' }[mine.status])}</span>` : ''}</div>
         ${inn.length ? inn.map(r => `<div class="hub-req" data-req="${esc(r.id)}"><div><div class="meta-row">${tag(r.topic)}<span class="pill ${esc(r.status)}">${esc(ST[r.status])}</span></div>
             <b>${esc(r.mentee_name)}</b><p>${esc(r.message)}</p>${r.mentor_note ? `<p class="muted">Your note: ${esc(r.mentor_note)}</p>` : ''}<div class="hub-contact"></div></div>
-          <div class="hub-req-acts">${r.status === 'pending' ? '<button class="btn btn-primary small" data-act="accepted">Accept</button><button class="btn btn-glass small" data-act="declined">Decline</button>' : r.status === 'accepted' ? '<button class="btn btn-glass small" data-act="contact">Contact details</button><button class="btn btn-glass small" data-act="closed">Mark done</button>' : ''}</div></div>`).join('') : '<p class="muted" style="margin:0">No requests yet. Members will find you once the Founders\' Council approves your profile.</p>'}
+          <div class="hub-req-acts">${r.status === 'pending' ? '<button class="btn btn-primary small" data-act="accepted">Accept</button><button class="btn btn-glass small" data-act="declined">Decline</button>' : r.status === 'accepted' ? '<button class="btn btn-glass small" data-act="contact">Contact details</button><button class="btn btn-glass small" data-act="closed">Mark done</button>' : ''}</div></div>`).join('') : `<p class="muted" style="margin:0">No requests yet. ${mine && mine.status === 'approved' ? 'Members can find you in the list below.' : mine && mine.status === 'paused' ? 'Your listing is paused.' : "Members will find you once the Founders' Council approves your profile."}</p>`}
       </div>` : ''}
       ${out.length ? `<div class="panel glass"><h2>My requests</h2>${out.map(r => `<div class="hub-req" data-req="${esc(r.id)}"><div><div class="meta-row">${tag(r.topic)}<span class="pill ${esc(r.status)}">${esc(ST[r.status])}</span></div>
           <b>${esc(r.mentor ? r.mentor.display_name : 'Mentor')}</b>${r.mentor && r.mentor.headline ? `<span class="when"> · ${esc(r.mentor.headline)}</span>` : ''}${r.mentor_note ? `<p>“${esc(r.mentor_note)}”</p>` : ''}<div class="hub-contact"></div></div>

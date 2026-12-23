@@ -51,10 +51,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     async session() {
       if (!LIVE) return window.ROAR_DEMO_OK ? Demo.user() : null;
       const { data } = await sb.auth.getSession();
-      return data.session ? { email: data.session.user.email.toLowerCase(), id: data.session.user.id, tourSeen: !!(data.session.user.user_metadata || {}).tour_seen } : null;
+      return data.session ? { email: data.session.user.email.toLowerCase(), id: data.session.user.id, tourSeen: !!(data.session.user.user_metadata || {}).tour_seen, join: (data.session.user.user_metadata || {}).join || null } : null;
     },
-    async signUp(name, email, password) {
-      const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: name } } });
+    async signUp(name, email, password, join) {
+      const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: name, ...(join ? { join } : {}) } } });
       if (error) throw error;
     },
     async signIn(email, password) {
@@ -101,6 +101,13 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (error) throw error;
       return data || 'closed';
     },
+    // Senior radiation oncologists register as Mentors; opened and closed separately
+    async mentorOpen() {
+      if (!LIVE) { const s = Demo.s.settings.find(x => x.key === 'mentor_open'); return s ? !!s.value : true; }
+      const { data, error } = await sb.rpc('mentor_registration_open');
+      if (error) throw error;
+      return !!data;
+    },
     async me(sess) {
       if (!LIVE) {
         let m = Demo.s.members.find(x => x.email === sess.email) || null;
@@ -120,6 +127,11 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     async create(row, sess) {
       if (!LIVE) {
         const r = { ...row, id: uid(), user_id: 'demo:' + sess.email, email: sess.email, created_at: new Date().toISOString(), status: 'submitted', category: null, member_no: null, approved_at: null, paid_until: null, payment_ref: null, fee_deferred: false, clock_pause_months: 0 };
+        if (r.applying_as === 'mentor') {
+          if (!(await API.mentorOpen())) throw new Error('Mentor registration is not open right now');
+          if (!R.mentorEligible(r.pg_completion)) throw new Error('Mentor registration is for radiation oncologists who completed PG at least 6 years ago');
+          r.plan = 'mentor'; Demo.s.members.push(r); Demo.save(); return r;
+        }
         const mode = await API.regMode();   // mirrors the database rule
         if (mode === 'closed') throw new Error('Membership registration is not open yet');
         if (mode === 'founding') r.plan = 'founding';
@@ -282,11 +294,12 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
       const M = window.ROAR_MORE;
       if (full && M && !render.termsOk) { render.termsOk = await M.ensureTerms(portalCtx); }
+      if (!sess && render.join) { render.join = false; return authView('mentor'); }
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
       if (!full) {   // no free accounts: until an application is approved, only the application itself is open
         if (tab !== 'membership') history.replaceState(null, '', '#membership');
-        if (!member) return (await API.regMode()) !== 'closed' ? wizard() : closedView();
+        if (!member) return (await canRegister()) ? wizard() : closedView();
         return dashboard();
       }
       const X = window.ROAR_EXTRAS;
@@ -311,10 +324,22 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         return;
       }
       member = await API.me(sess);
-      if (!member) return (await API.regMode()) !== 'closed' ? wizard() : closedView();
+      if (!member) return (await canRegister()) ? wizard() : closedView();
       return dashboard();
     } catch (e) { fail(e); root.innerHTML = `<div class="card empty-state">Couldn't load the portal: ${esc(e.message || e)}</div>`; }
   }
+
+  const canRegister = async () => (await API.regMode()) !== 'closed' || (await API.mentorOpen());
+  // "Register as a Mentor" links open the portal with ?join=mentor. Remembered here, and with the account when they sign up.
+  const JOIN_KEY = 'roar-join';
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('join') === 'mentor') {
+    store.set(JOIN_KEY, 'mentor');
+    qs.delete('join');
+    history.replaceState(null, '', location.pathname + (qs.size ? '?' + qs : '') + location.hash);
+    render.join = true;
+  }
+  const joinMentor = () => store.get(JOIN_KEY) === 'mentor' || !!(sess && sess.join === 'mentor');
 
   // One account for the whole site: the header on every page reads this to show the account menu
   function shareAccount() {
@@ -478,20 +503,24 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       return;
     }
     if (!LIVE) return demoAuth();
-    const title = { signin: 'Member login', signup: 'Apply for membership', reset: 'Reset your password', newpass: 'Choose a new password' }[mode];
+    const isSignup = mode === 'signup' || mode === 'mentor';
+    if (isSignup) { if (mode === 'mentor') store.set(JOIN_KEY, 'mentor'); else store.del(JOIN_KEY); }
+    const title = { signin: 'Member login', signup: 'Apply for membership', mentor: 'Register as a Mentor', reset: 'Reset your password', newpass: 'Choose a new password' }[mode];
     root.innerHTML = `<div class="auth glass pform">
       <span class="eyebrow">Member portal</span>
       <h1>${title}</h1>
       ${wantedSection()}
-      ${mode === 'signin' || mode === 'signup' ? `<div class="tabs" role="tablist">
+      ${['signin', 'signup', 'mentor'].includes(mode) ? `<div class="tabs" role="tablist">
         <button type="button" class="${mode === 'signin' ? 'on' : ''}" data-mode="signin">Sign in</button>
-        <button type="button" class="${mode === 'signup' ? 'on' : ''}" data-mode="signup">Apply for membership</button></div>` : '<p class="muted">We\'ll email you a link.</p>'}
+        <button type="button" class="${mode === 'signup' ? 'on' : ''}" data-mode="signup">Apply for membership</button>
+        <button type="button" class="${mode === 'mentor' ? 'on' : ''}" data-mode="mentor">Register as a Mentor</button></div>` : '<p class="muted">We\'ll email you a link.</p>'}
       <form id="auth-form" novalidate>
         ${mode === 'signup' ? '<p class="muted" style="margin:0 0 14px">ROAR accounts are member accounts. Set your login here, then fill in the application. My ROAR opens once a founder has verified it.</p>' : ''}
-      ${mode === 'signup' ? '<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name"></div></div>' : ''}
+        ${mode === 'mentor' ? `<p class="muted" style="margin:0 0 14px">For radiation oncologists who completed PG at least 6 years ago. Set your login here, then tell us how you would like to help. Once a founder has verified your registration, the same login opens the whole members' area. ${R.MENTOR_FEE_TEXT}; you pay only after approval.</p>` : ''}
+      ${isSignup ? '<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name"></div></div>' : ''}
         ${mode !== 'newpass' ? `<div class="row one"><div><label for="a-email">${mode === 'signin' ? 'Email, or Founder username / ID' : 'Email'}</label><input id="a-email" type="${mode === 'signin' ? 'text' : 'email'}" required autocomplete="${mode === 'signin' ? 'username' : 'email'}" autocapitalize="none" spellcheck="false"></div></div>` : ''}
         ${mode !== 'reset' ? `<div class="row one"><div><label for="a-pass">${mode === 'signin' ? 'Password' : 'Password (at least 10 characters)'}</label><input id="a-pass" type="password"${mode === 'signin' ? '' : ' required minlength="10"'} autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}"></div></div>` : ''}
-        <button class="btn btn-primary wide" type="submit">${{ signin: 'Sign in', signup: 'Continue to the application', reset: 'Send reset link', newpass: 'Save password' }[mode]}</button>
+        <button class="btn btn-primary wide" type="submit">${{ signin: 'Sign in', signup: 'Continue to the application', mentor: 'Continue to registration', reset: 'Send reset link', newpass: 'Save password' }[mode]}</button>
         <p class="msg" id="a-msg" role="status"></p>
       </form>
       ${mode === 'signin' ? '<p style="margin:6px 0 0;font-size:.9rem"><button class="linklike" data-mode="reset">Forgot your password?</button></p>' : ''}
@@ -511,8 +540,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (mode === 'signin' && email && !email.includes('@')) return founderSignIn(email, pass, msg);   // founders: username or Founder ID
         if (mode === 'signin' && !pass) return msg('Enter your password.', 'err');
         if (mode === 'signin') { await API.signIn(email, pass); return afterSignIn(); }
-        if (mode === 'signup') {
-          await API.signUp($('#a-name').value.trim(), email, pass);
+        if (isSignup) {
+          await API.signUp($('#a-name').value.trim(), email, pass, mode === 'mentor' ? 'mentor' : null);
           ev.target.querySelector('[type=submit]').disabled = true;   // a second press would only use up another email
           return msg(`We've sent a link to ${email}. Click it to confirm your email, then sign in here. If it hasn't arrived in a few minutes, look in your spam folder.`, 'ok');
         }
@@ -594,7 +623,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       <form id="demo-new">
         <div class="row one"><div><label for="d-name">Your name</label><input id="d-name" required value="Dr. Demo Applicant"></div></div>
         <div class="row one"><div><label for="d-email">Email</label><input id="d-email" type="email" required value="applicant@demo.roar"></div></div>
-        <button class="btn btn-primary wide" type="submit">Start a demo application</button>
+        <button class="btn btn-primary wide" type="submit">${joinMentor() ? 'Start a demo Mentor registration' : 'Start a demo application'}</button>
       </form>
       ${example ? `<div class="divider">or</div><button class="btn btn-glass wide" id="d-example">Sign in as ${esc(example.full_name)} (approved member)</button>` : ''}
     </div>`;
@@ -621,31 +650,48 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   // ===================================================================
   // Application wizard (Article 10)
   // ===================================================================
-  const STEPS = ['About you', 'Training', 'Documents', 'Plan & declarations'];
+  const STEP_LABEL = { about: 'About you', training: 'Training', help: 'How you can help', docs: 'Documents', plan: 'Plan & declarations' };
   let files = { id_card: null, proof: null };
 
   async function wizard(step = 0) {
-    const d = store.get(DRAFT_KEY) || { full_name: (sess.name || ''), applying_as: 'resident', course: 'MD', plan: 'annual' };
+    const d = store.get(DRAFT_KEY) || { full_name: (sess.name || ''), applying_as: joinMentor() ? 'mentor' : 'resident', course: 'MD', plan: 'annual' };
     const save = patch => { Object.assign(d, patch); store.set(DRAFT_KEY, d); };
-    const mode = await API.regMode();
-    const foundingOnly = mode === 'founding';
+    const [mode, mentorOpen] = await Promise.all([API.regMode(), API.mentorOpen()]);
+    if (mentorOpen && (mode === 'closed' || (render.join && step === 0))) d.applying_as = 'mentor';
+    render.join = false;
+    if (!mentorOpen && d.applying_as === 'mentor') d.applying_as = 'resident';
+    const isMentor = d.applying_as === 'mentor';
+    const keys = isMentor ? ['about', 'training', 'help', 'docs', 'plan'] : ['about', 'training', 'docs', 'plan'];
+    const key = keys[step], last = keys.length - 1;
+    const foundingOnly = mode === 'founding' && !isMentor;
     if (foundingOnly) { d.plan = 'founding'; if (d.applying_as === 'honorary') d.applying_as = 'resident'; }
-    const left = step === 3 || foundingOnly ? await API.foundingLeft() : null;
+    const left = !isMentor && (key === 'plan' || foundingOnly) ? await API.foundingLeft() : null;
     const isHon = d.applying_as === 'honorary';
+    const mf = d.mentor_form || {};
+    const yesNo = (name, q, val, hint) => `<fieldset class="yn"><legend>${q}</legend>${hint ? `<div class="hint">${hint}</div>` : ''}
+        <div class="yn-opts"><label><input type="radio" name="${name}" value="yes" required${val === true ? ' checked' : ''}> Yes</label><label><input type="radio" name="${name}" value="no"${val === false ? ' checked' : ''}> No</label></div></fieldset>`;
 
-    const bodies = [
-      () => `<h2>About you</h2>
+    const bodies = {
+      about: () => `<h2>About you</h2>
         <div class="row"><div><label for="w-name">Full name (as on your documents)</label><input id="w-name" required value="${esc(d.full_name)}"></div>
           <div><label for="w-phone">WhatsApp number</label><input id="w-phone" type="tel" required maxlength="40" value="${esc(d.phone)}" autocomplete="tel"><div class="hint">ROAR uses this to reach you about your application. You can change it later in your profile.</div></div></div>
         <label>I am applying as</label>
         <div class="choice-grid">
-          ${[['resident', 'RO resident', 'Currently in MD/DNB Radiation Oncology'], ['post_pg', 'Young RO', 'Completed PG (MD/DNB) in radiation oncology'], ...(foundingOnly ? [] : [['honorary', 'Honorary member', 'RO more than 6 years after PG, or an allied oncology specialist']])].map(([v, b, s]) =>
+          ${[...(mode === 'closed' ? [] : [['resident', 'RO resident', 'Currently in MD/DNB Radiation Oncology'], ['post_pg', 'Young RO', 'Completed PG (MD/DNB) in the last 6 years']]), ...(mentorOpen ? [['mentor', 'Mentor', 'Senior radiation oncologist, at least 6 years after completing PG']] : []), ...(mode === 'open' ? [['honorary', 'Honorary member', 'RO more than 6 years after PG, or an allied oncology specialist']] : [])].map(([v, b, s]) =>
             `<label class="choice-card"><input type="radio" name="w-as" value="${v}"${d.applying_as === v ? ' checked' : ''}><b>${b}</b><span>${s}</span></label>`).join('')}
         </div>
         <div class="row one" id="w-spec-row"${isHon ? '' : ' hidden'}><div><label for="w-spec">Specialty</label>
           <select id="w-spec">${['Radiation oncology (more than 6 years after PG)', 'Medical oncology', 'Surgical oncology', 'Pathology', 'Radiology'].map(o => `<option${d.specialty === o ? ' selected' : ''}>${o}</option>`).join('')}</select>
           <div class="hint">Honorary Members are admitted on the recommendation of the President and the Executive Council, and don't vote.</div></div></div>`,
-      () => `<h2>Your training</h2>
+      training: () => isMentor ? `<h2>Your training and current post</h2>
+        ${yesNo('w-six', 'Did you complete your PG in radiation oncology at least 6 years ago?', d.six_years)}
+        <div class="row"><div><label for="w-course">PG course</label><select id="w-course">${['MD', 'DNB', 'Equivalent abroad', 'Other'].map(o => `<option${d.course === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
+          <div><label for="w-end">PG completion date</label><input id="w-end" type="date" required max="${R.todayIST()}" value="${esc(d.pg_completion)}"><div class="hint">As on your degree certificate. If you only remember the year, use 1 January.</div></div></div>
+        <div class="row"><div><label for="w-desig">Current designation</label><input id="w-desig" required maxlength="150" placeholder="e.g. Professor, Senior Consultant" value="${esc(mf.designation)}"></div>
+          <div><label for="w-inst">Current institute</label><input id="w-inst" required maxlength="200" value="${esc(d.institution)}"></div></div>
+        <div class="row"><div><label for="w-city">City</label><input id="w-city" required value="${esc(d.city)}"></div>
+          <div><label for="w-state">State / UT</label><select id="w-state" required><option value="">Choose</option>${R.STATES.map(s => `<option${d.state === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div></div>`
+      : `<h2>Your training</h2>
         <div class="row"><div><label for="w-course">PG course</label><select id="w-course">${['MD', 'DNB', 'Equivalent abroad', 'Other'].map(o => `<option${d.course === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
           <div><label for="w-inst">PG institution</label><input id="w-inst" required value="${esc(d.institution)}"></div></div>
         <div class="row"><div><label for="w-city">City</label><input id="w-city" value="${esc(d.city)}"></div>
@@ -653,12 +699,22 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         <div class="row"><div><label for="w-start">PG start date</label><input id="w-start" type="date" ${isHon ? '' : 'required'} value="${esc(d.pg_start)}"><div class="hint">As shown on your allotment letter.</div></div>
           <div><label for="w-end">PG completion date</label><input id="w-end" type="date" value="${esc(d.pg_completion)}" ${d.applying_as === 'post_pg' ? 'required' : ''}><div class="hint">${d.applying_as === 'resident' ? 'Leave empty while you are still in PG.' : 'The date of the final result declaring you qualified.'}</div></div></div>
         <div id="w-window"></div>`,
-      () => `<h2>Documents</h2>
+      help: () => `<h2>How you would like to help</h2>
+        <p class="muted">Answer as it suits you today. You can change your answers later in My ROAR.</p>
+        ${R.MENTOR_QUESTIONS.map(([k, q]) => yesNo('w-q-' + k, q, mf[k], k === 'mentoring' ? 'If yes, your name, designation and institute are listed for members under Mentorship once you are approved. You can edit or pause the listing at any time.' : '')).join('')}
+        <div class="row one"><div><label for="w-note">Anything you would like to add (optional)</label><textarea id="w-note" rows="3" maxlength="1000" placeholder="For example, topics you would like to teach, your research interests, or when observers could visit.">${esc(mf.note)}</textarea></div></div>`,
+      docs: () => isMentor ? `<h2>Documents</h2>
+        <p class="muted">One document is required, so we can verify your qualification. PDF, JPG or PNG, up to 5 MB each. Only the Treasurer & Memberships secretary and the founders can see them.</p>
+        <label class="drop"><b>PG degree certificate or medical council registration</b><input type="file" id="w-proof" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.proof ? `<div class="file-ok">✓ ${esc(files.proof.name)}</div>` : ''}</label>
+        <label class="drop"><b>Institute ID card (optional)</b><input type="file" id="w-id" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.id_card ? `<div class="file-ok">✓ ${esc(files.id_card.name)}</div>` : ''}</label>`
+      : `<h2>Documents</h2>
         <p class="muted">Both are required (Article 10). PDF, JPG or PNG, up to 5 MB each. Only the Treasurer & Memberships secretary and the founders can see them.</p>
         <label class="drop"><b>PG college identity card</b><input type="file" id="w-id" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.id_card ? `<div class="file-ok">✓ ${esc(files.id_card.name)}</div>` : ''}</label>
         <label class="drop"><b>PG allotment letter or degree certificate</b><input type="file" id="w-proof" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.proof ? `<div class="file-ok">✓ ${esc(files.proof.name)}</div>` : ''}</label>`,
-      () => `<h2>Plan &amp; declarations</h2>
-        ${foundingOnly ? `<div class="choice-grid one">
+      plan: () => `<h2>${isMentor ? 'Registration fee &amp; declarations' : 'Plan &amp; declarations'}</h2>
+        ${isMentor ? `<div class="choice-grid one">
+          <label class="choice-card"><input type="radio" name="w-plan" value="mentor" checked><b>Mentor, for life</b><span>${R.MENTOR_FEE_TEXT}. Includes the whole members' area: the Academy, Community, mentorship, sessions and your membership certificate. Mentors serve in an advisory role and don't vote.</span></label>
+        </div>` : foundingOnly ? `<div class="choice-grid one">
           <label class="choice-card"><input type="radio" name="w-plan" value="founding" checked><b>Founding Member</b><span>${left} of 20 places left. Lifetime membership, recognised permanently as one of ROAR's first 20 members. ${R.FOUNDING_FEE_TEXT}.</span></label>
         </div>
         <p class="muted" style="margin:10px 0 0">Annual and lifetime membership open later, once ROAR is registered.</p>` : `<div class="choice-grid">
@@ -666,22 +722,22 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
           <label class="choice-card"><input type="radio" name="w-plan" value="lifetime"${d.plan === 'lifetime' ? ' checked' : ''}><b>Lifetime</b><span>Pay once, member for life.</span></label>
           <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently. ${R.FOUNDING_FEE_TEXT}.` : 'All 20 places are taken.'}</span></label>
         </div>`}
-        <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. Your membership starts once payment is received.</div>
+        <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. ${isMentor ? 'Your registration' : 'Your membership'} is complete once payment is received.</div>
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
         <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's <a href="../terms.html" target="_blank">terms of use, community guidelines and code of conduct</a> (Article 39).</label></div>
         <div class="check"><input type="checkbox" id="w-d3" required><label for="w-d3">ROAR may store and verify these details and documents to process my membership. See the <a href="../privacy.html" target="_blank">privacy note</a>.</label></div>`,
-    ];
+    };
 
     root.innerHTML = `<div class="wizard">
-      <span class="eyebrow">${foundingOnly ? `Founding Member registration · ${left} of 20 places left` : 'Membership application'}</span>
-      <h1 style="font-size:clamp(2rem,4.5vw,3rem);margin:0">${foundingOnly ? 'Become a Founding Member' : 'Join ROAR'}</h1>
-      <ol class="stepper">${STEPS.map((s, i) => `<li class="${i < step ? 'done' : i === step ? 'on' : ''}"><span>${i + 1}. ${s}</span></li>`).join('')}</ol>
+      <span class="eyebrow">${isMentor ? 'Mentor registration' : foundingOnly ? `Founding Member registration · ${left} of 20 places left` : 'Membership application'}</span>
+      <h1 style="font-size:clamp(2rem,4.5vw,3rem);margin:0">${isMentor ? 'Register as a Mentor' : foundingOnly ? 'Become a Founding Member' : 'Join ROAR'}</h1>
+      <ol class="stepper">${keys.map(k => isMentor && k === 'plan' ? 'Fee & declarations' : STEP_LABEL[k]).map((s, i) => `<li class="${i < step ? 'done' : i === step ? 'on' : ''}"><span>${i + 1}. ${s}</span></li>`).join('')}</ol>
       <form class="step-card glass pform" id="w-form" novalidate>
-        ${bodies[step]()}
+        ${bodies[key]()}
         <p class="msg" id="w-msg" role="status"></p>
         <div class="step-actions">
           ${step > 0 ? '<button type="button" class="btn btn-glass" id="w-back">Back</button>' : '<button type="button" class="btn btn-glass" id="w-out">Sign out</button>'}
-          <button type="submit" class="btn btn-primary">${step < 3 ? 'Continue' : 'Submit application'}</button>
+          <button type="submit" class="btn btn-primary">${step < last ? 'Continue' : isMentor ? 'Submit registration' : 'Submit application'}</button>
         </div>
       </form>
     </div>`;
@@ -692,8 +748,9 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const out = $('#w-out');
     if (out) out.addEventListener('click', async () => { await API.signOut(); render(); });
 
-    if (step === 0) root.querySelectorAll('[name="w-as"]').forEach(r => r.addEventListener('change', () => { $('#w-spec-row').hidden = r.value !== 'honorary'; }));
-    if (step === 1) {
+    // choosing Mentor changes the steps, so draw the form again
+    if (step === 0) root.querySelectorAll('[name="w-as"]').forEach(r => r.addEventListener('change', () => { $('#w-spec-row').hidden = r.value !== 'honorary'; if ((r.value === 'mentor') !== isMentor) { collect(); wizard(0).then(() => { const on = root.querySelector('[name="w-as"]:checked'); if (on) on.focus(); }); } }));
+    if (key === 'training' && !isMentor) {
       const preview = () => {
         const w = R.votingWindow({ pg_start: $('#w-start').value, pg_completion: $('#w-end').value || null });
         const cat = R.category({ applying_as: d.applying_as, pg_completion: $('#w-end').value || null });
@@ -704,7 +761,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       ['#w-start', '#w-end'].forEach(s => $(s).addEventListener('input', preview));
       preview();
     }
-    if (step === 2) {
+    if (key === 'docs') {
       [['#w-id', 'id_card'], ['#w-proof', 'proof']].forEach(([s, k]) => $(s).addEventListener('change', e => {
         const f = e.target.files[0];
         if (!f) return;
@@ -719,8 +776,11 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     function collect() {
       const v = s => { const el = $(s); return el ? el.value.trim() : undefined; };
       if (step === 0) save({ full_name: v('#w-name'), phone: v('#w-phone'), applying_as: (root.querySelector('[name="w-as"]:checked') || {}).value || 'resident', specialty: v('#w-spec') });
-      if (step === 1) save({ course: v('#w-course'), institution: v('#w-inst'), city: v('#w-city'), state: v('#w-state'), pg_start: v('#w-start'), pg_completion: v('#w-end') });
-      if (step === 3) save({ plan: foundingOnly ? 'founding' : (root.querySelector('[name="w-plan"]:checked') || {}).value || 'annual' });
+      const yn = n => { const el = root.querySelector(`[name="${n}"]:checked`); return el ? el.value === 'yes' : undefined; };
+      if (key === 'training' && isMentor) save({ six_years: yn('w-six'), course: v('#w-course'), pg_completion: v('#w-end'), institution: v('#w-inst'), city: v('#w-city'), state: v('#w-state'), mentor_form: { ...mf, designation: v('#w-desig') } });
+      if (key === 'help') save({ mentor_form: { ...mf, ...Object.fromEntries(R.MENTOR_QUESTIONS.map(([k]) => [k, yn('w-q-' + k)])), note: v('#w-note') } });
+      if (key === 'training' && !isMentor) save({ course: v('#w-course'), institution: v('#w-inst'), city: v('#w-city'), state: v('#w-state'), pg_start: v('#w-start'), pg_completion: v('#w-end') });
+      if (key === 'plan') save({ plan: isMentor ? 'mentor' : foundingOnly ? 'founding' : (root.querySelector('[name="w-plan"]:checked') || {}).value || 'annual' });
     }
 
     $('#w-form').addEventListener('submit', async ev => {
@@ -728,33 +788,40 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       collect();
       if (!ev.target.reportValidity()) return;
       if (step === 0 && (!d.full_name || d.full_name.length < 2)) return msg('Please enter your full name.', 'err');
-      if ((step === 0 || step === 3) && !R.phoneOk(d.phone)) return msg(`Please enter your WhatsApp number${step ? ' in step 1' : ''}, with at least 10 digits.`, 'err');
-      if (step === 1) {
+      if ((step === 0 || step === last) && !R.phoneOk(d.phone)) return msg(`Please enter your WhatsApp number${step ? ' in step 1' : ''}, with at least 10 digits.`, 'err');
+      if (key === 'training' && isMentor) {
+        if (d.six_years === false || !R.mentorEligible(d.pg_completion)) return msg('Mentor registration is for radiation oncologists who completed PG at least 6 years ago. If it has been less than 6 years, go back and choose "Young RO" instead.', 'err');
+      } else if (key === 'training') {
         if (!isHon && !d.pg_start) return msg('Please enter your PG start date.', 'err');
         if (d.pg_completion && d.pg_start && d.pg_completion <= d.pg_start) return msg('The completion date must be after the start date.', 'err');
         if (d.pg_start && d.pg_start > R.todayIST()) return msg('The PG start date can\'t be in the future.', 'err');
       }
-      if (step === 2 && (!files.id_card || !files.proof)) return msg('Please upload both documents.', 'err');
-      if (step < 3) return wizard(step + 1);
+      if (key === 'docs' && isMentor && !files.proof) return msg('Please upload your degree certificate or medical council registration.', 'err');
+      if (key === 'docs' && !isMentor && (!files.id_card || !files.proof)) return msg('Please upload both documents.', 'err');
+      if (isMentor && step === last) {   // a page refresh clears the chosen files, and an old draft may miss an answer
+        if (!files.proof) return msg('Please choose your document again in the Documents step.', 'err');
+        if (R.MENTOR_QUESTIONS.some(([k]) => typeof mf[k] !== 'boolean')) return msg('Please answer every question in the "How you can help" step.', 'err');
+      }
+      if (step < last) return wizard(step + 1);
 
       // Submit
       const btn = ev.submitter; btn.disabled = true; btn.textContent = 'Uploading…';
       try {
-        const id_card_path = await API.upload('id-card', files.id_card, sess);
+        const id_card_path = files.id_card ? await API.upload('id-card', files.id_card, sess) : null;
         const proof_path = await API.upload('proof', files.proof, sess);
         btn.textContent = 'Submitting…';
         await API.create({
           full_name: d.full_name, phone: d.phone, applying_as: d.applying_as, specialty: isHon ? d.specialty : null,
           course: d.course, institution: d.institution, city: d.city || null, state: d.state || null,
-          pg_start: d.pg_start || null, pg_completion: d.pg_completion || null,
-          id_card_path, proof_path, plan: d.plan,
+          pg_start: (!isMentor && d.pg_start) || null, pg_completion: d.pg_completion || null,
+          id_card_path, proof_path, plan: d.plan, ...(isMentor ? { mentor_form: { ...mf, note: mf.note || null } } : {}),
           declarations_at: new Date().toISOString(), redeclared_at: new Date().toISOString(),
           referred_by: (store.get('roar-ref') || '').toUpperCase().slice(0, 8) || null,
         }, sess);
-        store.del(DRAFT_KEY); files = { id_card: null, proof: null };
-        toast('Application submitted');
+        store.del(DRAFT_KEY); store.del(JOIN_KEY); files = { id_card: null, proof: null };
+        toast(isMentor ? 'Registration submitted' : 'Application submitted');
         render();
-      } catch (e) { btn.disabled = false; btn.textContent = 'Submit application'; msg(e.message, 'err'); }
+      } catch (e) { btn.disabled = false; btn.textContent = isMentor ? 'Submit registration' : 'Submit application'; msg(e.message, 'err'); }
     });
   }
 
@@ -821,7 +888,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     g.fillStyle = grad; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 36) : g.rect(0, 0, W, H); g.fill();
     g.fillStyle = '#fff'; g.font = '600 46px "IBM Plex Sans", Arial, sans-serif'; g.fillText('ROAR', 56, 92);
     g.fillStyle = '#F2553A'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText("RISING ONCOLOGISTS' ALLIANCE IN RADIATION ONCOLOGY · INDIA", 56, 128);
-    if (m.plan === 'founding') { g.fillStyle = '#F2553A'; g.font = '600 22px "IBM Plex Sans", Arial, sans-serif'; g.fillText('FOUNDING MEMBER', W - 300, 92); }
+    if (m.plan === 'founding' || m.plan === 'mentor') { g.fillStyle = '#F2553A'; g.font = '600 22px "IBM Plex Sans", Arial, sans-serif'; g.fillText(m.plan === 'mentor' ? 'MENTOR' : 'FOUNDING MEMBER', m.plan === 'mentor' ? W - 160 : W - 300, 92); }
     g.fillStyle = '#fff'; g.font = '600 54px "IBM Plex Sans", Arial, sans-serif'; g.fillText(m.full_name, 56, 340, W - 340);
     g.fillStyle = '#c9d3e2'; g.font = '400 26px "IBM Plex Sans", Arial, sans-serif'; g.fillText(R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : ''), 56, 386, W - 340);
     const cell = (label, val, x) => { g.fillStyle = '#9fb0c8'; g.font = '500 20px "IBM Plex Sans", Arial, sans-serif'; g.fillText(label.toUpperCase(), x, 500);
@@ -883,7 +950,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     </div>` : `<div class="panel glass">
       <h2>Membership &amp; payment</h2>
       <dl class="kv"><dt>Plan</dt><dd>${esc(R.PLAN_LABEL[m.plan])}</dd>
-        ${m.plan === 'founding' ? `<dt>Term</dt><dd>For life</dd><dt>Fee</dt><dd>${R.FOUNDING_FEE_TEXT}</dd>` : ''}
+        ${m.plan === 'founding' ? `<dt>Term</dt><dd>For life</dd><dt>Fee</dt><dd>${R.FOUNDING_FEE_TEXT}</dd>` : m.plan === 'mentor' ? `<dt>Term</dt><dd>For life</dd><dt>Fee</dt><dd>${R.MENTOR_FEE_TEXT}</dd>` : ''}
         <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : m.plan === 'founding' ? 'Payment recorded. See your receipts' : 'Paid for life') : 'Awaiting payment'}</dd></dl>
       ${!paid && !m.fee_deferred && approved && LIVE && cfg.payments && cfg.payments.razorpayKeyId
         ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
@@ -902,7 +969,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     </div>`;
     const invitePanel = `<div class="panel glass" id="invite"><h2>Invite a colleague</h2><p class="muted" style="margin:0">Loading your invite link…</p></div>`;
 
-    const vwPanel = !w || m.applying_as === 'honorary' ? '' : (() => {
+    const vwPanel = !w || ['honorary', 'mentor'].includes(m.applying_as) ? '' : (() => {
       const span = Date.parse(w.until) - Date.parse(m.pg_start);
       const pos = d => Math.max(0, Math.min(100, (Date.parse(d) - Date.parse(m.pg_start)) / span * 100));
       return `<div class="panel glass">
@@ -952,10 +1019,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       <h2>Your details</h2>
       <dl class="kv">
         <dt>Email</dt><dd>${esc(m.email)}</dd>
-        <dt>Applying as</dt><dd>${esc({ resident: 'RO resident', post_pg: 'Young RO', honorary: 'Honorary member' }[m.applying_as])}${m.specialty ? ' · ' + esc(m.specialty) : ''}</dd>
+        <dt>Applying as</dt><dd>${esc({ resident: 'RO resident', post_pg: 'Young RO', honorary: 'Honorary member', mentor: 'Mentor' }[m.applying_as])}${m.specialty ? ' · ' + esc(m.specialty) : ''}</dd>
         <dt>Course</dt><dd>${esc(m.course || '—')}</dd>
-        <dt>PG dates</dt><dd>${fmt(m.pg_start)} to ${m.pg_completion ? fmt(m.pg_completion) : 'in progress'}</dd>
-        <dt>Documents</dt><dd>${m.id_card_path && m.proof_path ? 'ID card and proof uploaded' : 'Missing'}</dd>
+        ${m.plan === 'mentor' ? `<dt>PG completed</dt><dd>${fmt(m.pg_completion)}</dd>` : `<dt>PG dates</dt><dd>${fmt(m.pg_start)} to ${m.pg_completion ? fmt(m.pg_completion) : 'in progress'}</dd>`}
+        <dt>Documents</dt><dd>${m.plan === 'mentor' ? (m.proof_path ? 'Uploaded' : 'Missing') : m.id_card_path && m.proof_path ? 'ID card and proof uploaded' : 'Missing'}</dd>
       </dl>
       <form class="pform" id="profile-form" style="margin-top:16px">
         <div class="row"><div><label for="p-phone">WhatsApp number</label><input id="p-phone" type="tel" maxlength="40" autocomplete="tel"${isFounder ? '' : ' required'} value="${esc(m.phone)}"></div>
@@ -968,6 +1035,17 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       </form>
     </div>`;
 
+    // Mentors: what they offered, which they can change at any time
+    const offers = m.mentor_form || {};
+    const mentorPanel = m.plan !== 'mentor' ? '' : `<div class="panel glass">
+      <h2>How I'd like to help</h2>
+      <form class="pform" id="mform">
+        <div class="hub-checks stack">${R.MENTOR_QUESTIONS.map(([k, , l]) => `<label><input type="checkbox" name="${k}"${offers[k] ? ' checked' : ''}> ${l.replace('their', 'my')}</label>`).join('')}</div>
+        <div class="row one" style="margin-top:14px"><div><label for="mf-note">Notes for the Founders' Council (optional)</label><textarea id="mf-note" rows="2" maxlength="1000">${esc(offers.note)}</textarea></div></div>
+        <button class="btn btn-glass small" type="submit">Save changes</button>
+        ${approved ? '<p class="hint">Your listing for members, with your areas and how many mentees you take, is under <a href="#mentorship">Mentorship</a>. You can add, edit or pause it there.</p>' : ''}
+      </form></div>`;
+
     root.innerHTML = `
       ${!LIVE ? '<div class="notice">Demo mode: this member lives only in this browser. Verify the application in the <a href="../council/#/members">Founders\' console</a> (sign in as the Treasurer).</div>' : ''}
       <div class="dash-head">
@@ -975,7 +1053,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         <button class="btn btn-glass small" id="out">Sign out</button>
       </div>
       <div class="dash">
-        <div>${statusPanel}${card}${payPanel}${receiptsPanel}${profilePanel}</div>
+        <div>${statusPanel}${card}${payPanel}${mentorPanel}${receiptsPanel}${profilePanel}</div>
         <div>${invitePanel}${vwPanel}${ballotsPanel}</div>
       </div>`;
 
@@ -1020,6 +1098,12 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (btn) btn.addEventListener('click', () => saveCardImage(m, qr, approved, paid, isFounder));
     })().catch(err => console.warn('card qr', err));
 
+    const mform = $('#mform');
+    if (mform) mform.addEventListener('submit', async e => {
+      e.preventDefault();
+      const next = { ...offers, ...Object.fromEntries(R.MENTOR_QUESTIONS.map(([k]) => [k, mform.elements[k].checked])), note: $('#mf-note').value.trim() || null };
+      try { await API.update(m, { mentor_form: next }); toast('Saved'); render(); } catch (err) { fail(err); }
+    });
     const af = $('#appeal-form');
     if (af) af.addEventListener('submit', async e => {
       e.preventDefault();

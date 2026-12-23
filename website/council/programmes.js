@@ -24,7 +24,7 @@
     const order = { pending: 0, approved: 1, paused: 2 };
     ms.sort((a, b) => order[a.status] - order[b.status]);
     view().innerHTML = `
-      <p class="lead" style="margin-top:-6px">Members offer to mentor in My ROAR. Approve each mentor before they are listed. Members see a mentor's email only after the mentor accepts their request.</p>
+      <p class="lead" style="margin-top:-6px">Members offer to mentor in My ROAR. Approve each mentor before they are listed. Senior radiation oncologists who register as Mentors and agree to mentor residents are listed as soon as their registration is approved on the Members page. Members see a mentor's email only after the mentor accepts their request.</p>
       <div class="grid k4" style="margin-bottom:20px">
         <div class="kpi glass"><div class="n">${ms.filter(m => m.status === 'pending').length}</div><div class="l">Waiting for approval</div></div>
         <div class="kpi glass"><div class="n">${ms.filter(m => m.status === 'approved').length}</div><div class="l">Listed mentors</div></div>

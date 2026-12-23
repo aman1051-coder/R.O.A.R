@@ -293,7 +293,7 @@
     const opt = (id, label, opts) => `<label>${label}<select id="${id}"><option value="">All</option>${opts.map(o => Array.isArray(o) ? `<option value="${esc(o[0])}">${esc(o[1])}</option>` : `<option>${esc(o)}</option>`).join('')}</select></label>`;
     view().innerHTML = `<p class="lead" style="margin-top:-6px">Write to a group of members. Emails go out through the email outbox once the email service is switched on. Founders' sign-in addresses can't receive email.</p>
       <form class="panel glass" id="bk-form"><div class="toolbar">${opt('bk-status', 'Status', [['approved', 'Approved'], ['lapsed', 'Lapsed'], ['submitted', 'Applied, not yet verified']]).replace('<option value="">All</option>', '')}
-        ${opt('bk-cat', 'Category', Object.entries(R.CATEGORY_LABEL || {}))}${opt('bk-plan', 'Plan', [['annual', 'Annual'], ['lifetime', 'Lifetime'], ['founding', 'Founding']])}${opt('bk-state', 'State', R.STATES || [])}</div>
+        ${opt('bk-cat', 'Category', Object.entries(R.CATEGORY_LABEL || {}))}${opt('bk-plan', 'Plan', [['annual', 'Annual'], ['lifetime', 'Lifetime'], ['founding', 'Founding'], ['mentor', 'Mentor']])}${opt('bk-state', 'State', R.STATES || [])}</div>
         <p id="bk-n" class="note">Counting…</p>
         <label for="bk-subj">Subject</label><input id="bk-subj" required minlength="3" maxlength="200">
         <label for="bk-body">Message</label><textarea id="bk-body" required minlength="10" rows="10"></textarea>

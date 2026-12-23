@@ -4,7 +4,7 @@
   const fmt = v => v ? new Date(String(v).length === 10 ? v + 'T00:00:00+05:30' : v).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '';
   const box = document.getElementById('result'), input = document.getElementById('no');
   const isMembership = no => /^ROAR-M\d+-[0-9A-F]{6}$/.test(no);
-  const CAT = { resident: 'Ordinary Member (Resident)', young_ro: 'Ordinary Member (Young Radiation Oncologist)', senior: 'Senior Member', honorary: 'Honorary Member' };
+  const CAT = { resident: 'Ordinary Member (Resident)', young_ro: 'Ordinary Member (Young Radiation Oncologist)', senior: 'Senior Member', honorary: 'Honorary Member', mentor: 'Mentor' };
   async function lookup(no) {
     const cfg = window.ROAR_CONFIG || {};
     const R = window.ROAR_RULES;
@@ -17,7 +17,7 @@
       const s = JSON.parse(localStorage.getItem('roar-council-demo-v3') || 'null') || {};
       const m = (s.members || []).find(x => ['approved', 'lapsed'].includes(x.status) && R && R.demoCertificateNo(x) === no);
       return m ? { type: 'membership', certificate_no: no, name: m.full_name, member_no: m.member_no, category: CAT[m.category] || 'Member', founding: m.plan === 'founding',
-        life: ['lifetime', 'founding'].includes(m.plan), since: m.approved_at || m.created_at, paid_until: m.paid_until, status: m.status, current: m.status === 'approved' && R.isCurrent(m) } : null;
+        life: ['lifetime', 'founding', 'mentor'].includes(m.plan), since: m.approved_at || m.created_at, paid_until: m.paid_until, status: m.status, current: m.status === 'approved' && R.isCurrent(m) } : null;
     }
     if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
       const r = await fetch(cfg.supabaseUrl + '/rest/v1/rpc/verify_certificate', { method: 'POST', headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_no: no }) });

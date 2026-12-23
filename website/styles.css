@@ -1100,6 +1100,9 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 .founding-left b { font-size: 3rem; line-height: 1; color: var(--text); }
 .founding-left span { color: var(--muted); }
 .founding-card .note { margin: 12px 0 0; font-size: .9rem; }
+.founding-card h3 { margin-top: 0; }
+.founding-card p + .btn { margin-top: 16px; }
+.founding-grid .checklist + p { margin-top: 20px; }
 .btn.wide { width: 100%; justify-content: center; }
 .join-founding { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--accent); }
 .join-founding b { color: var(--text); }

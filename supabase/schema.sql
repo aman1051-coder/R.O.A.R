@@ -4998,3 +4998,150 @@ begin
           coalesce(nullif(public.my_email(), ''), 'online payment'));
   return new;
 end $$;
+
+-- ======================================================================================
+-- PART 33: Mentor registration for senior radiation oncologists (2026-12-23)
+--   * Radiation oncologists who completed PG at least 6 years ago register as Mentors, with the same login and
+--     members' area as everyone else. Rs 4,500 once, for life. Mentors don't vote.
+--   * members.mentor_form keeps their answers (mentoring, Community, observerships, classes, research).
+--   * Open or closed separately from the other registrations: settings.mentor_open.
+--   * When a founder approves a Mentor who agreed to mentor residents, they are listed under Mentorship.
+--   Safe to run again.
+-- ======================================================================================
+insert into public.settings (key, value) values ('mentor_open', 'true') on conflict (key) do nothing;
+
+alter table public.members drop constraint if exists members_applying_as_check;
+alter table public.members add  constraint members_applying_as_check check (applying_as in ('resident','post_pg','honorary','mentor'));
+alter table public.members drop constraint if exists members_plan_check;
+alter table public.members add  constraint members_plan_check check (plan in ('annual','lifetime','founding','mentor'));
+alter table public.members drop constraint if exists members_category_check;
+alter table public.members add  constraint members_category_check check (category in ('resident','young_ro','senior','honorary','mentor'));
+alter table public.members add column if not exists mentor_form jsonb
+  check (mentor_form is null or (jsonb_typeof(mentor_form) = 'object' and char_length(mentor_form::text) <= 6000));
+
+create or replace function public.fee_for(p_plan text) returns int
+language sql immutable as $$ select case p_plan when 'annual' then 500 when 'lifetime' then 5000 when 'founding' then 1500 when 'mentor' then 4500 else null end $$;
+
+create or replace function public.mentor_registration_open() returns boolean
+language sql stable security definer set search_path = public as $$ select public.setting_on('mentor_open') $$;
+revoke all on function public.mentor_registration_open() from public;
+grant execute on function public.mentor_registration_open() to anon, authenticated;
+
+create or replace function public.protect_member_fields() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if current_setting('roar.trusted', true) = '1' then return new; end if;   -- set only by record_online_payment()
+  if public.is_founder() then
+    if tg_op = 'UPDATE' and new.status = 'approved' and old.status is distinct from 'approved' then
+      new.approved_at := coalesce(new.approved_at, now());
+      new.reviewed_by := public.my_email();
+      if new.member_no is null then new.member_no := 'ROAR-' || lpad(nextval('public.member_no_seq')::text, 4, '0'); end if;
+    end if;
+    if new.status = 'rejected' and coalesce(trim(new.rejection_reason), '') = '' then
+      raise exception 'A refusal must give reasons (Article 10)';
+    end if;
+    if new.plan = 'founding' and new.status <> 'rejected' and not exists (select 1 from public.founders f where f.email = new.email)
+       and public.founding_taken(new.id) >= 20 then
+      raise exception 'All 20 Founding Member places are taken';
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.user_id := auth.uid();
+    new.email := public.my_email();
+    new.status := 'submitted'; new.category := null; new.member_no := null; new.approved_at := null;
+    new.reviewed_by := null; new.rejection_reason := null; new.paid_until := null; new.payment_ref := null;
+    new.fee_deferred := false; new.clock_pause_months := 0; new.notes := null;
+    if new.applying_as = 'mentor' or new.plan = 'mentor' then   -- Mentors: their own registration
+      if not public.setting_on('mentor_open') then raise exception 'Mentor registration is not open right now'; end if;
+      new.applying_as := 'mentor'; new.plan := 'mentor'; new.fee_deferral_requested := false;
+      if new.pg_completion is null or new.pg_completion > (now() at time zone 'Asia/Kolkata')::date - interval '6 years' then
+        raise exception 'Mentor registration is for radiation oncologists who completed PG at least 6 years ago';
+      end if;
+      if new.proof_path is null then raise exception 'Please upload your degree certificate or medical council registration'; end if;
+      foreach k in array array['mentoring', 'community', 'observership', 'classes', 'research'] loop
+        if new.mentor_form is null or jsonb_typeof(new.mentor_form -> k) is distinct from 'boolean' then
+          raise exception 'Please answer every question about how you would like to help';
+        end if;
+      end loop;
+      return new;
+    end if;
+    new.mentor_form := null;
+    -- Everyone else: open to all once membership opens; before that, Founding Members only, while places last
+    if public.setting_on('membership_open') then
+      if new.plan = 'founding' and public.founding_taken(null) >= 20 then new.plan := 'lifetime'; end if;
+    elsif public.setting_on('founding_open') and public.founding_taken(null) < 20 then
+      new.plan := 'founding';
+    else
+      raise exception 'Membership registration is not open yet';
+    end if;
+    return new;
+  end if;
+
+  -- UPDATE by the member themself
+  new.user_id := old.user_id; new.email := old.email; new.category := old.category; new.member_no := old.member_no;
+  new.approved_at := old.approved_at; new.reviewed_by := old.reviewed_by; new.paid_until := old.paid_until;
+  new.payment_ref := old.payment_ref; new.fee_deferred := old.fee_deferred; new.clock_pause_months := old.clock_pause_months;
+  new.notes := old.notes; new.rejection_reason := old.rejection_reason;
+  if old.status = 'approved' then
+    -- training dates and plan are locked once verified
+    new.pg_start := old.pg_start; new.pg_completion := old.pg_completion; new.plan := old.plan;
+    new.id_card_path := old.id_card_path; new.proof_path := old.proof_path; new.applying_as := old.applying_as;
+    new.status := old.status;
+  elsif old.status = 'rejected' and new.status = 'submitted' then
+    null; -- resubmitting or appealing is allowed
+  else
+    new.status := old.status;
+  end if;
+  if new.plan = 'founding' and old.plan <> 'founding' then new.plan := old.plan; end if;
+  -- nobody can switch themselves between Mentor and the other kinds of membership
+  if (new.plan = 'mentor') <> (old.plan = 'mentor') or (new.applying_as = 'mentor') <> (old.applying_as = 'mentor') then
+    new.plan := old.plan; new.applying_as := old.applying_as;
+  end if;
+  if old.plan <> 'mentor' then new.mentor_form := old.mentor_form; end if;
+  return new;
+end $$;
+
+-- Approved Mentors who agreed to mentor residents appear under Mentorship straight away; they can edit or pause it there
+create or replace function public.list_registered_mentor() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.plan <> 'mentor' or new.status <> 'approved' or old.status = 'approved' or new.user_id is null
+     or not public.is_founder() or coalesce(new.mentor_form ->> 'mentoring', 'false') <> 'true' then return new; end if;
+  insert into public.mentors (user_id, display_name, headline, offers, institution, city, status)
+  values (new.user_id, left(new.full_name, 80), left(coalesce(nullif(trim(new.mentor_form ->> 'designation'), ''), 'Senior radiation oncologist'), 160),
+          array['Career planning'] || case when new.mentor_form ->> 'observership' = 'true' then array['Observership'] else '{}'::text[] end
+                                   || case when new.mentor_form ->> 'research' = 'true' then array['Research'] else '{}'::text[] end,
+          left(new.institution, 200), left(new.city, 80), 'approved')
+  on conflict (user_id) do nothing;
+  return new;
+end $$;
+revoke all on function public.list_registered_mentor() from public, anon, authenticated;
+drop trigger if exists members_list_mentor on public.members;
+create trigger members_list_mentor after update of status on public.members
+  for each row execute function public.list_registered_mentor();
+
+create or replace function public.verify_membership(p_no text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'certificate_no', public.membership_certificate_no(m),
+    'name', m.full_name, 'member_no', m.member_no,
+    'category', case m.category when 'resident' then 'Ordinary Member (Resident)' when 'young_ro' then 'Ordinary Member (Young Radiation Oncologist)'
+                                when 'senior' then 'Senior Member' when 'honorary' then 'Honorary Member' when 'mentor' then 'Mentor' else 'Member' end,
+    'founding', m.plan = 'founding',
+    'life', m.plan in ('lifetime', 'founding', 'mentor'),
+    'since', coalesce(m.approved_at, m.created_at),
+    'paid_until', m.paid_until,
+    'status', m.status,
+    'current', m.status = 'approved' and (m.fee_deferred
+               or exists (select 1 from public.founders f where lower(f.email) = lower(m.email))
+               or (m.plan in ('lifetime', 'founding', 'mentor') and m.payment_ref is not null)
+               or (m.paid_until is not null and m.paid_until >= (now() at time zone 'Asia/Kolkata')::date)))
+  from public.members m
+  where m.member_no is not null and m.status in ('approved', 'lapsed')
+    and public.membership_certificate_no(m) = upper(trim(p_no))
+  limit 1
+$$;
+grant execute on function public.verify_membership(text) to anon, authenticated;

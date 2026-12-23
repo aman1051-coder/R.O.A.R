@@ -137,7 +137,7 @@ window.ROAR_DEMO_SEED = (function () {
   const ballot_votes = [
     { id: id(), election_id: pollClosed, choice: 'Contour Club' },
   ];
-  const settings = [{ key: 'membership_open', value: false }, { key: 'founding_open', value: true }];
+  const settings = [{ key: 'membership_open', value: false }, { key: 'founding_open', value: true }, { key: 'mentor_open', value: true }];
 
   return { founders, tasks, meetings, motions, votes, registrations, institutions, announcements, documents, events, opportunities, resources, messages,
     members, elections, ballot_receipts, ballot_votes, settings, support_requests };

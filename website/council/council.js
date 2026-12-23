@@ -987,7 +987,7 @@
     // ---------------- Members (Article 10 verification) ----------------
     async members() {
       const R = window.ROAR_RULES;
-      const [rows, open, fopen] = await Promise.all([DB.list('members', ['created_at', false]), DB.setting('membership_open'), DB.setting('founding_open')]);
+      const [rows, open, fopen, mopen] = await Promise.all([DB.list('members', ['created_at', false]), DB.setting('membership_open'), DB.setting('founding_open'), DB.setting('mentor_open')]);
       const today = R.todayIST();
       const age = r => Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5);
       const pending = rows.filter(r => r.status === 'submitted' || r.status === 'under_review');
@@ -995,13 +995,14 @@
       const isF = r => founders.some(f => f.email === r.email);
       const founding = rows.filter(r => r.plan === 'founding' && r.status !== 'rejected' && !isF(r)).length;   // the Founders' Council doesn't use a place
       const regState = open ? 'Membership is open to everyone' : fopen && founding < 20 ? 'Founding Member registration is open' : 'Registration is closed';
+      const mentorRows = rows.filter(r => r.plan === 'mentor' && r.status !== 'rejected');
       const voters = rows.filter(r => R.canVote(r, null, { isFounder: isF(r) }).ok);
-      const AS = { resident: 'RO resident', post_pg: 'Young RO', honorary: 'Honorary' };
+      const AS = { resident: 'RO resident', post_pg: 'Young RO', honorary: 'Honorary', mentor: 'Mentor' };
 
       const exportRows = (list, name) => {
-        const cols = ['member_no', 'full_name', 'email', 'phone', 'alt_phone', 'applying_as', 'category', 'institution', 'state', 'pg_start', 'pg_completion', 'vote_from', 'vote_until', 'plan', 'status', 'paid_until', 'payment_ref'];
+        const cols = ['member_no', 'full_name', 'email', 'phone', 'alt_phone', 'applying_as', 'category', 'institution', 'state', 'pg_start', 'pg_completion', 'vote_from', 'vote_until', 'plan', 'status', 'paid_until', 'payment_ref', 'designation', ...R.MENTOR_QUESTIONS.map(([k]) => 'mentor_' + k), 'mentor_note'];
         const cell = v => { let x = String(v ?? ''); if (/^[=+\-@]/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
-        const data = list.map(r => { const w = R.votingWindow(r) || {}; return { ...r, vote_from: w.from, vote_until: w.until }; });
+        const data = list.map(r => { const w = R.votingWindow(r) || {}, f = r.mentor_form || {}; return { ...r, vote_from: w.from, vote_until: w.until, designation: f.designation, mentor_note: f.note, ...Object.fromEntries(R.MENTOR_QUESTIONS.map(([k]) => ['mentor_' + k, r.mentor_form ? (f[k] ? 'Yes' : 'No') : ''])) }; });
         const csv = [cols.join(','), ...data.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
@@ -1011,18 +1012,19 @@
 
       await crudView({
         table: 'members', order: ['created_at', false], eyebrow: 'Part III · verification within 30 days', title: 'Members',
-        intro: 'Check each applicant’s PG college ID card and allotment letter or degree certificate, then approve or refuse. Any member of the Founders’ Council can decide. A refusal must give reasons, and the applicant can appeal to the Executive Council. Until general membership opens, new sign-ups can apply only as one of the 20 Founding Members; the Founders’ Council doesn’t use a place.',
+        intro: 'Check each applicant’s PG college ID card and allotment letter or degree certificate, then approve or refuse. Any member of the Founders’ Council can decide. A refusal must give reasons, and the applicant can appeal to the Executive Council. Until general membership opens, new sign-ups can apply only as one of the 20 Founding Members; the Founders’ Council doesn’t use a place. Senior radiation oncologists register separately as Mentors: check their degree certificate or medical council registration, and their answers below.',
         before: `<div class="grid k4" style="margin-bottom:18px">
           <div class="kpi glass"><div class="n">${pending.length}</div><div class="l">Awaiting verification</div><div class="sub">${overdue.length ? overdue.length + ' past 30 days' : 'none overdue'}</div></div>
           <div class="kpi glass"><div class="n">${rows.filter(r => r.status === 'approved').length}</div><div class="l">Approved members</div><div class="sub">${rows.filter(r => r.status === 'approved' && !isF(r) && !R.isCurrent(r, today)).length} awaiting payment or renewal</div></div>
           <div class="kpi glass"><div class="n">${founding}/20</div><div class="l">Founding Member places</div><div class="sub">${Math.max(0, 20 - founding)} left · ${fopen ? 'registration open' : 'registration closed'}</div></div>
+          <div class="kpi glass"><div class="n">${mentorRows.filter(r => r.status === 'approved').length}</div><div class="l">Registered Mentors</div><div class="sub">${mentorRows.filter(r => r.status !== 'approved').length} waiting · ${mopen ? 'registration open' : 'registration closed'}</div></div>
           <div class="kpi glass"><div class="n">${voters.length}</div><div class="l">On the electoral roll today</div><div class="sub">${regState}</div></div>
         </div>`,
         columns: [
           { key: 'full_name', label: 'Name' },
           { key: 'applying_as', label: 'Applying as', fmt: v => esc(AS[v] || v) },
           { key: 'institution', label: 'Institution' },
-          { key: 'plan', label: 'Plan', fmt: v => esc({ annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding' }[v] || v) },
+          { key: 'plan', label: 'Plan', fmt: v => esc({ annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding', mentor: 'Mentor' }[v] || v) },
           { key: 'status', label: 'Status', fmt: (v, r) => `<span class="pill ${esc(v)}">${esc(R.STATUS_LABEL[v] || v)}</span>`
               + ((v === 'submitted' || v === 'under_review') && age(r) > R.VERIFY_DAYS ? ' <span class="pill blocked">overdue</span>' : '')
               + (r.appeal && v === 'submitted' ? ' <span class="pill">appeal</span>' : '')
@@ -1032,21 +1034,25 @@
         ],
         search: ['full_name', 'email', 'institution', 'state', 'member_no'],
         filters: [{ key: 'status', label: 'status', options: ['submitted', 'under_review', 'approved', 'rejected', 'lapsed'] },
-          { key: 'plan', label: 'plan', options: ['annual', 'lifetime', 'founding'] }],
+          { key: 'plan', label: 'plan', options: ['annual', 'lifetime', 'founding', 'mentor'] }],
         noAdd: true,
         editTitle: r => r.full_name + (r.member_no ? ' · ' + r.member_no : ''),
         info: r => {
           const w = R.votingWindow(r);
           const cat = r.category || R.category(r);
           const v = R.canVote(r, null, { isFounder: isF(r) });
+          const mt = r.plan === 'mentor', mf = r.mentor_form || {};
           return `<dl class="info-kv">
             <dt>Email</dt><dd>${esc(r.email)}</dd>
             <dt>WhatsApp</dt><dd>${esc(r.phone || 'Not given')}${r.alt_phone ? ' · alternate: ' + esc(r.alt_phone) : ''}</dd>
             <dt>Applying as</dt><dd>${esc(AS[r.applying_as])}${r.specialty ? ' · ' + esc(r.specialty) : ''} → <b>${esc(R.CATEGORY_LABEL[cat])}</b></dd>
             <dt>Training</dt><dd>${esc(r.course || '')} · ${esc(r.institution || '')}${r.city ? ', ' + esc(r.city) : ''}${r.state ? ', ' + esc(r.state) : ''}</dd>
-            <dt>PG dates</dt><dd>${fmtDate(r.pg_start) || '—'} to ${r.pg_completion ? fmtDate(r.pg_completion) : 'in progress'}</dd>
-            <dt>Voting window</dt><dd>${w ? `${fmtDate(w.from)} – ${fmtDate(w.until)}${w.estimated ? ' (estimated)' : ''}` : '—'} · ${esc(v.reason)}</dd>
-            <dt>Documents</dt><dd><button type="button" class="btn btn-glass small" data-doc="${esc(r.id_card_path || '')}">PG ID card ↗</button> <button type="button" class="btn btn-glass small" data-doc="${esc(r.proof_path || '')}">Allotment / degree ↗</button></dd>
+            ${mt ? `<dt>Designation</dt><dd>${esc(mf.designation || '—')}</dd>
+            ${R.MENTOR_QUESTIONS.map(([k, , l]) => `<dt>${esc(l)}</dt><dd>${mf[k] ? '<b>Yes</b>' : 'No'}</dd>`).join('')}
+            ${mf.note ? `<dt>Their note</dt><dd>${esc(mf.note)}</dd>` : ''}
+            <dt>PG completed</dt><dd>${fmtDate(r.pg_completion)}</dd>` : `<dt>PG dates</dt><dd>${fmtDate(r.pg_start) || '—'} to ${r.pg_completion ? fmtDate(r.pg_completion) : 'in progress'}</dd>
+            <dt>Voting window</dt><dd>${w ? `${fmtDate(w.from)} – ${fmtDate(w.until)}${w.estimated ? ' (estimated)' : ''}` : '—'} · ${esc(v.reason)}</dd>`}
+            <dt>Documents</dt><dd>${mt && !r.id_card_path ? '' : `<button type="button" class="btn btn-glass small" data-doc="${esc(r.id_card_path || '')}">${mt ? 'Institute ID' : 'PG ID card'} ↗</button> `}<button type="button" class="btn btn-glass small" data-doc="${esc(r.proof_path || '')}">${mt ? 'Degree / registration' : 'Allotment / degree'} ↗</button></dd>
             ${r.fee_deferral_requested ? '<dt>Fee deferral</dt><dd>Requested: stipend unpaid 3+ months (Article 8J)</dd>' : ''}
             ${r.clock_pause_request ? `<dt>Pause request</dt><dd>${esc(r.clock_pause_request)}</dd>` : ''}
             ${r.appeal ? `<dt>Appeal</dt><dd>${esc(r.appeal)}</dd>` : ''}
@@ -1055,8 +1061,8 @@
         },
         fields: [
           { key: 'status', label: 'Decision', type: 'select', options: [['submitted', 'Submitted'], ['under_review', 'Under verification'], ['approved', 'Approve'], ['rejected', 'Refuse (give reasons)'], ['lapsed', 'Lapsed']] },
-          { key: 'category', label: 'Category', type: 'select', options: [['', 'Work out automatically'], ['resident', 'Ordinary – Resident'], ['young_ro', 'Ordinary – Young RO'], ['senior', 'Senior (non-voting)'], ['honorary', 'Honorary (non-voting)']] },
-          { key: 'plan', label: 'Plan', type: 'select', options: [['annual', 'Annual ₹500'], ['lifetime', 'Lifetime ₹5,000'], ['founding', 'Founding Member']] },
+          { key: 'category', label: 'Category', type: 'select', options: [['', 'Work out automatically'], ['resident', 'Ordinary – Resident'], ['young_ro', 'Ordinary – Young RO'], ['senior', 'Senior (non-voting)'], ['honorary', 'Honorary (non-voting)'], ['mentor', 'Mentor (non-voting)']] },
+          { key: 'plan', label: 'Plan', type: 'select', options: [['annual', 'Annual ₹500'], ['lifetime', 'Lifetime ₹5,000'], ['founding', 'Founding Member'], ['mentor', 'Mentor ₹4,500 for life']] },
           { key: 'fee_amount', label: 'Founding Member: amount received (₹)', type: 'number', hint: 'Up to ₹1,500 a month, for up to two years. The receipt shows this amount, so check it each time you record a payment.' },
           { key: 'paid_until', label: 'Paid until (annual plan)', type: 'date' },
           { key: 'payment_ref', label: 'Payment reference (UTR / receipt no.)', hint: 'Each new reference issues a receipt. For monthly payments, replace it with the new one each month.' },
@@ -1075,7 +1081,9 @@
           const amt = v.fee_amount === '' || v.fee_amount == null ? null : +v.fee_amount;
           if (amt !== null && !(Number.isInteger(amt) && amt >= 1 && amt <= R.FOUNDING_FEE_MAX)) return 'The amount received must be a whole number of rupees, up to ₹36,000 (two years).';
           if (v.plan === 'founding' && !isF(r) && v.payment_ref && v.payment_ref !== r.payment_ref && !amt) return 'Enter the amount received, so the receipt is right.';
-          if (v.status === 'approved' && (!r.id_card_path || !r.proof_path)) return 'Both documents are required before approval.';
+          if (v.plan === 'mentor' && r.applying_as !== 'mentor') return 'The Mentor plan is only for people who registered as Mentors.';
+          if (r.applying_as === 'mentor' && v.plan !== 'mentor') return 'This person registered as a Mentor, so keep the Mentor plan.';
+          if (v.status === 'approved' && (!r.proof_path || (r.applying_as !== 'mentor' && !r.id_card_path))) return r.applying_as === 'mentor' ? 'A degree certificate or medical council registration is required before approval.' : 'Both documents are required before approval.';
           return null;
         },
         beforeSave: async (v, r) => {
@@ -1086,9 +1094,18 @@
             v.approved_at = new Date().toISOString(); v.reviewed_by = me.email;
             if (!r.member_no) v.member_no = 'ROAR-' + String((Demo.s.members || []).filter(m => m.member_no).length + 1).padStart(4, '0');
           }
+          if (!LIVE && v.status === 'approved' && r.status !== 'approved' && r.plan === 'mentor' && (r.mentor_form || {}).mentoring) {   // as public.list_registered_mentor() does when live
+            const f = r.mentor_form, ms = Demo.s.mentors = Demo.s.mentors || [], now = new Date().toISOString();
+            if (!ms.some(x => x.user_id === r.email)) ms.push({ user_id: r.email, display_name: r.full_name, headline: f.designation || 'Senior radiation oncologist', areas: [], offers: ['Career planning', ...(f.observership ? ['Observership'] : []), ...(f.research ? ['Research'] : [])],
+              institution: r.institution, city: r.city, capacity: 2, bio: null, status: 'approved', created_at: now, updated_at: now });
+          }
           return v;
         },
         actions: () => [
+          ...(me.is_admin ? [{ label: mopen ? 'Close Mentor registration' : 'Open Mentor registration', onClick: async () => {
+            if (!confirm(mopen ? 'Stop accepting Mentor registrations?' : 'Let senior radiation oncologists register as Mentors on the website?')) return;
+            try { await DB.setSetting('mentor_open', !mopen); toast(mopen ? 'Mentor registration closed' : 'Mentor registration open'); route(); } catch (e) { fail(e); }
+          } }] : []),
           ...(me.is_admin && !open ? [{ label: fopen ? 'Close Founding Member registration' : 'Open Founding Member registration', onClick: async () => {
             if (!confirm(fopen ? 'Stop accepting Founding Member registrations?' : 'Open registration for the 20 Founding Member places? General membership stays closed.')) return;
             try { await DB.setSetting('founding_open', !fopen); toast(fopen ? 'Founding Member registration closed' : 'Founding Member registration open'); route(); } catch (e) { fail(e); }

@@ -449,6 +449,16 @@ Checked with Supabase's security advisors and the approach of current open-sourc
 - **Still to do in the dashboard:** Authentication → Settings → turn on **leaked password protection** (refuses passwords found in known data breaches), if your plan offers it.
 
 
+## Mentor registration (schema PART 33)
+
+Senior radiation oncologists (PG completed at least 6 years ago) register themselves as Mentors, separately from Founding Members:
+- **Link to share:** `https://roarin.org/portal/?join=mentor`. The Membership and Mentorship pages link to it, and the sign-in page has a "Register as a Mentor" tab.
+- **Form:** WhatsApp number, PG completion date, current post, then yes or no to: mentoring junior residents, taking part in Community, observerships at their institute, classes for residents, research advice and collaborations. One document is required (degree certificate or medical council registration); the institute ID is optional.
+- **Approval:** console → Members → filter by plan "mentor". Any founder can approve. Their answers are in the review window and in the CSV export. If they agreed to mentor residents, they are listed under Mentorship as soon as they are approved.
+- **Fee:** Rs 4,500 once, for life. Record the payment reference on the member and the receipt is issued. To change the amount, edit `website/js/rules.js` (`FEES.mentor`, `MENTOR_FEE_TEXT`), the database function `fee_for`, `razorpay-order`, and the Membership and Mentorship pages.
+- **Access:** once approved, the same members' area as everyone else. No vote and no Founders' console.
+- **Open or close it:** console → Members → "Close Mentor registration" (admins only). Mentors don't use the 20 Founding Member places.
+
 ## Member features added December 2026 (schema PART 27)
 
 Already applied to the live database. Everything below is for approved members and founders only; applicants and visitors see nothing.

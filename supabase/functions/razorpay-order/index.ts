@@ -6,7 +6,7 @@
 // The amount always comes from here (never from the browser), matching js/rules.js.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
-const FEES_RUPEES: Record<string, number> = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: the most per month
+const FEES_RUPEES: Record<string, number> = { annual: 500, lifetime: 5000, founding: 1500, mentor: 4500 };   // founding: the most per month
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 
 Deno.serve(async (req) => {
