@@ -215,12 +215,12 @@ Add projects on the console's **Research projects** page. Published projects app
 
 ## Sign-up and password emails (needed before launch)
 
-Supabase's built-in mailer is for testing only: it sends about two emails an hour for the whole project. After that, sign-ups and password resets fail with "email rate limit exceeded". Connect ROAR's own mail service:
-1. Create a [Resend](https://resend.com) account, add the domain `roarin.org`, and add the DNS records it shows at GoDaddy. Wait until Resend shows the domain as verified.
-2. Create a Resend API key.
-3. In Supabase, go to **Authentication → Emails → SMTP Settings**, turn on custom SMTP and enter: sender `noreply@roarin.org`, name `ROAR`, host `smtp.resend.com`, port `465`, username `resend`, password = the API key. Never put the key in the site or in this repository.
-4. In **Authentication → Rate Limits**, raise the hourly email limit (Supabase starts custom SMTP at a low limit).
-5. Test with one new sign-up and one password reset. Keep **"Confirm email"** on.
+Supabase's built-in mailer is for testing only: it sends about two emails an hour for the whole project. After that, sign-ups and password resets fail with "email rate limit exceeded". ROAR therefore sends them from its own GoDaddy mailbox, `noreply@roarin.org` (Professional Email, about 500 emails a day):
+1. In Supabase, go to **Authentication → Emails → SMTP Settings** and turn on custom SMTP: sender `noreply@roarin.org`, name `ROAR`, host `smtpout.secureserver.net`, port `465`, username `noreply@roarin.org`, password = the mailbox password. Never put the password in the site or in this repository.
+2. In **Authentication → Rate Limits**, set the hourly email limit (Supabase starts custom SMTP at 30 an hour).
+3. Test with one new sign-up and one password reset. Keep **"Confirm email"** on.
+
+If the mailbox password is changed at GoDaddy, change it in Supabase too, or sign-ups and password resets stop working. The mail records at GoDaddy (MX, SPF, DMARC) must stay as they are.
 
 ## Email notifications (switch on when ready)
 
