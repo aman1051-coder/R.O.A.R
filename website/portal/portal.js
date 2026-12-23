@@ -512,11 +512,24 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (mode === 'signin' && email && !email.includes('@')) return founderSignIn(email, pass, msg);   // founders: username or Founder ID
         if (mode === 'signin' && !pass) return msg('Enter your password.', 'err');
         if (mode === 'signin') { await API.signIn(email, pass); return afterSignIn(); }
-        if (mode === 'signup') { await API.signUp($('#a-name').value.trim(), email, pass); return msg('Check your inbox and click the link to confirm your email, then sign in.', 'ok'); }
+        if (mode === 'signup') {
+          await API.signUp($('#a-name').value.trim(), email, pass);
+          ev.target.querySelector('[type=submit]').disabled = true;   // a second press would only use up another email
+          return msg(`We've sent a link to ${email}. Click it to confirm your email, then sign in here. If it hasn't arrived in a few minutes, look in your spam folder.`, 'ok');
+        }
         if (mode === 'reset') { await API.reset(email); return msg('If that email has an account, a reset link is on its way.', 'ok'); }
         if (mode === 'newpass') { await API.setPassword(pass); history.replaceState(null, '', location.pathname); toast('Password saved'); return render(); }
-      } catch (e) { msg(e.message, 'err'); }
+      } catch (e) { msg(authError(e), 'err'); }
     });
+  }
+
+  // Supabase's email limits, in plain words
+  function authError(e) {
+    if (e.code !== 'over_email_send_rate_limit' && !/email rate limit/i.test(e.message || '')) return e.message;
+    const wait = (e.message.match(/after (\d+) seconds?/) || [])[1];
+    return wait
+      ? `We've just emailed that address. Look in your inbox and spam folder. You can ask for another email in ${wait} seconds.`
+      : "We can't send any more emails for the moment, so this didn't go through. Please try again in about an hour.";
   }
 
   // Founders: username or Founder ID. First sign-in (or after the Chairman resets it): choose a password.

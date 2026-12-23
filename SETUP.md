@@ -213,6 +213,15 @@ Members can also log other learning (conferences, courses, webinars) in their CM
 
 Add projects on the console's **Research projects** page. Published projects appear on `/research.html`, where signed-in members can express interest; the console lists who is interested in each project.
 
+## Sign-up and password emails (needed before launch)
+
+Supabase's built-in mailer is for testing only: it sends about two emails an hour for the whole project. After that, sign-ups and password resets fail with "email rate limit exceeded". Connect ROAR's own mail service:
+1. Create a [Resend](https://resend.com) account, add the domain `roarin.org`, and add the DNS records it shows at GoDaddy. Wait until Resend shows the domain as verified.
+2. Create a Resend API key.
+3. In Supabase, go to **Authentication → Emails → SMTP Settings**, turn on custom SMTP and enter: sender `noreply@roarin.org`, name `ROAR`, host `smtp.resend.com`, port `465`, username `resend`, password = the API key. Never put the key in the site or in this repository.
+4. In **Authentication → Rate Limits**, raise the hourly email limit (Supabase starts custom SMTP at a low limit).
+5. Test with one new sign-up and one password reset. Keep **"Confirm email"** on.
+
 ## Email notifications (switch on when ready)
 
 Job alerts and mentorship emails are already **queued** in the database (console → **Email outbox**). Members choose what they receive in My ROAR → Settings. Nothing is sent until ROAR connects an email service:
