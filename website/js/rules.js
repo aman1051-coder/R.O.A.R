@@ -1,7 +1,10 @@
 // ROAR membership rules from the constitution, in one place.
 // The database (supabase/schema.sql) enforces the same rules; keep the two in step.
 window.ROAR_RULES = (function () {
-  const FEES = { annual: 500, lifetime: 5000, founding: 1000 };
+  const FEES = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: per month
+  const FOUNDING_YEAR_FEE = 18000;    // founding: when paid for the year
+  const FOUNDING_FEE_TEXT = '₹1,500 a month, or ₹18,000 for the year';
+  const feeFor = m => m.plan === 'founding' && m.fee_period === 'yearly' ? FOUNDING_YEAR_FEE : FEES[m.plan] || 0;
   const FOUNDING_LIMIT = 20;          // Article 9
   const MAX_PAUSE_MONTHS = 24;        // Article 11: pause on the 6-year clock
   const PG_YEARS_ESTIMATE = 3;        // MD/DNB length, used until the completion date is known
@@ -53,7 +56,7 @@ window.ROAR_RULES = (function () {
     resident: 'Ordinary – Resident', young_ro: 'Ordinary – Young Radiation Oncologist',
     senior: 'Senior Member (non-voting)', honorary: 'Honorary Member (non-voting)',
   };
-  const PLAN_LABEL = { annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding Member' };   // no amounts on the site while fees may change
+  const PLAN_LABEL = { annual: 'Annual', lifetime: 'Lifetime', founding: 'Founding Member' };   // annual and lifetime amounts stay off the site until they are announced
   const STATUS_LABEL = { submitted: 'Submitted', under_review: 'Under verification', approved: 'Approved', rejected: 'Not approved', lapsed: 'Lapsed' };
 
   function isCurrent(m, today = todayIST()) {
@@ -107,6 +110,6 @@ window.ROAR_RULES = (function () {
   const digestReminderFrom = sendOn => addMonths(sendOn, -1);
   const digestLabel = sendOn => new Date(sendOn + 'T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-  return { STATES, FEES, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
+  return { STATES, FEES, FOUNDING_FEE_TEXT, feeFor, FOUNDING_LIMIT, MAX_PAUSE_MONTHS, VERIFY_DAYS, addMonths, fyEnd, votingWindow, category, isCurrent, canVote, todayIST, CATEGORY_LABEL, PLAN_LABEL, STATUS_LABEL,
     demoCertificateNo, DIGEST_MONTHS, nextDigest, digestReminderFrom, digestLabel };
 })();

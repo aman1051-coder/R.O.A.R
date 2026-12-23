@@ -1055,9 +1055,10 @@
         fields: [
           { key: 'status', label: 'Decision', type: 'select', options: [['submitted', 'Submitted'], ['under_review', 'Under verification'], ['approved', 'Approve'], ['rejected', 'Refuse (give reasons)'], ['lapsed', 'Lapsed']] },
           { key: 'category', label: 'Category', type: 'select', options: [['', 'Work out automatically'], ['resident', 'Ordinary – Resident'], ['young_ro', 'Ordinary – Young RO'], ['senior', 'Senior (non-voting)'], ['honorary', 'Honorary (non-voting)']] },
-          { key: 'plan', label: 'Plan', type: 'select', options: [['annual', 'Annual ₹500'], ['lifetime', 'Lifetime ₹5,000'], ['founding', 'Founding ₹1,000']] },
+          { key: 'plan', label: 'Plan', type: 'select', options: [['annual', 'Annual ₹500'], ['lifetime', 'Lifetime ₹5,000'], ['founding', 'Founding Member']] },
+          { key: 'fee_period', label: 'Founding Member pays', type: 'select', options: [['monthly', 'Monthly: ₹1,500'], ['yearly', 'For the year: ₹18,000']], hint: 'Set this before you record the payment. The receipt uses this amount.' },
           { key: 'paid_until', label: 'Paid until (annual plan)', type: 'date' },
-          { key: 'payment_ref', label: 'Payment reference (UTR / receipt no.)' },
+          { key: 'payment_ref', label: 'Payment reference (UTR / receipt no.)', hint: 'Each new reference issues a receipt. For monthly payments, replace it with the new one each month.' },
           { key: 'clock_pause_months', label: 'Approved clock pause (months, max 24)', type: 'number' },
           { key: 'pg_start', label: 'PG start date', type: 'date' },
           { key: 'pg_completion', label: 'PG completion date', type: 'date', hint: 'Add it when the member qualifies; it fixes their voting window.' },

@@ -231,7 +231,7 @@
         joined_in_period: ap.filter(m => inP(m.approved_at)).length, renewals_due_30d: ap.filter(m => m.plan === 'annual' && m.paid_until >= t && m.paid_until <= in30).length },
       by_state: group(ap, 'state'), by_category: group(ap, 'category'),
       by_month: ap.filter(m => inP(m.approved_at)).reduce((o, m) => (o[m.approved_at.slice(0, 7)] = (o[m.approved_at.slice(0, 7)] || 0) + 1, o), {}),
-      fees_inr: ap.filter(m => m.payment_ref && !m.fee_deferred && inP(m.approved_at)).reduce((n, m) => n + ((R.FEES || {})[m.plan] || 0), 0),
+      fees_inr: ap.filter(m => m.payment_ref && !m.fee_deferred && inP(m.approved_at)).reduce((n, m) => n + R.feeFor(m), 0),
       academy: { active_members: new Set((s.academy_activity || []).map(a => a.user_id)).size, answers: (s.academy_activity || []).reduce((n, a) => n + (a.answers || 0), 0), notes: 0 },
       events: { roar_events: (s.events || []).filter(e => e.published && e.roar_event && inP(e.starts_on)).length, listed: (s.events || []).filter(e => e.published && inP(e.starts_on)).length },
       attendance: (s.attendance || []).length, recordings_completed: (s.recording_views || []).filter(v => inP(v.completed_at)).length,

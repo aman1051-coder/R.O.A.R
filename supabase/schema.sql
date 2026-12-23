@@ -4899,3 +4899,39 @@ language sql stable security definer set search_path = public as $$
   limit 1
 $$;
 grant execute on function public.verify_membership(text) to anon, authenticated;
+
+-- ======================================================================================
+-- PART 30: Founding Member fee: Rs 1,500 a month, or Rs 18,000 for the year (2026-12-23)
+--   * Founding Membership is still for life; only the fee changes.
+--   * members.fee_period: how a Founding Member pays. Only founders can set it. Receipts use it.
+--   Safe to run again.
+-- ======================================================================================
+alter table public.members add column if not exists fee_period text not null default 'monthly' check (fee_period in ('monthly', 'yearly'));
+
+create or replace function public.fee_for(p_plan text) returns int
+language sql immutable as $$ select case p_plan when 'annual' then 500 when 'lifetime' then 5000 when 'founding' then 1500 else null end $$;
+
+create or replace function public.protect_fee_period() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_founder() then return new; end if;
+  new.fee_period := case when tg_op = 'UPDATE' then old.fee_period else 'monthly' end;
+  return new;
+end $$;
+revoke all on function public.protect_fee_period() from public, anon, authenticated;
+drop trigger if exists members_protect_fee_period on public.members;
+create trigger members_protect_fee_period before insert or update on public.members
+  for each row execute function public.protect_fee_period();
+
+create or replace function public.issue_receipt() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.payment_ref is null or new.payment_ref is not distinct from old.payment_ref or new.fee_deferred then return new; end if;
+  insert into public.receipts (receipt_no, member_id, user_id, name, member_no, plan, amount_inr, period_until, payment_ref, issued_by)
+  values ('ROAR-R-' || to_char(now() at time zone 'Asia/Kolkata', 'YYYY') || '-' || lpad(nextval('public.receipt_no_seq')::text, 4, '0'),
+          new.id, new.user_id, new.full_name, new.member_no, new.plan,
+          case when new.plan = 'founding' and new.fee_period = 'yearly' then 18000 else coalesce(public.fee_for(new.plan), 0) end,
+          case when new.plan = 'annual' then new.paid_until else null end, new.payment_ref,
+          coalesce(nullif(public.my_email(), ''), 'online payment'));
+  return new;
+end $$;

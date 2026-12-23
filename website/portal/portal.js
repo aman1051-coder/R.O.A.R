@@ -135,7 +135,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         // Demo: one receipt for the payment the Treasurer recorded
         if (!m.payment_ref || m.fee_deferred) return [];
         return [{ receipt_no: 'ROAR-R-' + (m.approved_at || m.created_at).slice(0, 4) + '-0001', name: m.full_name, member_no: m.member_no, plan: m.plan,
-          amount_inr: (R.FEES || {})[m.plan] || 0, period_until: m.plan === 'annual' ? m.paid_until : null, payment_ref: m.payment_ref, issued_at: m.approved_at || m.created_at }];
+          amount_inr: R.feeFor(m), period_until: m.plan === 'annual' ? m.paid_until : null, payment_ref: m.payment_ref, issued_at: m.approved_at || m.created_at }];
       }
       const { data, error } = await sb.from('receipts').select('*').order('issued_at', { ascending: false });
       if (error) throw error;
@@ -647,14 +647,14 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         <label class="drop"><b>PG allotment letter or degree certificate</b><input type="file" id="w-proof" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">${files.proof ? `<div class="file-ok">✓ ${esc(files.proof.name)}</div>` : ''}</label>`,
       () => `<h2>Plan &amp; declarations</h2>
         ${foundingOnly ? `<div class="choice-grid one">
-          <label class="choice-card"><input type="radio" name="w-plan" value="founding" checked><b>Founding Member</b><span>${left} of 20 places left. Lifetime membership, recognised permanently as one of ROAR's first 20 members.</span></label>
+          <label class="choice-card"><input type="radio" name="w-plan" value="founding" checked><b>Founding Member</b><span>${left} of 20 places left. Lifetime membership, recognised permanently as one of ROAR's first 20 members. ${R.FOUNDING_FEE_TEXT}.</span></label>
         </div>
         <p class="muted" style="margin:10px 0 0">Annual and lifetime membership open later, once ROAR is registered.</p>` : `<div class="choice-grid">
           <label class="choice-card"><input type="radio" name="w-plan" value="annual"${d.plan === 'annual' ? ' checked' : ''}><b>Annual</b><span>Renew each year.</span></label>
           <label class="choice-card"><input type="radio" name="w-plan" value="lifetime"${d.plan === 'lifetime' ? ' checked' : ''}><b>Lifetime</b><span>Pay once, member for life.</span></label>
-          <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently.` : 'All 20 places are taken.'}</span></label>
+          <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently. ${R.FOUNDING_FEE_TEXT}.` : 'All 20 places are taken.'}</span></label>
         </div>`}
-        <div class="notice">You don't pay now. After verification, the Treasurer will send the fee and payment details. Your membership starts once payment is received.</div>
+        <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. Your membership starts once payment is received.</div>
         ${isHon ? '' : `<div class="check"><input type="checkbox" id="w-defer"${d.fee_deferral_requested ? ' checked' : ''}><label for="w-defer">My stipend has been unpaid or delayed for 3 months or more. I'd like to join free with the fee deferred (Article 8J).</label></div>`}
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
         <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's <a href="../terms.html" target="_blank">terms of use, community guidelines and code of conduct</a> (Article 39).</label></div>
@@ -871,7 +871,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     </div>` : `<div class="panel glass">
       <h2>Membership &amp; payment</h2>
       <dl class="kv"><dt>Plan</dt><dd>${esc(R.PLAN_LABEL[m.plan])}</dd>
-        <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : 'Paid for life') : 'Awaiting payment'}</dd></dl>
+        ${m.plan === 'founding' ? `<dt>Term</dt><dd>For life</dd><dt>Fee</dt><dd>${R.FOUNDING_FEE_TEXT}</dd>` : ''}
+        <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : m.plan === 'founding' ? 'Payment recorded. See your receipts' : 'Paid for life') : 'Awaiting payment'}</dd></dl>
       ${!paid && !m.fee_deferred && approved && LIVE && cfg.payments && cfg.payments.razorpayKeyId
         ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
         : !paid && !m.fee_deferred ? `<div class="notice" style="margin-top:14px">The Treasurer will email you payment details. Quote your member number <b>${esc(m.member_no)}</b> with your payment.</div>` : ''}
