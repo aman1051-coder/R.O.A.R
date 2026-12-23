@@ -6,8 +6,7 @@
 // The amount always comes from here (never from the browser), matching js/rules.js.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
-const FEES_RUPEES: Record<string, number> = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: per month
-const FOUNDING_YEAR_RUPEES = 18000;
+const FEES_RUPEES: Record<string, number> = { annual: 500, lifetime: 5000, founding: 1500 };   // founding: the most per month
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 
 Deno.serve(async (req) => {
@@ -19,9 +18,9 @@ Deno.serve(async (req) => {
   const userDb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
   const { data: { user } } = await userDb.auth.getUser();
   if (!user) return Response.json({ error: 'Sign in first.' }, { status: 401, headers: cors });
-  const { data: member } = await userDb.from('members').select('id, plan, fee_period, status, payment_ref, paid_until').eq('user_id', user.id).maybeSingle();
+  const { data: member } = await userDb.from('members').select('id, plan, fee_amount, status, payment_ref, paid_until').eq('user_id', user.id).maybeSingle();
   if (!member || member.status !== 'approved') return Response.json({ error: 'Your membership must be approved before you pay.' }, { status: 400, headers: cors });
-  const amount = (member.plan === 'founding' && member.fee_period === 'yearly' ? FOUNDING_YEAR_RUPEES : FEES_RUPEES[member.plan] ?? 0) * 100;
+  const amount = ((member.plan === 'founding' && member.fee_amount) || FEES_RUPEES[member.plan] || 0) * 100;
   if (!amount) return Response.json({ error: 'Unknown plan.' }, { status: 400, headers: cors });
 
   const res = await fetch('https://api.razorpay.com/v1/orders', {

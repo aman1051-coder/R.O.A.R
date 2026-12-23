@@ -244,7 +244,7 @@ Members can pay their fee by UPI, card or net banking through Razorpay. This nee
 4. In Razorpay, go to **Settings → Webhooks** and add the webhook function's address, with the event `payment.captured` and the same secret.
 5. Put the public Key ID in `website/js/config.js` as `payments: { razorpayKeyId: 'rzp_live_…' }`.
 
-The fee is always worked out on the server from the member's plan: annual ₹500, lifetime ₹5,000, founding ₹1,500 a month for the first year or ₹18,000 in one payment (the member's `fee_period`), and nothing after that. Before switching online payment on, add a way for Founding Members to pay again each month: the button currently disappears after the first payment. Once a payment is confirmed, the member's payment reference is recorded, and annual members are marked paid until 31 March.
+The fee is always worked out on the server from the member's plan: annual ₹500, lifetime ₹5,000, founding the member's `fee_amount` (set by the Treasurer; ₹1,500 if empty). Before switching online payment on, add a way for Founding Members to pay again each month: the button currently disappears after the first payment. Once a payment is confirmed, the member's payment reference is recorded, and annual members are marked paid until 31 March.
 
 ## Education, Careers, Welfare and Community pages
 
@@ -420,7 +420,7 @@ ROAR has no free accounts. Every login is either an approved member's or a found
 ## Founding Member registration (schema PART 22)
 
 ROAR opens registration in two stages:
-1. **Founding Members first.** 20 places, on top of the nine Founders' Council members (who don't use a place). While general membership is closed, anyone who signs up can apply only as a Founding Member (membership for life; the fee is for the first year only: ₹1,500 a month for 12 months, or ₹18,000 in one payment). The database enforces this and refuses the 21st application; refusing an application frees its place.
+1. **Founding Members first.** 20 places, on top of the nine Founders' Council members (who don't use a place). While general membership is closed, anyone who signs up can apply only as a Founding Member (membership for life; the fee is up to ₹1,500 a month, for up to two years, depending on ROAR's funding; the Treasurer enters the amount received with each payment reference, and the receipt shows it). The database enforces this and refuses the 21st application; refusing an application frees its place.
 2. **General membership later** (annual and lifetime), shown as "coming soon" on the site until then.
 
 - **Approvals:** any member of the Founders' Council can approve or refuse in the console → Members. A refusal needs reasons.

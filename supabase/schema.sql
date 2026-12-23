@@ -4966,3 +4966,35 @@ revoke all on function public.require_member_phone() from public, anon, authenti
 drop trigger if exists members_require_phone on public.members;
 create trigger members_require_phone before insert or update on public.members
   for each row execute function public.require_member_phone();
+
+-- ======================================================================================
+-- PART 32: Founding Member fee: up to Rs 1,500 a month, for up to two years, depending on ROAR's funding (2026-12-23)
+--   * members.fee_amount: the rupees received with the current payment reference. Only founders can set it.
+--     Receipts show it. If it is empty, a Founding Member's receipt says Rs 1,500.
+--   * members.fee_period (PART 30) is no longer used.
+--   Safe to run again.
+-- ======================================================================================
+alter table public.members add column if not exists fee_amount int check (fee_amount between 1 and 36000);
+
+create or replace function public.protect_fee_period() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_founder() then return new; end if;
+  new.fee_period := case when tg_op = 'UPDATE' then old.fee_period else 'monthly' end;
+  new.fee_amount := case when tg_op = 'UPDATE' then old.fee_amount else null end;
+  return new;
+end $$;
+revoke all on function public.protect_fee_period() from public, anon, authenticated;
+
+create or replace function public.issue_receipt() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.payment_ref is null or new.payment_ref is not distinct from old.payment_ref or new.fee_deferred then return new; end if;
+  insert into public.receipts (receipt_no, member_id, user_id, name, member_no, plan, amount_inr, period_until, payment_ref, issued_by)
+  values ('ROAR-R-' || to_char(now() at time zone 'Asia/Kolkata', 'YYYY') || '-' || lpad(nextval('public.receipt_no_seq')::text, 4, '0'),
+          new.id, new.user_id, new.full_name, new.member_no, new.plan,
+          case when new.plan = 'founding' then coalesce(new.fee_amount, public.fee_for('founding')) else coalesce(public.fee_for(new.plan), 0) end,
+          case when new.plan = 'annual' then new.paid_until else null end, new.payment_ref,
+          coalesce(nullif(public.my_email(), ''), 'online payment'));
+  return new;
+end $$;

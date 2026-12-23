@@ -1057,9 +1057,9 @@
           { key: 'status', label: 'Decision', type: 'select', options: [['submitted', 'Submitted'], ['under_review', 'Under verification'], ['approved', 'Approve'], ['rejected', 'Refuse (give reasons)'], ['lapsed', 'Lapsed']] },
           { key: 'category', label: 'Category', type: 'select', options: [['', 'Work out automatically'], ['resident', 'Ordinary – Resident'], ['young_ro', 'Ordinary – Young RO'], ['senior', 'Senior (non-voting)'], ['honorary', 'Honorary (non-voting)']] },
           { key: 'plan', label: 'Plan', type: 'select', options: [['annual', 'Annual ₹500'], ['lifetime', 'Lifetime ₹5,000'], ['founding', 'Founding Member']] },
-          { key: 'fee_period', label: 'Founding Member pays', type: 'select', options: [['monthly', 'Monthly for 12 months: ₹1,500'], ['yearly', 'First year in one payment: ₹18,000']], hint: 'Set this before you record the payment. The receipt uses this amount.' },
+          { key: 'fee_amount', label: 'Founding Member: amount received (₹)', type: 'number', hint: 'Up to ₹1,500 a month, for up to two years. The receipt shows this amount, so check it each time you record a payment.' },
           { key: 'paid_until', label: 'Paid until (annual plan)', type: 'date' },
-          { key: 'payment_ref', label: 'Payment reference (UTR / receipt no.)', hint: 'Each new reference issues a receipt. For monthly payments, replace it with the new one each month, for 12 months.' },
+          { key: 'payment_ref', label: 'Payment reference (UTR / receipt no.)', hint: 'Each new reference issues a receipt. For monthly payments, replace it with the new one each month.' },
           { key: 'clock_pause_months', label: 'Approved clock pause (months, max 24)', type: 'number' },
           { key: 'pg_start', label: 'PG start date', type: 'date' },
           { key: 'pg_completion', label: 'PG completion date', type: 'date', hint: 'Add it when the member qualifies; it fixes their voting window.' },
@@ -1072,11 +1072,15 @@
           const pause = +v.clock_pause_months || 0;
           if (pause < 0 || pause > 24) return 'The clock pause can be at most 24 months in total.';
           if (v.plan === 'founding' && r.plan !== 'founding' && !isF(r) && founding >= 20) return 'All 20 Founding Member places are taken.';
+          const amt = v.fee_amount === '' || v.fee_amount == null ? null : +v.fee_amount;
+          if (amt !== null && !(Number.isInteger(amt) && amt >= 1 && amt <= R.FOUNDING_FEE_MAX)) return 'The amount received must be a whole number of rupees, up to ₹36,000 (two years).';
+          if (v.plan === 'founding' && !isF(r) && v.payment_ref && v.payment_ref !== r.payment_ref && !amt) return 'Enter the amount received, so the receipt is right.';
           if (v.status === 'approved' && (!r.id_card_path || !r.proof_path)) return 'Both documents are required before approval.';
           return null;
         },
         beforeSave: async (v, r) => {
           v.clock_pause_months = +v.clock_pause_months || 0;
+          v.fee_amount = +v.fee_amount || null;
           if (!v.category) v.category = R.category({ applying_as: r.applying_as, pg_completion: v.pg_completion || r.pg_completion });
           if (!LIVE && v.status === 'approved' && r.status !== 'approved') {   // the database trigger does this when live
             v.approved_at = new Date().toISOString(); v.reviewed_by = me.email;

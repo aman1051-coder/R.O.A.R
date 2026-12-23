@@ -38,7 +38,7 @@ window.ROAR_DEMO_SEED = (function () {
     task('Apply for 12A and 80G registration', 'after-registration', 'Treasurer & Memberships'),
     task('Register the domain name', 'after-registration', 'Social Media & Surveys'),
     task('Open online membership with document verification', 'after-registration', 'Treasurer & Memberships'),
-    task('Enrol the first 20 Founding Members at Rs 1,500 a month for the first year, or Rs 18,000 in one payment', 'after-registration', 'Treasurer & Memberships'),
+    task('Enrol the first 20 Founding Members at up to Rs 1,500 a month, for up to two years', 'after-registration', 'Treasurer & Memberships'),
     task('Circulate the first national survey', 'after-registration', 'Social Media & Surveys'),
     task('Open the grievance cell and Education Standards Desk', 'after-registration', 'Grievances & Legalities'),
     task('Run the first national election under Part VI', 'year-2', 'General Secretary'),
