@@ -16,6 +16,17 @@ window.ROAR_CONFIG = {
   founderUsernames: ['akash.bellige', 'aman.gupta', 'kratika.bhatia', 'shriya.dhingra', 'deepika.sharma', 'arshida.p', 'arsheya.gupta', 'honey.sharma', 'abhishek.bhadri']
 };
 
+// How members raise a welfare concern: by text or phone call. Fill in the number here once (with the country code,
+// e.g. '+91 98765 43210') and every page shows Call and Text buttons. While it is empty, people are asked to email for it.
+window.ROAR_CONFIG.concernsPhone = '';
+window.ROAR_CONCERNS = () => {
+  const shown = window.ROAR_CONFIG.concernsPhone, num = shown.replace(/[^+\d]/g, '');
+  const mail = 'rising.oncologistsalliance@gmail.com';
+  return `<p style="margin:0 0 12px">ROAR is taking concerns by text and phone call. You and your institution are never named without your written consent. Please leave out patient details.</p>`
+    + (num ? `<div style="display:flex;flex-wrap:wrap;gap:10px"><a class="btn btn-primary small" href="tel:${num}">Call ${shown}</a><a class="btn btn-glass small" href="sms:${num}">Send a text</a></div>`
+      : `<p style="margin:0">Email <a href="mailto:${mail}?subject=Please%20call%20me">${mail}</a> with your phone number, and we will text or call you. You don't need to describe the problem in the email.</p>`);
+};
+
 // Demo mode (sample data kept in the browser) runs only on your own computer, or on the hosted site
 // when someone opens a page with ?demo in the address, e.g. https://…/council/?demo
 // Ordinary visitors to the public site never see the demo console or portal.
