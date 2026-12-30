@@ -5231,9 +5231,9 @@ revoke all on public.email_templates from anon;
 revoke insert, delete on public.email_templates from authenticated;
 insert into public.email_templates (key, subject, body) values
  ('welcome', 'Your ROAR membership is approved',
-  E'Dear {name},\n\nYour application has been approved. Welcome to ROAR, the Rising Oncologists'' Alliance in Radiation Oncology.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/) with the email address and password you registered with. Your membership card, the Academy and the Community are open to you now.\n\nThe Treasurer will send you the payment details separately.\n\nRegards,\nFounders'' Council, ROAR'),
+  E'Dear {name},\n\nYour application has been approved. Welcome to ROAR, the Rising Oncologists'' Alliance in Radiation Oncology.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/) with the email address and password you registered with. Your membership card, the Academy and the Community are open to you now.\n\nPayment details will be sent to you separately.\n\nRegards,\nFounders'' Council, ROAR'),
  ('welcome_mentor', 'Your registration as a ROAR Mentor is approved',
-  E'Dear {name},\n\nYour registration as a Mentor has been approved. Thank you for giving your time to residents and young radiation oncologists.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/) with the email address and password you registered with. The whole members'' area is open to you, and residents can now find you in the Mentor directory.\n\nThe Treasurer will send you the payment details separately.\n\nRegards,\nFounders'' Council, ROAR')
+  E'Dear {name},\n\nYour registration as a Mentor has been approved. Thank you for giving your time to residents and young radiation oncologists.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/) with the email address and password you registered with. The whole members'' area is open to you, and residents can now find you in the Mentor directory.\n\nPayment details will be sent to you separately.\n\nRegards,\nFounders'' Council, ROAR')
 on conflict (key) do nothing;
 
 create or replace function public.email_templates_stamp() returns trigger

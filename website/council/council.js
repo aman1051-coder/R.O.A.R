@@ -1101,7 +1101,7 @@
         const hi = `Dear ${/^dr\b/i.test(r.full_name) ? r.full_name : 'Dr. ' + r.full_name},`;
         const site = 'https://roarin.org/portal/';
         const text = kind === 'approve'
-          ? `${hi}\n\nYour ROAR application has been approved. Welcome!\n\nYour member number is ${r.member_no}. Sign in at ${site} to open your membership card, the Academy and the Community.\n\nThe Treasurer will send you the payment details separately.\n\nRegards,\nFounders' Council, ROAR`
+          ? `${hi}\n\nYour ROAR application has been approved. Welcome!\n\nYour member number is ${r.member_no}. Sign in at ${site} to open your membership card, the Academy and the Community.\n\nPayment details will be sent to you separately.\n\nRegards,\nFounders' Council, ROAR`
           : `${hi}\n\nThank you for applying to ROAR. We could not approve your application for this reason:\n\n${r.rejection_reason}\n\nYou can sign in at ${site} to correct it and apply again, or to appeal.\n\nRegards,\nFounders' Council, ROAR`;
         let ph = String(r.phone || '').replace(/\D/g, '').replace(/^0+/, ''); if (ph.length === 10) ph = '91' + ph;
         const subject = kind === 'approve' ? 'Your ROAR membership is approved' : 'Your ROAR application';
