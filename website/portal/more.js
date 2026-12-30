@@ -233,7 +233,7 @@
           ${st && st !== 'cancelled' ? `<button class="btn btn-glass small" type="button" data-rsvp="${esc(e.id)}" data-st="cancelled">Can't come</button>` : ''}
           ${st === 'going' && r.token && e.format !== 'Online' ? `<button class="btn btn-glass small" type="button" data-ticket="${esc(e.id)}">My ticket</button>` : ''}
           ${e.url ? `<a class="btn btn-glass small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details</a>` : ''}</div>
-        ${r && r.checked_in_at ? '<p class="x-small" style="margin:8px 0 0"><b>Checked in.</b> Your certificate is in My ROAR → Learning.</p>' : ''}</div>`;
+        ${r && r.checked_in_at ? '<p class="x-small" style="margin:8px 0 0"><b>Checked in.</b> Your certificate is in My ROAR → Learn → Sessions and CME.</p>' : ''}</div>`;
     });
     page('learning', 'events', head('Learning', 'Events', 'Tell us you are coming. For sessions in person you get a ticket with a QR code: a founder scans it at the door, which issues your attendance certificate and CME hours. Online sessions are joined from this page, and the check-in code shown at the end gives you the same certificate.') +
       (rows.length ? `<div class="x-grid">${rows.join('')}</div>` : '<div class="panel glass"><p style="margin:0">No upcoming events yet.</p></div>'));
@@ -449,10 +449,11 @@
   }
 
   // ================================================================= Terms, and the welcome tour
+  let asking = null;
   async function ensureTerms(c) {
     ctx = c; uid = c.LIVE ? c.sess.id : c.sess.email; D = D || (c.LIVE ? live(c.sb) : demo());
     try { if (await D.termsAccepted(TERMS_VERSION)) return true; } catch (e) { return true; }   // never lock anyone out because of a network problem
-    return new Promise(resolve => {
+    return asking = asking || new Promise(resolve => {   // one pop-up, even if the page changes behind it
       const d = document.createElement('dialog');
       d.className = 'tk-dialog terms-dialog';
       d.innerHTML = `<form method="dialog" class="tk" style="text-align:left"><p class="eyebrow" style="margin:0">ROAR</p><h2>Terms of use and community guidelines</h2>
@@ -467,21 +468,20 @@
       d.querySelector('form').addEventListener('submit', async e => {
         e.preventDefault();
         if (!d.querySelector('#tm-ok').checked) return;
-        try { await D.acceptTerms(TERMS_VERSION); d.close(); d.remove(); resolve(true); } catch (err) { ctx.fail(err); }
+        try { await D.acceptTerms(TERMS_VERSION); d.close(); d.remove(); asking = null; resolve(true); } catch (err) { ctx.fail(err); }
       });
       d.showModal();
     });
   }
   const TOUR = [
-    ['home', 'Home', 'Your home: what\'s new, your next steps, and shortcuts to everything.'],
-    ['community', 'Community', 'Posts, questions, groups, the member directory and private messages. Turn on notifications here too.'],
-    ['academy', 'Academy', 'Study notes, practice questions, flashcards, mock papers and clinical tools.'],
-    ['learning', 'Learning', 'Recordings, journal club, case of the week, events with tickets, and your CME log.'],
-    ['careers', 'Careers', 'Fellowships by country, an application tracker, conference deadlines, research partners and the stipend index.'],
-    ['welfare', 'Welfare', 'Raise a concern, the monthly check-in and peer listeners. Help is confidential.'],
+    ['home', 'Home', "Today's study session, the case of the week, your deadlines and what's new in Community."],
+    ['community', 'Community', 'Questions, cases, groups and the member directory. Messages and notifications are at the top of every page.'],
+    ['learn', 'Learn', 'Study notes, practice questions, sessions with CME, recordings and clinical tools.'],
+    ['careers', 'Careers', 'Fellowships by country, openings, your applications, mentorship and research partners.'],
+    ['support', 'Support', 'Raise a concern, talk to a peer listener, or do the monthly check-in. Help is confidential.'],
   ];
-  // The menu item for an area: the one in the main bar, or on phones the one in the row under the logo
-  const menuItem = key => [...document.querySelectorAll(`.site-header [data-nav="${key}"]`)].find(a => a.getClientRects().length);
+  // The menu item for a place: in the menu on the left, in the main bar, or on phones in the row under the logo
+  const menuItem = key => [...document.querySelectorAll(`.rail [data-nav="${key}"], .site-header [data-nav="${key}"]`)].find(a => a.getClientRects().length);
   function tour(c, force) {
     ctx = c;
     const key = 'roar-tour-' + (c.LIVE ? c.sess.id : c.sess.email);
@@ -540,5 +540,14 @@
   // Publications for the CV builder
   async function myPublications(c) { ctx = c; uid = c.LIVE ? c.sess.id : c.sess.email; D = D || (c.LIVE ? live(c.sb) : demo()); return D.pubs(); }
 
-  window.ROAR_MORE = { view, handles, ensureTerms, tour, myPublications, TERMS_VERSION };
+  // For the home page: the case open for votes, and the conference deadlines ahead
+  async function today_(c) {
+    ctx = c; uid = c.LIVE ? c.sess.id : c.sess.email; D = D || (c.LIVE ? live(c.sb) : demo());
+    const [list, conf, fol] = await Promise.all([D.cases().catch(() => []), D.conferences().catch(() => []), D.follows().catch(() => new Set())]);
+    const t = today(), names = [['abstract_deadline', 'Abstracts'], ['late_deadline', 'Late-breaking abstracts'], ['grant_deadline', 'Travel grants']];
+    const due = conf.flatMap(x => names.filter(([k]) => x[k] && x[k] >= t).map(([k, what]) => ({ date: x[k], title: x.name, what, follow: fol.has(x.id), href: '#careers/conferences' })));
+    return { open: list.find(x => x.open) || null, vote: async (id, i) => { await D.vote(id, i, ''); return (await D.cases()).find(x => x.id === id); }, due: due.sort((a, b) => b.follow - a.follow || a.date.localeCompare(b.date)) };
+  }
+
+  window.ROAR_MORE = { today: today_, view, handles, ensureTerms, tour, myPublications, TERMS_VERSION };
 })();

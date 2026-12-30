@@ -369,9 +369,9 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
   }));
 
   // Pre-select the contact topic from ?topic=
-  const topicSel = $('form[name="contact"] select[name="topic"]');
   const wanted = new URLSearchParams(location.search).get('topic');
-  if (topicSel && wanted) [...topicSel.options].forEach(o => { if (o.value === wanted) o.selected = true; });
+  const topicBtn = wanted && [...document.querySelectorAll('form[name="contact"] [name="topic"]')].find(o => o.value === wanted);
+  if (topicBtn) topicBtn.checked = true;
 
   // Voting window calculator on the membership page (rules in js/rules.js)
   const calcStart = $('#calc-start');

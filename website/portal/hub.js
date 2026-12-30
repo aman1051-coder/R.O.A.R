@@ -47,9 +47,8 @@
       contacts: async id => { const { data } = await sb.rpc('mentorship_contacts', { p_request: id }); return data; },
       prefs: () => one(sb.from('alert_prefs').select('*').eq('user_id', uid).maybeSingle()),
       savePrefs: r => one(sb.from('alert_prefs').upsert({ ...r, user_id: uid, updated_at: new Date().toISOString() })),
-      posts: async () => { const [rows, bl] = await Promise.all([get(sb.from('posts').select('id, title, body, kind, created_at, author_id, author:profiles!posts_author_id_fkey(display_name, avatar_path), n:comments!comments_post_id_fkey(count)').eq('hidden', false).order('created_at', { ascending: false }).limit(12)), get(sb.from('user_blocks').select('blocked_id'))]); const no = new Set(bl.map(b => b.blocked_id)); return rows.filter(p => !no.has(p.author_id)).slice(0, 3); },
+      posts: async () => { const [rows, bl] = await Promise.all([get(sb.from('posts').select('id, title, body, kind, created_at, author_id, accepted_comment_id, author:profiles!posts_author_id_fkey(display_name, avatar_path), n:comments!comments_post_id_fkey(count)').eq('hidden', false).order('created_at', { ascending: false }).limit(12)), get(sb.from('user_blocks').select('blocked_id'))]); const no = new Set(bl.map(b => b.blocked_id)); return rows.filter(p => !no.has(p.author_id)).slice(0, 3); },
       photos: async paths => { const { data } = await sb.storage.from('community').createSignedUrls(paths, 3600); return Object.fromEntries((data || []).filter(d => d.signedUrl).map(d => [d.path, d.signedUrl])); },
-      unread: async () => { const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false); return count || 0; },
       setPassword: async pw => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; },
       digests: () => get(sb.from('digests').select('id, send_on, title, intro, body, status, queued_at').order('send_on', { ascending: false }).limit(12)),
       start: async () => {
@@ -117,7 +116,6 @@
       prefs: async () => S().alert_prefs.find(p => p.user_id === uid) || null,
       savePrefs: async r => { const s = S(); s.alert_prefs = s.alert_prefs.filter(p => p.user_id !== uid); s.alert_prefs.push({ ...r, user_id: uid }); save(); },
       posts: async () => { const c = S().community || {}; return [...(c.posts || [])].filter(p => !p.hidden).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 3).map(p => ({ ...p, author: (c.profiles || []).find(x => x.id === p.author_id), n: [{ count: (c.comments || []).filter(x => x.post_id === p.id).length }] })); },
-      unread: async () => ((S().community || {}).notifications || []).filter(n => n.user_id === uid && !n.read).length,
       setPassword: async () => { throw new Error('Demo mode: passwords are not stored.'); },
       digests: async () => {
         const all = (ctx.Demo.s.digests || []).slice().sort((a, b) => b.send_on.localeCompare(a.send_on));
@@ -158,8 +156,8 @@
   // ---------------------------------------------------------------- Home
   async function home() {
     root().innerHTML = '<div class="card empty-state">Loading your dashboard…</div>';
-    const [member, events, opps, att, entries, out, inn, mine, unread, st, prefs, digests, posts] = await Promise.all([
-      D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(), D.unread().catch(() => 0),
+    const [member, events, opps, att, entries, out, inn, mine, st, prefs, digests, posts] = await Promise.all([
+      D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(),
       D.start().catch(() => ({})), D.prefs().catch(() => null), D.digests().catch(() => []), D.posts().catch(() => [])]);
     const R = window.ROAR_RULES;
     const name = (member && member.full_name) || (JSON.parse(localStorage.getItem('roar-me') || '{}').name) || '';
@@ -207,67 +205,94 @@
     const ago = d => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 10080 ? `${Math.round(m / 1440)} d ago` : ctx.fmt(d); };
     const plain = s => String(s || '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
     const ini = n => String(n || '?').replace(/^dr\.?\s+/i, '').split(/\s+/).slice(0, 2).map(w => (w[0] || '').toUpperCase()).join('');
-    const communityPanel = `<section class="panel glass hub-com" aria-labelledby="hub-com-h">
-        <div class="hub-h"><h2 id="hub-com-h">Community</h2><a class="btn btn-primary small" href="#community">Open Community</a></div>
-        ${posts.length ? `<div class="hub-posts">${posts.map(p => `<a class="hub-post" href="#community/p/${esc(p.id)}">
-            <span class="cm-av sm" aria-hidden="true">${p.author && p.author.avatar_path ? `<img alt="" data-photo="${esc(p.author.avatar_path)}" data-ini="${esc(ini(p.author.display_name))}">` : esc(ini(p.author && p.author.display_name))}</span>
-            <span><small>${esc(p.author ? p.author.display_name : 'ROAR member')} · ${ago(p.created_at)}</small><b>${esc(plain(p.title || p.body).slice(0, 110))}</b>
-            <small>${p.n && p.n[0] && p.n[0].count ? `${p.n[0].count} ${p.n[0].count === 1 ? 'comment' : 'comments'}` : 'Be the first to comment'}</small></span></a>`).join('')}</div>`
-          : '<p style="margin:0 0 12px">Ask a question, share a case or an article, and hear from residents and consultants across India.</p>'}
-        <nav class="hub-links" aria-label="Community"><a href="#community/notifications">Notifications${unread ? ` <b class="tab-badge">${unread > 99 ? '99+' : unread}</b>` : ''}</a><a href="#community/messages">Messages</a><a href="#community/groups">Interest groups</a><a href="#community/ama">Ask an expert</a><a href="#community/directory">Member directory</a></nav>
-      </section>`;
-    const tile = (label, value, sub, href, cta) => `<a class="hub-tile glass" href="${href}"><span class="hub-tile-l">${label}</span><b>${value}</b><span class="hub-tile-s">${sub}</span><span class="hub-tile-cta">${cta} →</span></a>`;
-    root().innerHTML = `
-      ${head('My ROAR', name ? `Welcome, ${esc(name.replace(/^Dr\.?\s+/i, 'Dr. ').split(' ').slice(0, 2).join(' '))}` : 'Welcome to My ROAR')}
-      ${communityPanel}
-      <div class="hub-tiles">
-        ${tile('Membership', esc(memLine), member && member.paid_until ? `Paid until ${ctx.fmt(member.paid_until)}` : ctx.isFounder ? "Founders' Council" : member ? esc(R && R.PLAN_LABEL ? R.PLAN_LABEL[member.plan] || '' : '') : 'Join to vote and access all programmes', memLink, memCta)}
-        ${tile(`CME in ${year()}`, `${num(hours)} h`, `${att.length} certificate${att.length === 1 ? '' : 's'} · ${entries.length} logged`, '#learning', 'Learning record')}
-        ${tile('Mentorship', pendingIn ? `${pendingIn} waiting` : openOut ? `${openOut} active` : mine ? (mine.status === 'approved' ? 'Mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'Find a mentor', pendingIn ? 'Requests waiting for your reply' : openOut ? 'Your mentorship requests' : 'One-to-one help from experienced colleagues', '#mentorship', pendingIn ? 'Reply' : 'Open')}
-        ${tile('Academy', 'Study library', 'Notes, practice questions and tools', '#academy', 'Open the Academy')}
-      </div>
+    const hour = new Date(Date.now() + 5.5 * 36e5).getUTCHours();
+    const hello = `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}`;
+    const first = name.replace(/^Dr\.?\s+/i, '').split(' ')[0];
+    const when = (d, title, text, href, extra) => { const x = new Date(d + 'T00:00:00+05:30'), tz = { timeZone: 'Asia/Kolkata' };
+      return `<li class="hm-date"><span class="hm-day"><b>${x.toLocaleDateString('en-IN', { day: 'numeric', ...tz })}</b><small>${x.toLocaleDateString('en-IN', { month: 'short', ...tz })}</small></span>
+        <span class="hm-what">${href ? `<a href="${href}">${esc(title)}</a>` : `<b>${esc(title)}</b>`}<small>${text}</small>${extra || ''}</span></li>`; };
+    const KIND = { question: ['Question', ''], case: ['Case', ' tag-amber'], article: ['Article', ''], news: ['News', ''] };
+    const postRow = p => { const n = (p.n && p.n[0] && p.n[0].count) || 0, ans = p.kind === 'question' && p.accepted_comment_id;
+      return `<a class="hub-post" href="#community/p/${esc(p.id)}">
+        <span class="cm-av sm" aria-hidden="true">${p.author && p.author.avatar_path ? `<img alt="" data-photo="${esc(p.author.avatar_path)}" data-ini="${esc(ini(p.author.display_name))}">` : esc(ini(p.author && p.author.display_name))}</span>
+        <span class="hm-post"><b>${esc(plain(p.title || p.body).slice(0, 110))}</b>
+          <small>${esc(p.author ? p.author.display_name : 'ROAR member')}, ${ago(p.created_at)}. ${n ? `${n} ${p.kind === 'question' ? (n === 1 ? 'answer' : 'answers') : (n === 1 ? 'comment' : 'comments')}` : p.kind === 'question' ? 'No answer yet' : 'No comments yet'}</small></span>
+        ${ans ? tag('Answered', 'tag-ok') : KIND[p.kind] ? `<span class="tag${KIND[p.kind][1]}">${KIND[p.kind][0]}</span>` : ''}</a>`; };
+    const inboxBtn = (k, label, d) => `<button type="button" class="hm-inbox" data-panel="${k}" aria-haspopup="dialog" aria-expanded="false">
+        <span class="hm-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><b class="hdr-n" hidden></b></span>
+        <span><b>${label}</b><small data-say>Nothing new</small></span></button>`;
+
+    // Today's study session, from the summary the Academy keeps in this browser
+    let S = null; try { S = JSON.parse(localStorage.getItem('roar-study-' + uid) || 'null'); } catch (e) { }
+    const left = S && S.exam ? Math.ceil((Date.parse(S.exam.date) - Date.parse(today)) / 864e5) : null;
+    const did = S && S.day === today && S.did ? S.did : { notes: 0, answers: 0 };
+    const nNotes = S ? Math.min(6, S.perDay || 2) : 0, studied = S && did.notes >= nNotes && did.answers >= S.goal;
+    const study = S && S.next.length ? `<section class="hm-study" aria-labelledby="hm-study-h">
+        <div class="hm-study-top"><div><p>${studied ? 'Done for today' : S.going ? "Today's study session: carry on with" : "Today's study session"}</p>
+          <h2 id="hm-study-h">${esc(S.next[0].title)}</h2>
+          <p>${esc(S.next[0].subject)}. ${nNotes} ${nNotes === 1 ? 'note' : 'notes'} and ${S.goal} questions${did.notes || did.answers ? `; ${did.notes} ${did.notes === 1 ? 'note' : 'notes'} and ${did.answers} ${did.answers === 1 ? 'question' : 'questions'} done today` : ''}</p></div>
+          <div class="hm-study-go"><a class="btn hm-start" href="#academy/n/${esc(S.next[0].key)}">${studied ? 'Read ahead' : S.going ? 'Continue reading' : 'Start session'}</a><a class="hm-q" href="#academy/quiz${S.due ? '/due' : ''}">${S.due ? `${S.due} questions to review` : 'Practise questions'}</a></div></div>
+        <div class="hm-track" role="progressbar" aria-valuemin="0" aria-valuemax="${S.total}" aria-valuenow="${S.read}" aria-label="Notes read"><i style="width:${Math.max(1, Math.round(S.read / S.total * 100))}%"></i></div>
+        <p class="hm-study-foot"><span>${S.read} of ${S.total} notes read${S.streak > 1 ? `. ${S.streak} days in a row` : ''}</span><a href="#academy/plan">${left !== null && left >= 0 ? `${esc(S.exam.name)}, ${ctx.fmt(S.exam.date)}` : 'Set your exam date'}</a></p></section>`
+      : `<section class="hm-study" aria-labelledby="hm-study-h"><div class="hm-study-top"><div><p>ROAR Academy</p><h2 id="hm-study-h">Plan your study</h2><p>Open the library once and your next note, your questions and your progress show here every day.</p></div>
+          <div class="hm-study-go"><a class="btn hm-start" href="#academy">Open the library</a><a class="hm-q" href="#academy/plan">Set your exam date</a></div></div></section>`;
+
+    root().innerHTML = `<div class="hm">
+      <header class="hm-top"><div><h1>${first ? `${hello}, Dr. ${esc(first)}` : hello}</h1><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</p></div>
+        <div class="hm-inboxes">${inboxBtn('messages', 'Messages', 'M4 6h16v12H4zM4 7l8 6 8-6')}${inboxBtn('notifications', 'Notifications', 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4')}</div></header>
+      ${ctx.isFounder ? `<a class="hm-council" href="../council/"><b>Founders' Council</b><span id="hm-council-n">Applications, votes and messages waiting for you</span><em>Open</em></a>${digestNote}` : ''}
+      ${study}
       ${startPanel}
-      <div class="dash">
-        <div>
-          <div class="panel glass"><h2>Coming up</h2>
-            ${next.length ? next.map(e => `<div class="hub-row"><div class="mz-date"><b>${esc(new Date(e.starts_on + 'T00:00:00+05:30').getDate())}</b><span>${esc(new Date(e.starts_on + 'T00:00:00+05:30').toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' }))}</span></div>
-              <div><div class="meta-row">${tag(e.kind || 'Event')}${e.roar_event ? tag('ROAR', 'tag-roar') : ''}${e.cme_hours ? tag(num(e.cme_hours) + ' CME h', 'tag-quiet') : ''}</div><b>${esc(e.title)}</b><div class="when">${ctx.fmt(e.starts_on)}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''}${e.city ? ' · ' + esc(e.city) : ''}</div>${e.platform && e.starts_at ? '<a class="more" href="#learning/events">Join online →</a>' : ''}</div></div>`).join('') : '<p class="muted" style="margin:0">Nothing scheduled yet.</p>'}
-            <p style="margin:12px 0 0"><a class="more" href="../events.html">All events →</a></p>
-          </div>
-          <div class="panel glass"><h2>New openings</h2>
-            ${fresh.length ? fresh.map(o => `<div class="hub-row"><div><div class="meta-row">${tag(o.kind)}${o.deadline ? tag('Apply by ' + ctx.fmt(o.deadline), 'tag-quiet') : ''}</div><b>${safeUrl(o.url) ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)} ↗</a>` : esc(o.title)}</b><div class="when">${[o.organisation, o.location].filter(Boolean).map(esc).join(' · ')}</div></div></div>`).join('') : '<p class="muted" style="margin:0">No open positions right now.</p>'}
-            <p style="margin:12px 0 0"><a class="more" href="#careers">Careers →</a> · <a class="more" href="#settings">Get job alerts →</a></p>
-          </div>
-        </div>
-        <div>
-          <div class="panel glass"><h2>Quick actions</h2>
-            <div class="hub-actions">
-              <a href="#academy" class="hub-act"><b>Study in the Academy</b><span>Notes, quiz and teaching tools</span></a>
-              <a href="#learning" class="hub-act"><b>Check in to a session</b><span>Get your certificate</span></a>
-              <a href="#learning/log" class="hub-act"><b>Log CME</b><span>Add a course or conference</span></a>
-              <a href="#mentorship" class="hub-act"><b>Find a mentor</b><span>CV, fellowships, exams</span></a>
-              <a href="#careers" class="hub-act"><b>Ask for career help</b><span>One-to-one guidance</span></a>
-              <a href="#welfare" class="hub-act"><b>Raise a concern</b><span>In confidence</span></a>
-              <a href="#learning/cases" class="hub-act"><b>Case of the week</b><span>Vote, then see the expert view</span></a>
-              <a href="#academy/cards" class="hub-act"><b>Flashcards</b><span>Today's revision cards</span></a>
-              <a href="#careers/conferences" class="hub-act"><b>Conference deadlines</b><span>Follow and get reminders</span></a>
-              <a href="#careers/research" class="hub-act"><b>Find research partners</b><span>Post or join a study idea</span></a>
-              <a href="#welfare/checkin" class="hub-act"><b>Monthly check-in</b><span>Two anonymous questions</span></a>
-              <a href="#home/year" class="hub-act"><b>Your year with ROAR</b><span>Your activity, as an image to share</span></a>
-              <a href="#home" class="hub-act" id="hub-tour"><b>Take the tour again</b><span>A one-minute guide to My ROAR</span></a>
-            </div>
-          </div>
-          ${digestPanel}
-          ${ctx.isFounder ? `<div class="panel glass"><h2>Founders' Council</h2>${digestNote}<p style="margin:0 0 12px">Manage members, events, mentors, research projects and more.</p><a class="btn btn-primary small" href="../council/">Open the Founders' console</a></div>` : ''}
-          <div class="panel glass"><h2>Settings</h2><p style="margin:0 0 12px">Choose which emails you get, including job alerts.</p><a class="btn btn-glass small" href="#settings">Notification settings</a></div>
-        </div>
+      <div class="hm-cols"><div>
+        <section aria-labelledby="hm-com"><div class="hub-h"><h2 id="hm-com">New in Community</h2><a href="#community">Open Community</a></div>
+          <div class="hub-com">${posts.length ? `<div class="hub-posts">${posts.map(postRow).join('')}</div>` : '<p>Ask a question, share a case or an article, and hear from residents and consultants across India.</p>'}</div></section>
+        <section class="hm-case" id="hm-case" hidden></section>
+        <section aria-labelledby="hm-open"><div class="hub-h"><h2 id="hm-open">New openings</h2><a href="#careers">All openings</a></div>
+          ${fresh.length ? `<ul class="hm-list">${fresh.map(o => `<li><div>${safeUrl(o.url) ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a>` : `<b>${esc(o.title)}</b>`}<small>${[o.organisation, o.location].filter(Boolean).map(esc).join(', ')}${o.deadline ? `. Apply by ${ctx.fmt(o.deadline)}` : ''}</small></div>${tag(o.kind)}</li>`).join('')}</ul>` : '<p class="muted">No open positions right now. <a href="#settings">Get an email when one is posted</a>.</p>'}</section>
+        ${digestPanel ? digestPanel.replace('panel glass ', '') : ''}
+      </div><div>
+        <section id="hm-due" aria-labelledby="hm-due-h"><div class="hub-h"><h2 id="hm-due-h">Deadlines</h2></div><p class="muted">Checking your deadlines…</p></section>
+        ${pendingIn ? `<section class="hm-wait"><h2>Waiting for your reply</h2><p><b>${pendingIn} ${pendingIn === 1 ? 'resident has' : 'residents have'} asked you to be their mentor.</b></p><a class="btn btn-glass small" href="#mentorship">Reply</a></section>` : ''}
+        <section aria-labelledby="hm-up"><div class="hub-h"><h2 id="hm-up">Coming up</h2><a href="#learning/calendar">Calendar</a></div>
+          ${next.length ? `<ul class="hm-list">${next.map(e => when(e.starts_on, e.title, `${esc(e.kind || 'Event')}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''}${e.city ? ', ' + esc(e.city) : ''}${e.cme_hours ? `. ${num(e.cme_hours)} CME ${+e.cme_hours === 1 ? 'hour' : 'hours'}` : ''}`, '#learning/events')).join('')}</ul>` : '<p class="muted">Nothing scheduled yet.</p>'}</section>
+        <section aria-labelledby="hm-rec"><div class="hub-h"><h2 id="hm-rec">Your record</h2></div>
+          <dl class="hm-rec">
+            <div><dt>Membership</dt><dd>${esc(memLine)}</dd><a href="${memLink}">${memCta}</a></div>
+            <div><dt>CME in ${year()}</dt><dd>${num(hours)} ${hours === 1 ? 'hour' : 'hours'}, ${att.length} ${att.length === 1 ? 'certificate' : 'certificates'}</dd><a href="#learning">Open</a></div>
+            <div><dt>Mentorship</dt><dd>${openOut ? `${openOut} active ${openOut === 1 ? 'request' : 'requests'}` : mine ? (mine.status === 'approved' ? 'You are mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'No mentor yet'}</dd><a href="#mentorship">${openOut || mine ? 'Open' : 'Find a mentor'}</a></div>
+          </dl></section>
+      </div></div>
+      <nav class="hm-more" aria-label="Shortcuts"><a href="#learning">Check in to a session</a><a href="#learning/log">Log CME</a><a href="#welfare/checkin">Monthly check-in</a><a href="#careers">Ask for career help</a><a href="#home/year">Your year with ROAR</a><a href="#settings">Settings</a><button type="button" id="hub-tour">Take the tour again</button></nav>
       </div>`;
+    document.dispatchEvent(new CustomEvent('roar:nav'));   // puts the counts on the two buttons
+
+    // Deadlines and the case of the week arrive a moment later, so the page never waits for them
+    const M = window.ROAR_MORE, X = window.ROAR_EXTRAS;
+    Promise.all([M ? M.today(ctx).catch(() => null) : null, X && X.dueApps ? X.dueApps(ctx).catch(() => []) : []]).then(([m, apps]) => {
+      const box = $('#hm-due'); if (!box) return;
+      const conf = ((m && m.due) || []).filter(d => d.follow || Date.parse(d.date) - Date.now() < 45 * 864e5).slice(0, 3);
+      const all = [...apps.map(a => ({ date: a.date, html: when(a.date, a.title, `${a.done} of ${a.of} steps done${a.next ? `. Next: ${esc(a.next)}` : ''}`, a.href, `<span class="hm-bar"><i style="width:${a.of ? Math.round(a.done / a.of * 100) : 0}%"></i></span>`) })), ...conf.map(d => ({ date: d.date, html: when(d.date, d.title, d.what, d.href) }))].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+      box.querySelector('p').outerHTML = all.length ? `<ul class="hm-list">${all.map(x => x.html).join('')}</ul>` : '<p class="muted">Nothing due. <a href="#careers/conferences">Follow a conference</a> or <a href="#careers/fellowships">track a fellowship</a> and its dates appear here.</p>';
+      if (m && m.open) drawCase(m.open, m.vote);
+    });
+    function drawCase(c, vote) {
+      const box = $('#hm-case'); if (!box) return;
+      const total = (c.votes || []).reduce((a, b) => a + b, 0), voted = c.my_choice != null;
+      box.hidden = false;
+      box.innerHTML = `<p class="hm-case-k">Case of the week${c.site ? ', ' + esc(c.site) : ''}</p><h2>${esc(c.title)}</h2><p>${esc(c.question)}</p>
+        <div class="hm-opts" role="group" aria-label="Your answer">${c.options.map((o, i) => { const p = voted && c.votes && total ? Math.round(100 * c.votes[i] / total) : null;
+          return `<button type="button" data-i="${i}" aria-pressed="${i === c.my_choice}"><span>${esc(o)}</span>${p !== null ? `<b>${p}%</b>` : ''}</button>`; }).join('')}</div>
+        <p class="hm-case-f"><span>${voted ? `${total} ${total === 1 ? 'vote' : 'votes'}. You can change yours until ${ctx.fmt(c.closes_at)}.` : `Vote to see how others answered. The expert view opens on ${ctx.fmt(c.closes_at)}.`}</span><a href="#learning/case/${esc(c.id)}">Read the case</a></p>`;
+      box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', async () => {
+        box.querySelectorAll('[data-i]').forEach(x => { x.disabled = true; });
+        try { drawCase(await vote(c.id, +b.dataset.i), vote); } catch (err) { ctx.fail(err); drawCase(c, vote); }
+      }));
+    }
     const pics = [...root().querySelectorAll('.hub-com img[data-photo]')];
     if (pics.length) (D.photos ? D.photos([...new Set(pics.map(i => i.dataset.photo))]) : Promise.resolve({})).catch(() => ({})).then(m => pics.forEach(i => { if (m[i.dataset.photo]) i.src = m[i.dataset.photo]; else i.replaceWith(i.dataset.ini); }));
     const hb = $('#start-hide');
     if (hb) hb.addEventListener('click', () => { localStorage.setItem(hideKey, '1'); const p = hb.closest('.hub-start'); if (p) p.remove(); });
-    const tg = $('#hub-tour');
-    if (tg) tg.addEventListener('click', e => { e.preventDefault(); if (window.ROAR_MORE) window.ROAR_MORE.tour(ctx, true); });
+    $('#hub-tour').addEventListener('click', () => { if (window.ROAR_MORE) window.ROAR_MORE.tour(ctx, true); });
   }
 
   // ---------------------------------------------------------------- Learning: check-in, certificates, CME log, library
@@ -369,7 +394,7 @@
     const others = mentors.filter(m => m.user_id !== uid);
     const ST = { pending: 'Waiting for reply', accepted: 'Accepted', declined: 'Declined', closed: 'Closed', withdrawn: 'Withdrawn' };
     const list = others.filter(m => (!mentorFilter.area || (m.areas || []).includes(mentorFilter.area)) && (!mentorFilter.offer || (m.offers || []).includes(mentorFilter.offer)));
-    root().innerHTML = `
+    root().innerHTML = window.ROAR_EXTRAS.frame('mentorship', '', `
       ${head('My ROAR', 'Mentorship', 'One-to-one help from experienced colleagues: CVs, fellowships, exams, research and careers. Every mentor is approved by the Founders\' Council.')}
       ${inn.length || mine ? `<div class="panel glass"><div class="hub-h"><h2>Mentoring others</h2>${mine ? `<span class="pill ${esc(mine.status)}">${esc({ pending: 'Awaiting approval', approved: 'Listed', paused: 'Paused' }[mine.status])}</span>` : ''}</div>
         ${inn.length ? inn.map(r => `<div class="hub-req" data-req="${esc(r.id)}"><div><div class="meta-row">${tag(r.topic)}<span class="pill ${esc(r.status)}">${esc(ST[r.status])}</span></div>
@@ -404,7 +429,7 @@
           ${mine && mine.status !== 'pending' ? `<div><label for="mt-status">Taking new requests?</label><select id="mt-status"><option value="approved"${mine.status === 'approved' ? ' selected' : ''}>Yes</option><option value="paused"${mine.status === 'paused' ? ' selected' : ''}>Pause for now</option></select></div>` : '<div></div>'}</div>
         <div class="row one"><div><label for="mt-bio">About you</label><textarea id="mt-bio" maxlength="1200" rows="3" placeholder="Your experience, and what kind of help you enjoy giving.">${esc(mine && mine.bio || '')}</textarea></div></div>
         <button class="btn btn-primary" type="submit">${mine ? 'Save' : 'Offer to mentor'}</button><p class="msg" id="mt-msg" role="status"></p>
-      </form>`;
+      </form>`);
     $('#mf-area').addEventListener('change', e => { mentorFilter.area = e.target.value; mentorship(); });
     $('#mf-offer').addEventListener('change', e => { mentorFilter.offer = e.target.value; mentorship(); });
     root().querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => askDialog(others.find(m => m.user_id === b.dataset.ask))));

@@ -16,8 +16,9 @@
   <meta property="og:image:height" content="630">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="ui.css?v=dev">
   <script src="js/theme.js?v=dev"></script>
 </head>
 <body data-page="home">
@@ -25,10 +26,20 @@
   <main class="page" id="main">
     <div class="wrap" style="text-align:center">
       <img src="favicon.svg" alt="" style="width:72px;margin:0 auto 24px">
-      <h1 style="font-size:2.6rem">You're on the list.</h1>
-      <p class="lead" style="margin:0 auto 28px">Thank you for registering your interest. We'll be in touch when membership opens. If you volunteered as an Institutional Ambassador, a founder will contact you soon.</p>
-      <p>Please share ROAR with the other residents in your department.</p>
-      <a class="btn btn-primary" href="index.html">Back to ROAR</a>
+      <h1 style="font-size:2.2rem">You're on the list.</h1>
+      <div data-next="founding" hidden>
+        <p class="lead" style="margin:0 auto 24px">Founding Member registration is open. Finish yours now: we've kept your name and email for the next page.</p>
+        <p class="btn-row"><a class="btn btn-primary" href="portal/" data-signup>Continue my registration</a> <a class="btn btn-glass" href="membership.html#founding">Read about it first</a></p>
+      </div>
+      <div data-next="mentor" hidden>
+        <p class="lead" style="margin:0 auto 24px">Senior radiation oncologists join as Mentors. You can register now.</p>
+        <p class="btn-row"><a class="btn btn-primary" href="mentorship.html#register">Register as a Mentor</a> <a class="btn btn-glass" href="index.html">Back to ROAR</a></p>
+      </div>
+      <div data-next="wait">
+        <p class="lead" style="margin:0 auto 24px">Thank you for registering your interest. We'll write when membership opens. If you volunteered as an Institutional Ambassador, a founder will contact you soon.</p>
+        <p class="btn-row"><a class="btn btn-primary" href="index.html">Back to ROAR</a></p>
+      </div>
+      <p class="muted">Please share ROAR with the other residents in your department.</p>
     </div>
   </main>
 <div id="site-footer"></div>
@@ -37,5 +48,7 @@
 <script src="js/rich.js?v=dev"></script>
 <script src="js/config.js?v=dev"></script>
 <script src="js/public.js?v=dev"></script>
+<script src="js/founding.js?v=dev" defer></script>
+<script src="js/pick.js?v=dev" defer></script>
 </body>
 </html>

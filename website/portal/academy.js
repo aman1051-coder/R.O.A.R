@@ -133,6 +133,20 @@
   const dueAt = r => Date.parse(r.updated_at || 0) + (r.last_result === false ? 1 : Math.min(60, 2 ** Math.max(1, r.right_count - r.wrong_count))) * 864e5;
   const isDue = r => !!r && Date.now() >= dueAt(r);
 
+  // What the member's home page shows (portal/hub.js). Kept in this browser: the library index is too large to download there.
+  function remember() {
+    if (!idx || !Progress.s || !Extra.act) return;
+    const notes = allNotes().filter(n => full || n.p), unread = notes.filter(n => !Progress.s[n.key]), p = Extra.prefs;
+    const left = p.exam_date ? Math.ceil((Date.parse(p.exam_date) - Date.parse(today())) / 864e5) : null;
+    const last = lastRead.get(), going = last && unread.find(n => n.key === last.key);
+    const next = (going ? [going] : []).concat(unread.filter(n => n !== going)).slice(0, 2);
+    try {
+      localStorage.setItem('roar-study-' + uid, JSON.stringify({ total: notes.length, read: notes.length - unread.length, going: !!going, next: next.map(n => ({ key: n.key, title: n.title, subject: n.subjectTitle })),
+        perDay: left > 0 ? Math.max(1, Math.ceil(unread.length / Math.max(1, left - 14))) : null, exam: p.exam_date ? { name: p.exam_name || 'Your exam', date: p.exam_date } : null, goal: p.daily_goal || 10,
+        day: today(), did: Extra.act[today()] || null, streak: Extra.streak(), due: Object.values(Progress.q).filter(isDue).length }));
+    } catch (e) { }
+  }
+
   const lastRead = { get() { try { return JSON.parse(localStorage.getItem('roar-academy-last') || 'null'); } catch (e) { return null; } },
     set(v) { try { localStorage.setItem('roar-academy-last', JSON.stringify(v)); } catch (e) { } } };
 
@@ -380,6 +394,7 @@
       }
       await Promise.all([Progress.load(), Extra.load()]);
     } catch (e) { return problem(active, e); }
+    remember(); addEventListener('pagehide', remember, { once: true }); addEventListener('hashchange', remember, { once: true });
     if (what === 'members') return members();
     if (!full && ['constraints', 'guidelines', 'mock'].includes(what)) return members(what);
     if (what === 's' && a) return subject(a);

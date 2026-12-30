@@ -131,18 +131,33 @@ The menu lives in `website/js/layout.js` (the `NAV` list).
 
 ## My ROAR (the members' hub)
 
-Signing in at `/portal/` opens My ROAR, with these tabs:
-- **Home:** a dashboard showing membership, CME hours this year, mentorship, Community, upcoming events, new openings and quick actions. New accounts also see a **Getting started** list (apply, first Academy questions, exam date, Community profile, job alerts, a mentor). It ticks itself off as they go, and each person can hide it.
-- **Academy:** see the ROAR Academy section below.
-- **Membership:** the application, card and ballots.
-- **Community.**
-- **Learning:** check in to sessions, certificates, the CME log and the learning library.
-- **Careers.**
-- **Mentorship.**
-- **Welfare.**
-- **Settings:** email notifications, job alerts and password.
+Signing in opens My ROAR. The main menu then changes to five places (six for founders). On a computer it is a column on the left; on a phone it is the second row of the header.
+- **Home:** Messages and Notifications, today's study session, a **Getting started** list for new accounts, new Community posts, the case of the week, new openings, deadlines and the member's own record.
+- **Community:** the feed, Explore, groups, ask an expert, the directory and saved posts.
+- **Learn:** notes, questions, sessions and CME, recordings, and tools (EQD2, dose constraints, guidelines).
+- **Careers:** fellowships, openings, applications, mentorship and research.
+- **Support:** raise a concern, peer listeners and the monthly check-in.
+- **Founders' Council:** the console. Only signed-in founders see it.
 
-Founders see a link to the console on Home.
+Membership, profile and settings are under the photo at the top right. The menu is the `MEMBER_NAV` list in `website/js/layout.js`; add new member pages there.
+
+**The console** has its pages under six headings, with a "Find a page" box above them. It opens on what is waiting: **For you** (votes, signatures) and **For any founder** (applications, messages, reports). The list is `GROUPS` in `website/council/council.js`.
+
+## How the site looks (December 2026)
+
+- **Font:** IBM Plex Sans everywhere; the home page hero and the certificate keep Fraunces. To try Inter, change `--font` in `website/styles.css` and the Google Fonts link in each page.
+- **Buttons are pills; labels are square.** Navy is for buttons, blue for links, and coral for today, progress and the logo.
+- The new styles are in `website/ui.css`, which every page loads last.
+- **Going back to the old look:** the site as it was on 30 December 2026 is kept on GitHub as the tag `backup-ui-2026-12-30` and the branch `backup/ui-2026-12-30`. From the ROAR folder, on `main`:
+
+  ```
+  git rm -r -q website
+  git checkout backup-ui-2026-12-30 -- website
+  git commit -m "Go back to the previous design"
+  git push
+  ```
+
+  Members' data is not touched. Anything changed on the website after that date is undone too.
 
 ## ROAR Academy (members only)
 
@@ -194,7 +209,7 @@ Approved members get a digest of ROAR's work by email every three months, on 1 J
 
 ## Mentorship
 
-1. Members offer to mentor in My ROAR → Mentorship. They choose the areas they cover, what they help with and how many mentees they take.
+1. Members offer to mentor in My ROAR → Careers → Mentorship. They choose the areas they cover, what they help with and how many mentees they take.
 2. A founder approves each mentor on the console's **Mentors** page before they are listed. Mentors can pause themselves at any time.
 3. Members browse mentors and send a request. Up to 3 requests can wait for an answer at a time.
 4. When the mentor accepts, both see each other's email address.
@@ -203,7 +218,7 @@ Approved members get a digest of ROAR's work by email every three months, on 1 J
 
 1. On the console's **Sessions & CME** page, give a ROAR session its CME hours and a check-in code.
 2. Show the code at the end of the session.
-3. Members enter the code in My ROAR → Learning and get a numbered certificate (for example `ROAR-2026-1A2B3C4D`).
+3. Members enter the code in My ROAR → Learn → Sessions and CME and get a numbered certificate (for example `ROAR-2026-1A2B3C4D`).
 4. The member can print the certificate or save it as a PDF. Anyone can check it is genuine at `/certificate.html`; the check shows the name, session and date, but no account details.
 5. Close check-in when you're done. If someone couldn't check in, record their attendance by their email address.
 
@@ -243,7 +258,7 @@ ROAR sends its own emails from the same GoDaddy mailbox, `noreply@roarin.org`: t
 ## Online CME sessions (schema PART 35)
 
 Console → **Sessions & CME** → **Schedule online session**. Paste the joining link from Zoom, Google Meet or YouTube Live.
-- The date, time and platform are public. The link and passcode are private: approved members get a Join button in My ROAR → Learning → Events from 15 minutes before the start until 30 minutes after the end.
+- The date, time and platform are public. The link and passcode are private: approved members get a Join button in My ROAR → Learn → Sessions and CME → Events from 15 minutes before the start until 30 minutes after the end.
 - Members who said they are going, and members who switched on session reminders, get an email at 8 am on the day.
 - "Joined online" lists who opened the link and when, not how long they stayed. Certificates come from the check-in code shown at the end.
 - Zoom and Meet open in their own app or tab. YouTube Live plays inside My ROAR.
@@ -278,7 +293,7 @@ The site can be installed as an app from the browser menu ("Add to Home screen" 
 
 ## The members' area
 
-Every account created in the member portal gets five tabs: **My membership** (their application, card and ballots), **Community**, **Education**, **Careers help** and **Welfare**. Founders can sign in to the portal too, with the same username and password they use for the console.
+Founders sign in with the same username and password for the members' area and the console.
 - **Members-only content:** in the console, tick **Members only** on a learning resource, event or career listing. It then appears in the members' area and is hidden from the public website.
 - **Career help requests:** requests for CV reviews, fellowship or job guidance, exam help, observership placements and research mentoring arrive in the console's **Career help** page. Assign each to a founder or mentor, reply by email, and close it when done.
 
@@ -297,6 +312,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
   - a question, article, case discussion, news or a general post;
   - filed under a **topic** (Head & Neck, Breast, SBRT & SRS, Physics & Planning, Exams & Training, Careers, Wellbeing and others);
   - given up to 4 **photos** (a swipeable carousel, double-tap to like), a **poll** of 2–4 choices lasting 1 day to 1 week, a link, or a **quote** of another post.
+  - a case with exactly two photos of the same slice (plain, then with contours) can be posted with a **Contours** switch, so readers can turn the outlines on and off.
 
   Writing `#hashtags` and `@usernames` in a post makes them links. A mentioned person is notified.
 - **Answers and replies:** comments are threaded, so you can reply to a reply. They can be voted up or down. On a question, the person who asked can mark one answer as **accepted**.
@@ -335,10 +351,10 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
 
 ## Learning for members (schema PART 20)
 - **Recordings** (console → Recordings): an unlisted YouTube link or a Google Drive link set to "Anyone with the link". Chapters are one per line (`12:30 Target volumes`). Questions: the question on one line, then options starting with `-`, the right one starting with `*`, and a blank line between questions. When a member gets every answer right, the CME hours go into their log.
-- **Journal club** (console → Journal club): one paper a month, with questions and a meeting link; add the summary afterwards. Members discuss it in My ROAR → Learning.
+- **Journal club** (console → Journal club): one paper a month, with questions and a meeting link; add the summary afterwards. Members discuss it in My ROAR → Learn → Sessions and CME.
 - **Exam groups** (console → Exam groups): one per exam sitting, with a plan of one week per line. Members who join see where they should be; those who opt in appear on the leaderboard (questions answered in the last 30 days).
 - **Image questions** (console → Image questions): upload only images ROAR may use, with every patient identifier removed. Images are resized and their metadata removed in the browser, then stored in the private `academy-images` store, readable only by members.
-- **Calendar:** `events.ics` is rebuilt from published events on every deploy and every morning. Members subscribe from My ROAR → Learning → Calendar.
+- **Calendar:** `events.ics` is rebuilt from published events on every deploy and every morning. Members subscribe from My ROAR → Learn → Sessions and CME → Calendar.
 
 ## Careers for members (schema PART 20)
 - **Fellowship directory:** radiation oncology fellowships only (no grants, courses or observerships), in `website/data/fellowships.js`: 30 fellowships in 8 countries plus two Europe-wide schemes, checked 17 Dec 2026. Members see a country index (`#careers/fellowships`), a full page per country (`#careers/fellowships/canada`) and one combined list with filters (`#careers/fellowships/all`).
@@ -484,15 +500,15 @@ Already applied to the live database. Everything below is for approved members a
 
 - **Terms, community guidelines and code of conduct** (`terms.html`, linked in the footer). Members accept them once, the first time they open My ROAR, and again whenever the version changes: change `TERMS_VERSION` in `website/portal/more.js` (for example to `'2027-06'`) after editing the page. Acceptances are kept in `terms_acceptances`. **Have a lawyer read the page before launch.**
 - **Welcome tour.** Shown once on a member's first visit to My ROAR; "Take the tour again" is in the quick actions.
-- **Case of the week** (My ROAR → Learning → Case of the week; console → Case of the week). Add an anonymised case with 2 to 5 options, opening and closing times, and the expert view. Members see others' votes after voting; the expert view appears when voting closes.
+- **Case of the week** (My ROAR → Learn → Sessions and CME → Case of the week; console → Case of the week). Add an anonymised case with 2 to 5 options, opening and closing times, and the expert view. Members see others' votes after voting; the expert view appears when voting closes.
 - **Flashcards** (Academy → Flashcards). Each note's revision card, with spaced repetition (boxes of 1, 1, 3, 7, 14, 30 and 60 days).
-- **Conference deadlines** (Careers → Conferences; console → Conferences). Seven meetings were entered on 18 December 2026. Members who follow one get an email (once email is switched on) and a notification 30, 7 and 1 day before each deadline, from the daily job `roar-deadlines` (08:15 IST). Update dates when organisers announce them, especially AROICON 2027, ASCO and ESMO abstract deadlines.
-- **Research partners** (Careers → Research partners; console → Research ideas). Members post study ideas; others offer to join; the author is notified and replies through Community messages. Founders can hide an idea.
+- **Conference deadlines** (Careers → Research → Conferences; console → Conferences). Seven meetings were entered on 18 December 2026. Members who follow one get an email (once email is switched on) and a notification 30, 7 and 1 day before each deadline, from the daily job `roar-deadlines` (08:15 IST). Update dates when organisers announce them, especially AROICON 2027, ASCO and ESMO abstract deadlines.
+- **Research partners** (Careers → Research → Research partners; console → Research ideas). Members post study ideas; others offer to join; the author is notified and replies through Community messages. Founders can hide an idea.
 - **Publications** (Careers → Publications). Shown on the member's Community profile and imported by the CV builder.
 - **Stipend index** (Careers → Stipend index). The pay survey now also shows results by state and a year-by-year median, only for groups of 5 or more.
 - **Reputation and badges** (Community profiles and Explore). Points: 1 per like, 2 per upvoted answer or comment, 2 per repost, 15 per accepted answer. Badges: Helpful, Trusted answerer, Contributor (100), Top contributor (500), Mentor, Peer listener, Spotlight.
-- **Event RSVPs and QR check-in** (Learning → Events; console → RSVPs & check-in). Members going to an event get a ticket with a QR code. At the door, a founder signed in to the console scans it with the phone camera; the ticket opens in the console and one tap checks the member in and issues the attendance certificate and CME hours.
+- **Event RSVPs and QR check-in** (Learn → Sessions and CME → Events; console → RSVPs & check-in). Members going to an event get a ticket with a QR code. At the door, a founder signed in to the console scans it with the phone camera; the ticket opens in the console and one tap checks the member in and issues the attendance certificate and CME hours.
 - **Member spotlight** (console → Member spotlight; home page). Ask the member first and tick "They agreed". When published, the story, name and Community photo are public on the home page.
-- **Monthly wellbeing check-in** (Welfare → Monthly check-in; console → Wellbeing check-in). Two questions; answers are stored without any link to the person. Founders see monthly averages only for months with 5 or more answers.
-- **Peer listeners** (Welfare → Peer listeners; console → Peer listeners). Members volunteer; a founder speaks to them, then approves. Members message listeners through Community; founders can't read those messages. Guidelines are on the terms page.
+- **Monthly wellbeing check-in** (Support → Monthly check-in; console → Wellbeing check-in). Two questions; answers are stored without any link to the person. Founders see monthly averages only for months with 5 or more answers.
+- **Peer listeners** (Support → Peer listeners; console → Peer listeners). Members volunteer; a founder speaks to them, then approves. Members message listeners through Community; founders can't read those messages. Guidelines are on the terms page.
 - **Year in review** (My ROAR → Your year with ROAR). Each member's own totals for the year, saved as an image to share.

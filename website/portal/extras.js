@@ -26,17 +26,21 @@
   const myName = () => (member && member.full_name) || (ctx.sess && ctx.sess.name) || '';
 
   // ---------------------------------------------------------------- navigation within each area
-  const sections = key => ((window.ROAR_SECTIONS || []).find(s => s.key === key) || { items: [] });
-  const PARENT = { case: 'cases', recording: 'recordings', 'exam-group': 'exam-groups', fellowship: 'fellowships', group: 'groups' };
-  // Every page of an area sits beside the list of that area's pages (the same list as in the main menu, js/layout.js)
+  // Every page shows its neighbours: the other pages of the place as pills (on a wide screen they are in the menu on the
+  // left), and the pages that share its menu item as tabs. Both lists are in js/layout.js.
   function frame(tab, cur, html) {
-    const on = PARENT[cur] || cur || '', s = sections(tab);
-    const nav = s.items.map(([k, l, g]) => (g ? `<p class="sec-h">${g}</p>` : '') + `<a href="#${tab}${k ? '/' + k : ''}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('');
+    const { sec, item, page } = window.ROAR_MENU.place(tab + (cur ? '/' + cur : ''));
+    if (!sec) return html;
     setTimeout(() => {   // on phones, bring the open page's link into view
-      const box = document.querySelector('.sec-nav'), a = box && box.querySelector('.on');
-      if (a && box.scrollWidth > box.clientWidth) box.scrollLeft = a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2;
+      document.querySelectorAll('.sec-nav, .sec-tabs').forEach(box => {
+        const a = box.querySelector('.on');
+        if (a && box.scrollWidth > box.clientWidth) box.scrollLeft = a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2;
+      });
     }, 0);
-    return `<div class="sec"><nav class="sec-nav" aria-label="${s.label} pages">${s.items[0] && s.items[0][2] ? '' : `<p class="sec-h">${s.label}</p>`}${nav}</nav><div class="sec-body">${html}</div></div>`;
+    const link = (to, label, on) => `<a href="#${to}"${on ? ' class="on" aria-current="page"' : ''}>${label}</a>`;
+    return `<div class="sec">${sec.items.length ? `<nav class="sec-nav" aria-label="${sec.label} pages">${sec.items.map(it => link(it[0], it[1], it === item)).join('')}</nav>` : ''}
+      ${item && item[2] ? `<nav class="sec-tabs" aria-label="${item[1]}">${item[2].map(([to, l]) => link(to, l, to === page)).join('')}</nav>` : ''}
+      <div class="sec-body">${html}</div></div>`;
   }
   const HANDLED = {
     learning: ['recordings', 'recording', 'journal-club', 'exam-groups', 'exam-group', 'images', 'calendar'],
@@ -1098,5 +1102,14 @@
     return map[tab + '/' + sub]();
   }
 
-  window.ROAR_EXTRAS = { view, handles, frame };
+  // For the home page: the member's fellowship applications that still have a deadline ahead
+  async function dueApps(c) {
+    ctx = c; uid = c.LIVE ? c.sess.id : c.sess.email; D = c.LIVE ? live(c.sb) : demo();
+    return (await D.apps()).filter(a => a.deadline && daysTo(a.deadline) >= 0 && !['submitted', 'interview', 'offer', ...CLOSED].includes(a.status)).map(a => {
+      const its = asPlan(a).items, done = its.filter(i => i.s === 2).length, next = its.filter(i => i.s !== 2).sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999'))[0];
+      return { date: a.deadline, title: a.title, done, of: its.length, next: next ? next.label : '', href: '#careers/applications/' + a.id };
+    });
+  }
+
+  window.ROAR_EXTRAS = { view, handles, frame, dueApps };
 })();

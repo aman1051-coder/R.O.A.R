@@ -1,5 +1,5 @@
 // Notifications in My ROAR:
-//  * a live unread badge on the Community tab (Community notifications + unread chats), and a short pop-up
+//  * live counts on the message and notification buttons in the header (js/inbox.js), and a short pop-up
 //    when something new arrives while the page is open;
 //  * phone and desktop notifications (web push), switched on per device. The send-push Edge Function sends them
 //    (schema PART 26). iPhones and iPads get them only once ROAR is added to the Home Screen (iOS 16.4 or later).
@@ -25,13 +25,7 @@
   function paint() {
     const n = last.notifs + last.chats + last.requests;
     document.title = (n ? `(${n > 99 ? '99+' : n}) ` : '') + baseTitle;
-    document.querySelectorAll('.site-header [data-nav="community"]').forEach(a => {
-      let b = a.querySelector('.tab-badge');
-      if (!n) { if (b) b.remove(); a.removeAttribute('aria-label'); return; }
-      if (!b) { b = document.createElement('b'); b.className = 'tab-badge'; a.appendChild(b); }
-      b.textContent = n > 99 ? '99+' : n;
-      a.setAttribute('aria-label', `Community, ${n} new`);
-    });
+    if (window.ROAR_PANEL) window.ROAR_PANEL.counts(last);   // the message and notification buttons (js/inbox.js)
   }
   document.addEventListener('roar:nav', paint);   // the menu was redrawn
   async function refresh() {

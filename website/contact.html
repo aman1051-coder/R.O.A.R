@@ -21,8 +21,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="ui.css?v=dev">
   <script src="js/theme.js?v=dev"></script>
 </head>
 <body data-page="contact">
@@ -31,33 +32,48 @@
 <main id="main">
 <section class="page-hero">
   <div class="wrap">
-    <span class="eyebrow">Contact</span>
-    <h1>Talk to ROAR.</h1>
-    <p class="lead">Partnerships, media, events to list, opportunities to post, or a question about joining. A founder will reply.</p>
+    <h1>Write to a founder</h1>
+    <p class="lead">Choose what you're writing about and we'll show you who looks after it.</p>
   </div>
 </section>
 <section class="section-tight">
   <div class="wrap contact-grid">
-    <form class="form" name="contact" method="POST" action="sent.html" data-netlify="true" netlify-honeypot="company">
+    <form class="form" name="contact" data-picker method="POST" action="sent.html" data-netlify="true" netlify-honeypot="company">
       <input type="hidden" name="form-name" value="contact">
       <p class="hidden"><label>Leave this empty <input name="company"></label></p>
+      <fieldset class="full topics"><legend>What is it about?</legend>
+        <label><input type="radio" name="topic" value="Membership" data-pick="Membership" required><span>Membership and joining</span></label>
+        <label><input type="radio" name="topic" value="Teaching and sessions" data-pick="Teaching and sessions" required><span>Teaching and sessions</span></label>
+        <label><input type="radio" name="topic" value="Suggest an event" data-pick="Suggest an event" required><span>Suggest an event</span></label>
+        <label><input type="radio" name="topic" value="Suggest a resource" data-pick="Suggest a resource" required><span>Suggest a learning resource</span></label>
+        <label><input type="radio" name="topic" value="Research" data-pick="Research" required><span>Research</span></label>
+        <label><input type="radio" name="topic" value="Surveys and social media" data-pick="Surveys and social media" required><span>Surveys and social media</span></label>
+        <label><input type="radio" name="topic" value="Media" data-pick="Media" required><span>Press and interviews</span></label>
+        <label><input type="radio" name="topic" value="Partnership or MoU" data-pick="Partnership or MoU" required><span>Partnerships</span></label>
+        <label><input type="radio" name="topic" value="Post an opportunity" data-pick="Post an opportunity" required><span>Post a job or observership</span></label>
+        <label><input type="radio" name="topic" value="Legal question" data-pick="Legal question" required><span>Legal question</span></label>
+        <label><input type="radio" name="topic" value="The Constitution" data-pick="The Constitution" required><span>The Constitution</span></label>
+        <label><input type="radio" name="topic" value="General question" data-pick="General question" required checked><span>Something else</span></label>
+      </fieldset>
+      <div class="full reach" aria-live="polite">
+        <div class="reach-card" data-when="Membership" hidden data-founder-card="FC-09"><div class="avatar" data-founder="FC-09">AB</div><div><b>Dr. Abhishek Bhadri</b><span>Addl. Secretary · Treasurer &amp; Memberships</span><p>Applications, documents, member numbers and certificates.</p></div></div>
+        <div class="reach-card" data-when="Teaching and sessions" hidden data-founder-card="FC-06"><div class="avatar" data-founder="FC-06">AP</div><div><b>Dr. Arshida P</b><span>Addl. Secretary · Academic Society &amp; Graphics</span><p>Contour Club, journal club, recordings and CME.</p></div></div>
+        <div class="reach-card" data-when="Suggest an event" hidden data-founder-card="FC-06"><div class="avatar" data-founder="FC-06">AP</div><div><b>Dr. Arshida P</b><span>Addl. Secretary · Academic Society &amp; Graphics</span><p>Meetings and courses that residents should know about.</p></div></div>
+        <div class="reach-card" data-when="Suggest a resource" hidden data-founder-card="FC-06"><div class="avatar" data-founder="FC-06">AP</div><div><b>Dr. Arshida P</b><span>Addl. Secretary · Academic Society &amp; Graphics</span><p>Notes, guidelines and courses worth sharing.</p></div></div>
+        <div class="reach-card" data-when="Research" hidden data-founder-card="FC-07"><div class="avatar" data-founder="FC-07">AG</div><div><b>Dr. Arsheya Gupta</b><span>Addl. Secretary · Research Society</span><p>Multi-centre studies, authorship and conference work.</p></div></div>
+        <div class="reach-card" data-when="Surveys and social media" hidden data-founder-card="FC-05"><div class="avatar" data-founder="FC-05">DS</div><div><b>Dr. Deepika Sharma</b><span>Addl. Secretary · Social Media &amp; Surveys</span><p>The national survey and what ROAR posts.</p></div></div>
+        <div class="reach-card" data-when="Media" hidden data-founder-card="FC-04"><div class="avatar" data-founder="FC-04">SD</div><div><b>Dr. Shriya Dhingra</b><span>Addl. Secretary · Spokesperson</span><p>Statements, interviews and speaker requests.</p></div></div>
+        <div class="reach-card" data-when="Partnership or MoU" hidden data-founder-card="FC-03"><div class="avatar" data-founder="FC-03">KB</div><div><b>Dr. Kratika Bhatia</b><span>General Secretary</span><p>Joint sessions, agreements and shared resources.</p></div></div>
+        <div class="reach-card" data-when="Post an opportunity" hidden data-founder-card="FC-03"><div class="avatar" data-founder="FC-03">KB</div><div><b>Dr. Kratika Bhatia</b><span>General Secretary</span><p>Openings, fellowships and observerships to list for members.</p></div></div>
+        <div class="reach-card" data-when="Legal question" hidden data-founder-card="FC-08"><div class="avatar" data-founder="FC-08">HS</div><div><b>Dr. Honey Sharma</b><span>Addl. Secretary · Grievances &amp; Legalities</span><p>Registration, policies and agreements. For a grievance, please use the support desks instead.</p></div></div>
+        <div class="reach-card" data-when="The Constitution" hidden data-founder-card="FC-02"><div class="avatar" data-founder="FC-02">AG</div><div><b>Dr. Aman Gupta</b><span>Chairman</span><p>How ROAR is governed, votes and elections.</p></div></div>
+        <div class="reach-card" data-when="General question" data-founder-card="FC-01"><div class="avatar" data-founder="FC-01">AB</div><div><b>Dr. Akash Bellige</b><span>President</span><p>If you are not sure, start here.</p></div></div>
+      </div>
       <div><label for="c-name">Full name</label><input id="c-name" name="name" required autocomplete="name"></div>
       <div><label for="c-email">Email</label><input id="c-email" name="email" type="email" required autocomplete="email"></div>
-      <div class="full">
-        <label for="c-topic">Topic</label>
-        <select id="c-topic" name="topic" required>
-          <option>General question</option>
-          <option>Membership</option>
-          <option>Partnership or MoU</option>
-          <option>Media</option>
-          <option>Suggest an event</option>
-          <option>Post an opportunity</option>
-          <option>Suggest a resource</option>
-        </select>
-      </div>
       <div class="full"><label for="c-message">Message</label><textarea id="c-message" name="message" required maxlength="5000"></textarea></div>
       <div class="full check"><input id="c-consent" name="consent" type="checkbox" value="yes" required><label for="c-consent">ROAR may store these details to reply to me. See the <a href="privacy.html">privacy note</a>.</label></div>
-      <div class="full"><button class="btn btn-primary" type="submit">Send message</button></div>
+      <div class="full"><button class="btn btn-primary" type="submit">Send message</button> <span class="muted send-note">It goes to the Founders' Council inbox. The reply comes by email.</span></div>
     </form>
     <aside>
       <div class="card help-now" style="margin-bottom:18px">
@@ -81,5 +97,7 @@
 <script src="js/rich.js?v=dev"></script>
 <script src="js/config.js?v=dev"></script>
 <script src="js/public.js?v=dev"></script>
+<script src="js/founder-photos.js?v=dev"></script>
+<script src="js/pick.js?v=dev" defer></script>
 </body>
 </html>

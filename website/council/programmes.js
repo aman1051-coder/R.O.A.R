@@ -41,7 +41,7 @@
           <div class="mod-actions">
             ${m.status !== 'approved' ? '<button class="btn btn-primary small" data-do="approved">Approve and list</button>' : '<button class="btn btn-glass small" data-do="paused">Pause</button>'}
             <button class="btn btn-glass small" data-do="remove">Remove</button>
-          </div></div>`).join('') : '<p class="muted" style="margin:0">No one has offered to mentor yet. Members can offer in My ROAR → Mentorship.</p>'}</div>`;
+          </div></div>`).join('') : '<p class="muted" style="margin:0">No one has offered to mentor yet. Members can offer in My ROAR → Careers → Mentorship.</p>'}</div>`;
     view().querySelectorAll('.mod-item [data-do]').forEach(b => b.addEventListener('click', async () => {
       const id = b.closest('.mod-item').dataset.id;
       try {
@@ -125,7 +125,7 @@
       <details class="panel glass aq-how"><summary>How to hold an online CME session</summary><ol>
         <li><b>Create the meeting</b> in Zoom or Google Meet and copy its joining link. In Zoom, turn on the waiting room.</li>
         <li><b>Schedule it here</b> with "Schedule online session". The date and time appear on the Events page. The link stays private: approved members get a Join button in My ROAR 15 minutes before the start.</li>
-        <li><b>Show the check-in code</b> on the last slide. Members enter it in My ROAR → Learning and get a numbered certificate that anyone can check at /certificate.html. Then close check-in.</li>
+        <li><b>Show the check-in code</b> on the last slide. Members enter it in My ROAR → Learn → Sessions and CME and get a numbered certificate that anyone can check at /certificate.html. Then close check-in.</li>
         <li><b>Add the recording</b> under <a href="#/recordings">Recordings</a>: upload the video to YouTube as Unlisted and paste its link.</li>
       </ol><p class="note" style="margin:10px 0 0">For a large audience, stream to YouTube Live and choose it as the platform: the video then plays inside My ROAR.</p></details>
       <div class="panel glass"><h2>ROAR sessions</h2>${roar.length ? roar.map(row).join('') : '<p class="muted" style="margin:0">Mark an event as a ROAR event on the Events page to see it here.</p>'}</div>

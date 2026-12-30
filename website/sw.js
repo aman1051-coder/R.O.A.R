@@ -2,9 +2,9 @@
 // Pages and files always come fresh from the network when online (so updates show at once);
 // the last copy is kept only as an offline fallback. The database, chat pictures and membership documents are never
 // cached. Founder and Community photos and Academy files are kept in FILES, so they download once, not at every visit.
-const CACHE = 'roar-v29';
+const CACHE = 'roar-v30';
 const FILES = 'roar-files-v2';   // photos and study files already downloaded; signing out deletes it
-const CORE = ['./', './index.html', './styles.css', './favicon.svg', './js/layout.js', './js/theme.js', './js/config.js',
+const CORE = ['./', './index.html', './styles.css', './ui.css', './favicon.svg', './js/layout.js', './js/inbox.js', './js/theme.js', './js/config.js',
   './main.js', './assets/icons/icon-192.png', './404.html', './vendor/supabase-2.45.4.min.js'];
 
 self.addEventListener('install', e => {

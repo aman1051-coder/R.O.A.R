@@ -53,22 +53,42 @@
   ];
   NAV.forEach(n => { n.items = n.cols.flatMap(c => c[1]); });
 
-  // Signed-in members get this bar instead, on every page: the areas of My ROAR, Community first.
-  // It is the only list of the members' pages: the side menus inside My ROAR are drawn from it too (window.ROAR_SECTIONS).
-  // Each item is [path after #area/, label, optional group heading].
+  // Signed-in members get these five places instead, on every page. Inside My ROAR they stand in the menu on the left
+  // (a wide screen) or in the row under the logo; founders get a sixth, the Founders' Council.
+  // This is the only list of the members' pages. Each item is [address after #, label, tabs]: "tabs" are the pages
+  // that share the item, shown as a row at the top of each of them.
   const MEMBER_NAV = [
-    { key: 'home', label: 'Home' },
-    { key: 'community', label: 'Community', items: [['', 'Feed'], ['explore', 'Explore'], ['messages', 'Messages'], ['notifications', 'Notifications'], ['groups', 'Interest groups'], ['ama', 'Ask an expert'], ['directory', 'Member directory']] },
-    { key: 'academy', label: 'Academy', items: [['', 'Study library', 'Study'], ['quiz', 'Practice questions'], ['cards', 'Flashcards'], ['mock', 'Mock paper'], ['plan', 'Exam plan'],
-      ['eqd2', 'EQD2 and gaps', 'Clinical tools'], ['constraints', 'Dose constraints'], ['guidelines', 'Guidelines']] },
-    { key: 'learning', label: 'Learning', items: [['', 'Certificates and CME'], ['events', 'Events'], ['recordings', 'Recordings'], ['cases', 'Case of the week'], ['journal-club', 'Journal club'], ['images', 'Image questions'], ['exam-groups', 'Exam groups'], ['calendar', 'Calendar']] },
-    { key: 'careers', label: 'Careers', items: [['', 'Help and openings'], ['fellowships', 'Fellowships', 'Apply'], ['applications', 'My applications'], ['templates', 'Templates'], ['cv', 'CV builder'], ['passport', 'Observerships'],
-      ['research', 'Research partners', 'Research'], ['publications', 'Publications'], ['conferences', 'Conferences'], ['pay', 'Stipend index', 'Workplaces'], ['reviews', 'Department reviews']] },
-    { key: 'mentorship', label: 'Mentorship' },
-    { key: 'welfare', label: 'Welfare', items: [['', 'Overview'], ['checkin', 'Monthly check-in'], ['listeners', 'Peer listeners']] },
-    { key: 'roar', label: 'ROAR', site: true, items: [['index.html', 'Website home'], ['about.html', 'Who we are'], ['news.html', 'News'], ['events.html', 'Events calendar'], ['membership.html', 'Membership'], ['research.html', 'Research Collective'], ['survey/', 'National survey'], ['contact.html', 'Contact']] },
+    { key: 'home', label: 'Home', items: [] },
+    { key: 'community', label: 'Community', items: [['community', 'Feed'], ['community/explore', 'Explore'],
+      ['community/groups', 'Groups', [['community/groups', 'Interest groups'], ['learning/exam-groups', 'Exam groups']]],
+      ['community/ama', 'Ask an expert'], ['community/directory', 'Directory'], ['community/saved', 'Saved']] },
+    { key: 'learn', label: 'Learn', items: [
+      ['academy', 'Notes', [['academy', 'Study library'], ['academy/plan', 'Exam plan']]],
+      ['academy/quiz', 'Questions', [['academy/quiz', 'Practice'], ['academy/cards', 'Flashcards'], ['academy/mock', 'Mock paper'], ['learning/images', 'Image questions']]],
+      ['learning', 'Sessions and CME', [['learning', 'Certificates and CME'], ['learning/events', 'Events'], ['learning/journal-club', 'Journal club'], ['learning/cases', 'Case of the week'], ['learning/calendar', 'Calendar']]],
+      ['learning/recordings', 'Recordings'],
+      ['academy/eqd2', 'Tools', [['academy/eqd2', 'EQD2 and gaps'], ['academy/constraints', 'Dose constraints'], ['academy/guidelines', 'Guidelines']]]] },
+    { key: 'careers', label: 'Careers', items: [
+      ['careers/fellowships', 'Fellowships'],
+      ['careers', 'Openings', [['careers', 'Help and openings'], ['careers/passport', 'Observerships'], ['careers/pay', 'Stipend index'], ['careers/reviews', 'Department reviews']]],
+      ['careers/applications', 'My applications', [['careers/applications', 'Tracker'], ['careers/templates', 'Templates'], ['careers/cv', 'CV builder']]],
+      ['mentorship', 'Mentorship'],
+      ['careers/research', 'Research', [['careers/research', 'Research partners'], ['careers/publications', 'Publications'], ['careers/conferences', 'Conferences']]]] },
+    { key: 'support', label: 'Support', items: [['welfare', 'Raise a concern'], ['welfare/listeners', 'Peer listeners'], ['welfare/checkin', 'Monthly check-in']] },
   ];
-  window.ROAR_SECTIONS = MEMBER_NAV;
+  // Where an address belongs: { sec, item, page }. Older addresses (#learning/log, #academy/n/…) still find their place.
+  const ONE_OF = { case: 'cases', recording: 'recordings', 'exam-group': 'exam-groups', fellowship: 'fellowships', group: 'groups' };
+  function place(hash) {
+    const p = String(hash || '').replace(/^#/, '').split('/'), area = p[0] === 'education' ? 'learning' : p[0] || 'home';
+    if (area === 'home') return { sec: MEMBER_NAV[0] };
+    const find = to => {
+      for (const sec of MEMBER_NAV) for (const item of sec.items) for (const pg of item[2] || [item]) if (pg[0] === to) return { sec, item, page: to };
+      return null;
+    };
+    if (area === 'community' && /^(messages|notifications)$/.test(p[1] || '')) return { sec: MEMBER_NAV[1] };
+    return (p[1] && find(area + '/' + (ONE_OF[p[1]] || p[1]))) || find(area) || {};
+  }
+  window.ROAR_MENU = { sections: MEMBER_NAV, place };
   const isCur = n => (n.pages || [n.key]).includes(page);
   const root = document.body.dataset.root || '';   // '../' for pages inside a subfolder, e.g. /portal/
 
@@ -89,9 +109,10 @@
         <nav class="quick-links" aria-label="Sections"></nav>
         <nav class="nav" id="nav" aria-label="Main"></nav>
         <div class="header-tools">
+          <button class="theme-toggle hdr-search" type="button" data-search-open aria-label="Search the site" title="Search (/)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search ROAR</span></button>
+          <div class="hdr-inbox" id="hdr-inbox"></div>
+          <button class="theme-toggle hdr-theme" type="button" data-theme-toggle aria-label="Switch between light and dark theme" title="Light / dark theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
           <div class="acct" id="acct" hidden></div>
-          <button class="theme-toggle" type="button" data-search-open aria-label="Search the site" title="Search (/)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark theme" title="Light / dark theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
           <button class="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
@@ -102,7 +123,8 @@
   // ---- The main menu: the public one, or the members' one once an approved member or founder has signed in
   const CARET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
   const caretBtn = (i, label) => `<button class="nav-caret" type="button" aria-expanded="false" aria-controls="dd-${i}" aria-label="Show ${label} pages">${CARET}</button>`;
-  const memberHref = (n, sub) => n.site ? root + sub : `${root}portal/#${n.key}${sub ? '/' + sub : ''}`;
+  const memberHref = to => `${root}portal/#${to}`;
+  const firstOf = n => n.items.length ? n.items[0][0] : n.key;
   let navMode = null;
   const publicNav = () => NAV.map((n, i) => `<div class="nav-group${isCur(n) ? ' current' : ''}">
         <a href="${root}${n.href}" class="nav-top${isCur(n) ? ' active' : ''}"${isCur(n) ? ' aria-current="page"' : ''}>${n.label}</a>${caretBtn(i, n.label)}
@@ -111,44 +133,64 @@
           <a class="mega-feature" href="${n.blurb[2].startsWith('#') ? n.blurb[2] : root + n.blurb[2]}"${n.blurb[4] ? ` data-popup="${n.blurb[4]}"` : ''}><b>${n.blurb[0]}</b><span>${n.blurb[1]}</span><em>${n.blurb[3]} →</em></a>
         </div>
       </div>`).join('') + `<a href="${root}portal/" data-guest>Sign in</a><a class="btn btn-primary" href="${root}membership.html" data-guest>Join</a>`;
-  const memberNav = () => MEMBER_NAV.map((n, i) => !n.items ? `<a href="${memberHref(n)}" data-nav="${n.key}">${n.label}</a>`
+  const NAV_ICON = { home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', community: 'M4 5h16v11H9l-5 4z', learn: 'M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z',
+    careers: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', support: 'M12 20s-7-4.400-7-9.600A4 4 0 0 1 12 8a4 4 0 0 1 7 2.400C19 15.600 12 20 12 20z', council: 'M4 20h16M6 20V10M10 20V10M14 20V10M18 20V10M3 10l9-6 9 6z',
+    messages: 'M4 6h16v12H4zM4 7l8 6 8-6', notifications: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4' };
+  const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k]}"/></svg>`;
+  const isFounderNow = () => { try { return !!(JSON.parse(localStorage.getItem('roar-me') || '{}') || {}).founder; } catch (e) { return false; } };
+  const councilLink = cls => isFounderNow() ? `<a href="${root}council/"${cls ? ` class="${cls}"` : ''} data-nav="council">${cls ? navIcon('council') : ''}Founders' Council</a>` : '';
+  const memberNav = () => MEMBER_NAV.map((n, i) => !n.items.length ? `<a href="${memberHref(n.key)}" data-nav="${n.key}">${n.label}</a>`
     : `<div class="nav-group mini-group" data-group="${n.key}">
-        <a href="${n.site ? root + 'index.html' : memberHref(n)}" class="nav-top" data-nav="${n.key}">${n.label}</a>${caretBtn(i, n.label)}
-        <div class="dropdown mini${n.items.length > 7 ? ' wide' : ''}" id="dd-${i}" role="group" aria-label="${n.label}">
-          ${n.items.map(([s, l]) => `<a href="${memberHref(n, s)}">${l}</a>`).join('')}
+        <a href="${memberHref(firstOf(n))}" class="nav-top" data-nav="${n.key}">${n.label}</a>${caretBtn(i, n.label)}
+        <div class="dropdown mini" id="dd-${i}" role="group" aria-label="${n.label}">
+          ${n.items.map(([to, l]) => `<a href="${memberHref(to)}">${l}</a>`).join('')}
         </div>
-      </div>`).join('');
-  // Which area of My ROAR is open
-  const memberArea = () => {
-    if (page !== 'portal') return 'roar';
-    const t = location.hash.slice(1).split('/')[0];
-    return t === 'education' ? 'learning' : t || 'home';
-  };
+      </div>`).join('') + councilLink();
+  // My ROAR on a wide screen: the menu stands on the left, with the pages of the open place under it
+  function drawRail() {
+    let r = document.getElementById('rail');
+    const want = navMode === 'member' && page === 'portal';
+    document.body.classList.toggle('has-rail', want);
+    if (!want) { if (r) r.remove(); return; }
+    if (!r) { r = document.createElement('nav'); r.id = 'rail'; r.className = 'rail'; r.setAttribute('aria-label', 'My ROAR'); document.querySelector('.site-header').before(r); }
+    const at = place(location.hash);
+    r.innerHTML = `<a class="brand" href="${root}index.html" aria-label="ROAR website" title="Open the ROAR website">${LOGO}</a>
+      <div class="rail-nav">${MEMBER_NAV.map(n => {
+        const on = at.sec === n;
+        return `<a href="${memberHref(firstOf(n))}" class="rail-top${on ? ' on' : ''}" data-nav="${n.key}"${on && !at.item ? ' aria-current="page"' : ''}>${navIcon(n.key)}<span>${n.label}</span></a>`
+          + (on && n.items.length ? `<div class="rail-sub">${n.items.map(it => `<a href="${memberHref(it[0])}"${it === at.item ? ' class="on" aria-current="page"' : ''}>${it[1]}</a>`).join('')}</div>` : '');
+      }).join('')}${councilLink('rail-top')}</div>`;
+    document.dispatchEvent(new CustomEvent('roar:nav'));
+  }
+  // Which of the five places is open
   function markArea() {
     if (navMode !== 'member') return;
-    const a = memberArea();
+    const at = page === 'portal' ? (place(location.hash).sec || {}).key : '';
     document.querySelectorAll('.site-header [data-nav]').forEach(x => {
-      const on = x.dataset.nav === a;
+      const on = x.dataset.nav === at;
       x.classList.toggle('active', on);
-      if (on) x.setAttribute('aria-current', page === 'portal' ? 'page' : 'true'); else x.removeAttribute('aria-current');
+      if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
     });
-    const q = document.querySelector('.quick-links'), cur = q && q.querySelector('.active');   // keep the current area in view on phones
+    const q = document.querySelector('.quick-links'), cur = q && q.querySelector('.active');   // keep the open place in view on phones
     if (cur && q.scrollWidth > q.clientWidth) q.scrollLeft = cur.offsetLeft - (q.clientWidth - cur.offsetWidth) / 2;
+    drawRail();
   }
   function drawNav(mode) {
     const nav = document.getElementById('nav'), quick = document.querySelector('.quick-links');
-    if (!nav || mode === navMode) return;
-    navMode = mode;
+    const sig = mode + (mode === 'member' && isFounderNow() ? '+founder' : '');
+    if (!nav || sig === drawNav.sig) return;
+    drawNav.sig = sig; navMode = mode;
     const member = mode === 'member';
     nav.innerHTML = member ? memberNav() : publicNav();
-    quick.innerHTML = member ? MEMBER_NAV.filter(n => !n.site).map(n => `<a href="${memberHref(n)}" data-nav="${n.key}">${n.label}</a>`).join('')
+    quick.innerHTML = member ? MEMBER_NAV.map(n => `<a href="${memberHref(firstOf(n))}" data-nav="${n.key}">${n.label}</a>`).join('') + councilLink()
       : NAV.map(n => `<a href="${root}${n.href}"${isCur(n) ? ' aria-current="page" class="active"' : ''}>${n.label}</a>`).join('');
     document.querySelector('.site-header').classList.toggle('is-member', member);
-    const brand = document.querySelector('.site-header .brand');
-    brand.href = member ? root + 'portal/#home' : root + 'index.html';
-    markArea();
+    // Messages and notifications (js/inbox.js opens their panels)
+    document.getElementById('hdr-inbox').innerHTML = member ? [['messages', 'Messages'], ['notifications', 'Notifications']].map(([k, l]) =>
+      `<button class="hdr-btn" type="button" data-panel="${k}" aria-haspopup="dialog" aria-expanded="false" aria-label="${l}" title="${l}">${navIcon(k)}<b class="hdr-n" hidden></b></button>`).join('') : '';
+    markArea(); drawRail();
     const cur = quick.querySelector('.active'); if (cur && !member) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
-    document.dispatchEvent(new CustomEvent('roar:nav'));   // push.js puts the unread count back on Community
+    document.dispatchEvent(new CustomEvent('roar:nav'));   // the unread counts are put back
   }
   // Drawn at once from what this browser remembers, so the menu doesn't change after the page appears; drawAccount() corrects it
   const guessMember = () => {
@@ -239,6 +281,8 @@
     settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
     console: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
+    theme: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/>',
+    site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
     out: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
   };
   const authKey = cfg => { try { return 'sb-' + new URL(cfg.supabaseUrl).hostname.split('.')[0] + '-auth-token'; } catch (e) { return null; } };
@@ -348,10 +392,12 @@
         ${me.full ? item(root + 'portal/#membership', 'card', 'Membership and certificate') : ''}
         ${me.full ? item(root + 'portal/#settings', 'settings', 'Settings') : ''}
         ${me.founder ? item(root + 'council/', 'console', "Founders' console") : ''}
+        ${me.full ? item(root + 'index.html', 'site', 'ROAR website') : ''}
+        ${me.full ? `<button type="button" role="menuitem" data-theme-toggle><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCT_ICON.theme}</svg>Light or dark theme</button>` : ''}
         <button type="button" role="menuitem" data-acct-out><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCT_ICON.out}</svg>Sign out</button>
       </div>`;
     const btn = box.querySelector('.acct-btn'), menu = box.querySelector('.acct-menu');
-    btn.addEventListener('click', e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); });
+    btn.addEventListener('click', e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open && window.ROAR_PANEL) window.ROAR_PANEL.close(); });
     box.querySelector('[data-acct-out]').addEventListener('click', siteSignOut);
     if (!acctWired) {
       acctWired = true;
@@ -398,6 +444,11 @@
   const pp = document.createElement('script');
   pp.src = root + 'js/popup.js' + (ver ? '?' + ver : '');
   document.body.appendChild(pp);
+  if (page !== 'portal') {   // My ROAR loads it itself, before Community
+    const ib = document.createElement('script');
+    ib.src = root + 'js/inbox.js' + (ver ? '?' + ver : '');
+    document.body.appendChild(ib);
+  }
 
   // Social links are placeholders until the accounts exist: hide them rather than show dead links
   document.querySelectorAll('[data-todo]').forEach(a => a.parentElement.remove());

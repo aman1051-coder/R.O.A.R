@@ -247,6 +247,8 @@
         if (o.since) q = q.gte('created_at', o.since);
         if (o.before) q = q.lt('created_at', o.before);
         if (o.pinned) q = q.eq('pinned', true);
+        if (o.kind) q = q.eq('kind', o.kind);
+        if (o.open) q = q.is('accepted_comment_id', null);
         if (o.imagesOnly) q = q.neq('image_paths', '{}');
         if (o.search) { const s = clean(o.search); if (!s) return []; q = q.or(`body.ilike.%${s}%,title.ilike.%${s}%`); }
         return shape(unwrap(await q));
@@ -478,7 +480,7 @@
         const q = o.search ? o.search.toLowerCase() : null;
         return S().posts.filter(p => visible(p) && (!o.ids || o.ids.includes(p.id)) && (!o.topic || (p.topic || 'general') === o.topic) && (!o.tag || (p.hashtags || []).includes(o.tag))
           && (!o.author || p.author_id === o.author) && (!o.authors || o.authors.includes(p.author_id)) && (!o.since || p.created_at >= o.since) && (!o.before || p.created_at < o.before)
-          && (!o.pinned || p.pinned) && (!o.imagesOnly || (p.image_paths || []).length) && (!q || (p.body + ' ' + (p.title || '')).toLowerCase().includes(q)))
+          && (!o.pinned || p.pinned) && (!o.kind || p.kind === o.kind) && (!o.open || !p.accepted_comment_id) && (!o.imagesOnly || (p.image_paths || []).length) && (!q || (p.body + ' ' + (p.title || '')).toLowerCase().includes(q)))
           .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, o.limit || PAGE).map(shape);
       },
       async count(o) { return (await this.posts({ ...o, limit: 1e6 })).length; },
@@ -853,6 +855,7 @@
     const nb = sugg.filter(p => !cache.badges[p.id]).map(p => p.id);
     if (nb.length) Object.assign(cache.badges, await D.badges(nb));
     box.innerHTML = `
+      <button type="button" class="btn btn-primary cx-new" id="cx-new">${ic('plus')}New post</button>
       <form class="cx-search" role="search" id="cx-rsearch">${ic('search')}<input type="search" placeholder="Search Community" aria-label="Search Community" value="${esc(state.q)}"></form>
       <section class="cx-card"><h2>Trending</h2>
         ${tr.length ? tr.slice(0, 6).map((t, i) => `<a class="cx-trend" href="#community/tag/${esc(t.tag)}"><small>${i + 1} · Trending in ROAR</small><b>#${esc(t.tag)}</b><small>${plural(Number(t.n), 'post')}</small></a>`).join('') : '<p class="muted cx-pad">Hashtags you use in posts show up here. Try #contouring.</p>'}
@@ -865,6 +868,7 @@
         <li><b>Cite sources.</b> Link the trial or guideline you're quoting.</li>
         <li><b>No advertising</b> without the Founders' Council's approval.</li></ul>
         <p class="muted">Only signed-in ROAR accounts can see Community. The Founders' Council reviews reports.</p></details>`;
+    box.querySelector('#cx-new').addEventListener('click', () => compose({ topic: shell.topic }));
     box.querySelector('#cx-rsearch').addEventListener('submit', e => { e.preventDefault(); state.q = e.target.querySelector('input').value.trim(); go('#community/explore'); });
     wireFollow(box);
     hydrate(box);
@@ -982,24 +986,29 @@
   async function homeView() {
     shell.topic = null;
     const TABS = [['foryou', 'For you', 'flame'], ['following', 'Following', 'users'], ['latest', 'Latest', 'clock'], ['top', 'Top this week', 'trophy']];
+    const SHOW = [['all', 'Everything'], ['question', 'Questions'], ['open', 'Needs an answer'], ['case', 'Cases']];
+    if (!SHOW.some(s => s[0] === state.show)) state.show = 'all';
+    const only = state.show === 'all' ? {} : state.show === 'open' ? { kind: 'question', open: true } : { kind: state.show };
     const c = shell('home', `
-      <header class="cx-head cx-head-tabs"><h1>Home</h1>
+      <header class="cx-head cx-head-tabs"><h1>Community</h1>
         <div class="cx-tabs" role="tablist">${TABS.map(([k, l, i]) => `<button type="button" role="tab" data-home="${k}" aria-selected="${state.home === k}" class="${state.home === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div></header>
       <div class="cx-stories" id="cx-stories" aria-label="Stories"></div>
-      <div class="cx-quick" data-act="compose">${avatar(me, 'md', false)}<span class="cx-qtext">What's on your mind, ${esc(me.display_name.split(' ').slice(0, 2).join(' '))}?</span>
+      <div class="cx-quick" data-act="compose">${avatar(me, 'md', false)}<span class="cx-qtext">Ask a question or share a case</span>
         <i>${ic('image')}${ic('poll')}</i></div>
       ${!me.avatar_path && !pref('nophoto', '') ? `<div class="cx-nudge" id="cx-nudge">${avatar(me, 'md', false)}<span><b>Add a profile photo</b><small>Colleagues recognise you faster.${cache.badges[myId] && cache.badges[myId].founder ? ' As a founder, it also appears on the About page.' : ''}</small></span><a class="btn btn-primary small" href="#community/edit">Add photo</a><button type="button" class="cx-icon-btn" id="cx-nudge-x" aria-label="Not now">${ic('x')}</button></div>` : ''}
+      <div class="cx-show" role="group" aria-label="Show">${SHOW.map(([k, l]) => `<button type="button" class="chip${state.show === k ? ' on' : ''}" data-show="${k}" aria-pressed="${state.show === k}">${l}</button>`).join('')}</div>
       <div id="cx-feed" class="cx-feed"></div><div id="cx-more"></div>`);
     const nx = $('#cx-nudge-x'); if (nx) nx.addEventListener('click', () => { setPref('nophoto', '1'); $('#cx-nudge').remove(); });
     drawStories();
+    c.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => { state.show = b.dataset.show; homeView(); }));
     c.querySelectorAll('[data-home]').forEach(b => b.addEventListener('click', () => { state.home = b.dataset.home; setPref('home', state.home); homeView(); }));
     await feedInto($('#cx-feed'), $('#cx-more'), async before => {
-      if (state.home === 'foryou') return loadPosts('hot', {});
-      if (state.home === 'top') return loadPosts('top', {});
-      if (state.home === 'following') return cache.following.size ? followingFeed(before) : [];
-      return loadPosts('new', {}, before);
+      if (state.home === 'foryou') return loadPosts('hot', only);
+      if (state.home === 'top') return loadPosts('top', only);
+      if (state.home === 'following') return !cache.following.size ? [] : only.kind ? loadPosts('new', { ...only, authors: [...cache.following, myId] }, before) : followingFeed(before);
+      return loadPosts('new', only, before);
     }, state.home === 'latest' || state.home === 'following', state.home === 'following' && !cache.following.size
-      ? `<div class="cx-empty">${ic('users', 'big')}<h2>Follow people to fill this feed</h2><p>Posts from people you follow appear here, newest first.</p><a class="btn btn-primary small" href="#community/explore">Find people</a></div>` : null);
+      ? `<div class="cx-empty">${ic('users', 'big')}<h2>Follow people to fill this feed</h2><p>Posts from people you follow appear here, newest first.</p><a class="btn btn-primary small" href="#community/explore">Find people</a></div>` : state.show === 'open' ? `<div class="cx-empty">${ic('check', 'big')}<h2>Every question here has an answer</h2><p>Ask your own, or look at all questions.</p><button type="button" class="btn btn-primary small" data-act="compose">Ask a question</button></div>` : null);
   }
 
   // Following: posts by people you follow, plus what they reposted (Twitter), newest first
@@ -1146,7 +1155,7 @@
       <div class="cx-flair">${topicChip(p.topic)}${p.kind !== 'general' ? `<span class="cx-kind k-${esc(p.kind)}">${esc(KIND[p.kind] || p.kind)}</span>` : ''}${answered ? `<span class="cx-answered">${ic('check')}Answered</span>` : ''}</div>
       ${p.title ? `<h3 class="cx-title">${full ? esc(p.title) : `<a href="#community/p/${esc(p.id)}">${esc(p.title)}</a>`}</h3>` : ''}
       <div class="cx-body${full ? ' big' : ''}">${richText(body)}${long ? ` <a href="#community/p/${esc(p.id)}" class="cx-more-link">Show more</a>` : ''}</div>
-      ${imgs.length ? carousel(imgs) : ''}
+      ${p.contours && imgs.length === 2 ? contourView(imgs) : imgs.length ? carousel(imgs) : ''}
       ${p.poll ? pollHtml(p) : ''}
       ${p.quoted ? quoteCard(p.quoted) : ''}
       ${window.ROAR_RICH.player(p.link_url, p.title) || (safeUrl(p.link_url) ? `<a class="cx-linkcard" href="${safeUrl(p.link_url)}" target="_blank" rel="noopener nofollow ugc">${ic('link')}<span><b>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])}</b><small>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90))}</small></span></a>` : '')}
@@ -1160,6 +1169,11 @@
       </footer>
       ${!full && p.ncomments ? `<a class="cx-viewall" href="#community/p/${esc(p.id)}">View ${p.ncomments === 1 ? 'the' : 'all ' + p.ncomments} ${p.kind === 'question' ? (p.ncomments === 1 ? 'answer' : 'answers') : (p.ncomments === 1 ? 'comment' : 'comments')}</a>` : ''}
     </article>`;
+  }
+  // A case with the plain slice and the same slice contoured: one picture with a switch
+  function contourView(imgs) {
+    return `<div class="cx-car cx-cont"><div class="cx-car-track"><div class="cx-slide" data-act="media" data-i="0"><img alt="Scan without contours" loading="lazy" data-path="${esc(imgs[0])}"><img class="cx-over" alt="Scan with contours" loading="lazy" data-path="${esc(imgs[1])}"></div></div>
+      <button type="button" class="cx-switch" role="switch" aria-checked="false" data-act="contours"><i aria-hidden="true"></i>Contours</button><span class="cx-burst" aria-hidden="true">${ic('heart', 'fill')}</span></div>`;
   }
   function carousel(imgs) {
     return `<div class="cx-car${imgs.length > 1 ? ' multi' : ''}">
@@ -1225,6 +1239,7 @@
     ]);
     if (a === 'menu') return postMenu(p, act, card);
     if (a === 'vote') { try { await D.votePoll(p.id, +act.dataset.opt); const res = await D.pollResults([p.id]); p.pollRes = res[p.id]; card.querySelector('.cx-poll').outerHTML = pollHtml(p); } catch (err) { ctx.fail(err); } return; }
+    if (a === 'contours') { const on = act.getAttribute('aria-checked') !== 'true', box = act.closest('.cx-cont'); act.setAttribute('aria-checked', on); box.classList.toggle('on', on); box.querySelector('.cx-slide').dataset.i = on ? 1 : 0; return; }
     if (a === 'media') {   // Instagram: double-tap to like, single tap to view
       const nowT = Date.now();
       if (nowT - tapT < 320) { clearTimeout(tapTimer); tapT = 0; burst(act.closest('.cx-car')); if (!p.liked) toggleLike(p, card); return; }
@@ -1350,6 +1365,7 @@
           <textarea id="cx-text" class="cx-ctext" rows="4" maxlength="10000" placeholder="${o.quote ? 'Add your thoughts…' : "What's your question? Add the site, stage and what you've considered."}" aria-label="Post"></textarea>
           ${o.quote ? quoteCard(o.quote) : ''}
           <div class="cm-thumbs" id="cx-thumbs"></div>
+          <label class="cm-consent" id="cx-contl" hidden><input type="checkbox" id="cx-cont"><span>Photo 2 is the same slice as photo 1 with the contours drawn. Readers get a switch to show or hide them.</span></label>
           <div class="cx-pollb" id="cx-pollb" hidden>
             <div id="cx-popts">${[0, 1].map(i => `<input class="cx-popt" maxlength="60" placeholder="Choice ${i + 1}" aria-label="Choice ${i + 1}">`).join('')}</div>
             <div class="cx-crow"><button type="button" class="linklike" id="cx-padd">+ Add a choice</button><span class="spacer"></span>
@@ -1390,6 +1406,7 @@
     const sync = () => {
       kind = (q('[name="cx-kind"]:checked') || {}).value || 'general';
       q('#cx-consent').hidden = !(blobs.length || kind === 'case' || (E && (E.image_paths || []).length));
+      q('#cx-contl').hidden = !(kind === 'case' && blobs.length === 2);
       q('#cx-addimg').disabled = pollOn || blobs.length >= 4; q('#cx-addpoll').disabled = !!blobs.length;
     };
     d.querySelectorAll('[name="cx-kind"]').forEach(r => r.addEventListener('change', sync));
@@ -1433,7 +1450,7 @@
       }
       try {
         msg(blobs.length ? 'Uploading photos…' : 'Posting…');
-        const r = await D.createPost({ kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, poll, quote_of: o.quote ? o.quote.id : null }, blobs);
+        const r = await D.createPost({ kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, poll, quote_of: o.quote ? o.quote.id : null, ...(!q('#cx-contl').hidden && q('#cx-cont').checked ? { contours: true } : {}) }, blobs);
         blobs.forEach(b => URL.revokeObjectURL(b.url));
         try { if (!o.quote) localStorage.removeItem('roar-cm-draft'); } catch (e) { }
         d.close('done');
@@ -1602,7 +1619,7 @@
     if (state.profileTab === 'pubs') {
       const body = $('#cx-pbody');
       body.innerHTML = pubs.length ? `<div class="cx-pubs">${pubs.map(x => `<div class="cx-pub"><b>${esc(x.title)}</b><small class="muted">${esc([x.kind, x.venue, x.year].filter(Boolean).join(' · '))}</small>${x.authors ? `<small>${esc(x.authors)}</small>` : ''}${/^https?:\/\//i.test(x.link || '') ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>` : ''}</div>`).join('')}</div>`
-        : `<div class="cx-empty">${ic('edit', 'big')}<h2>No publications yet</h2><p>Add papers, posters and talks in My ROAR → Careers → Publications.</p><a class="btn btn-glass small" href="#careers/publications">Add publications</a></div>`;
+        : `<div class="cx-empty">${ic('edit', 'big')}<h2>No publications yet</h2><p>Add papers, posters and talks in My ROAR → Careers → Research → Publications.</p><a class="btn btn-glass small" href="#careers/publications">Add publications</a></div>`;
       return;
     }
     if (state.profileTab === 'list') return feedInto(body, $('#cx-more'), before => loadPosts('new', { author: p.id }, before), true,
@@ -1709,18 +1726,14 @@
     const c = shell('notifications', head('Notifications') + skeleton(2));
     const list = await D.notifications();
     const nb = [...new Set(list.map(n => n.actor_id).filter(x => x && !cache.badges[x]))]; if (nb.length) Object.assign(cache.badges, await D.badges(nb));
-    const TXT = { like: ['heart', 'liked your post'], comment: ['comment', 'commented on your post'], reply: ['comment', 'replied to you'], follow: ['users', 'followed you'],
-      mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'], deadline: ['clock', ''], interest: ['users', ''] };
     const groups = [['Today', n => Date.now() - new Date(n.created_at) < 864e5], ['This week', n => Date.now() - new Date(n.created_at) < 7 * 864e5], ['Earlier', () => true]];
     const used = new Set();
     const rows = groups.map(([label, test]) => { const g = list.filter(n => !used.has(n.id) && test(n)); g.forEach(n => used.add(n.id)); return g.length ? `<h2 class="cx-ngroup">${label}</h2>` + g.map(n => {
-      const [icon, verb] = TXT[n.kind] || ['bell', n.kind];
+      const { icon, verb, own, href, snip } = window.ROAR_PANEL.describe(n);
       const a = n.actor || { display_name: 'Someone', username: '' };
-      if (n.kind === 'deadline' || n.kind === 'interest') return `<a class="cx-notif${n.read ? '' : ' unread'} k-${esc(n.kind)}" href="${n.kind === 'deadline' ? '#careers/conferences' : '#careers/research'}"><span class="cx-nic">${ic(icon)}</span>${n.actor ? avatar(n.actor, 'sm') : ''}<span class="cx-ntext"><span>${esc(n.note || '')} <small class="muted">${ago(n.created_at)}</small></span></span></a>`;
-      const href = n.kind === 'follow' ? '#community/u/' + esc(a.username) : '#community/p/' + esc(n.post_id || '');
-      const snip = n.comment ? n.comment.body : n.post ? (n.post.title || n.post.body) : '';
+      if (own) return `<a class="cx-notif${n.read ? '' : ' unread'} k-${esc(n.kind)}" href="${esc(href)}"><span class="cx-nic">${ic(icon)}</span>${n.actor ? avatar(n.actor, 'sm') : ''}<span class="cx-ntext"><span>${esc(n.note || '')} <small class="muted">${ago(n.created_at)}</small></span></span></a>`;
       const img = n.post && (n.post.image_paths || [])[0];
-      return `<a class="cx-notif${n.read ? '' : ' unread'} k-${esc(n.kind)}" href="${href}">
+      return `<a class="cx-notif${n.read ? '' : ' unread'} k-${esc(n.kind)}" href="${esc(href)}">
         <span class="cx-nic">${ic(icon, n.kind === 'like' ? 'fill' : '')}</span>
         ${avatar(a, 'sm')}
         <span class="cx-ntext"><span><b>${esc(a.display_name)}</b>${badges(cache.badges[n.actor_id])} ${verb} <small class="muted">${ago(n.created_at)}</small></span>${snip ? `<small class="muted">${esc(String(snip).slice(0, 140))}</small>` : ''}</span>
@@ -2265,5 +2278,12 @@
     const [n, d] = await Promise.all([D.unread().catch(() => 0), D.dmUnread().catch(() => ({ chats: 0, requests: 0 }))]);
     return { notifs: n || 0, chats: (d && d.chats) || 0, requests: (d && d.requests) || 0 };
   }
-  window.ROAR_COMMUNITY = { view, TOPICS, unread };
+  // For the panels in the header (js/inbox.js)
+  const ready = () => { if (!D) throw new Error('Still loading. Try again in a moment.'); return D; };
+  const peek = {
+    get myId() { return myId; },
+    notifications: async () => ready().notifications(), messages: async () => ready().inbox(), markRead: async () => ready().markRead(),
+    photos: async paths => ready().urls(paths),
+  };
+  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek };
 })();

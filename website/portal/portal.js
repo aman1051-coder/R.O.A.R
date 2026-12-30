@@ -537,6 +537,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     }
     if (!LIVE) return demoAuth();
     const isSignup = mode === 'signup' || mode === 'mentor';
+    let start = {}; try { start = (isSignup && JSON.parse(sessionStorage.getItem('roar-start') || 'null')) || {}; } catch (e) { }   // from the Join form on the home page
     if (isSignup) { if (mode === 'mentor') store.set(JOIN_KEY, 'mentor'); else store.del(JOIN_KEY); }
     const title = { signin: 'Member login', signup: 'Apply for membership', mentor: 'Register as a Mentor', reset: 'Reset your password', newpass: 'Choose a new password' }[mode];
     root.innerHTML = `<div class="auth glass pform">
@@ -550,8 +551,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       <form id="auth-form" novalidate>
         ${mode === 'signup' ? '<p class="muted" style="margin:0 0 14px">ROAR accounts are member accounts. Set your login here, then fill in the application. My ROAR opens once a founder has verified it.</p>' : ''}
         ${mode === 'mentor' ? `<p class="muted" style="margin:0 0 14px">For radiation oncologists who completed PG at least 6 years ago. Set your login here, then tell us how you would like to help. Once a founder has verified your registration, the same login opens the whole members' area. ${R.MENTOR_FEE_TEXT}; you pay only after approval.</p>` : ''}
-      ${isSignup ? '<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name"></div></div>' : ''}
-        ${mode !== 'newpass' ? `<div class="row one"><div><label for="a-email">${mode === 'signin' ? 'Email or username' : 'Email'}</label><input id="a-email" type="${mode === 'signin' ? 'text' : 'email'}" required autocomplete="${mode === 'signin' ? 'username' : 'email'}" autocapitalize="none" spellcheck="false"></div></div>` : ''}
+      ${isSignup ? `<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name" value="${esc(start.name)}"></div></div>` : ''}
+        ${mode !== 'newpass' ? `<div class="row one"><div><label for="a-email">${mode === 'signin' ? 'Email or username' : 'Email'}</label><input id="a-email" type="${mode === 'signin' ? 'text' : 'email'}" required autocomplete="${mode === 'signin' ? 'username' : 'email'}" autocapitalize="none" spellcheck="false" value="${esc(start.email)}"></div></div>` : ''}
         ${mode !== 'reset' ? `<div class="row one"><div><label for="a-pass">${mode === 'signin' ? 'Password' : 'Password (at least 10 characters)'}</label><input id="a-pass" type="password"${mode === 'signin' ? '' : ' required minlength="10"'} autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}"></div></div>` : ''}
         <button class="btn btn-primary wide" type="submit">${{ signin: 'Sign in', signup: 'Continue to the application', mentor: 'Continue to registration', reset: 'Send reset link', newpass: 'Save password' }[mode]}</button>
         <p class="msg" id="a-msg" role="status"></p>
@@ -573,6 +574,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (mode === 'signin') { await API.signIn(email, pass); return afterSignIn(); }
         if (isSignup) {
           await API.signUp($('#a-name').value.trim(), email, pass, mode === 'mentor' ? 'mentor' : null);
+          if (start.stage && !store.get(DRAFT_KEY)) store.set(DRAFT_KEY, { full_name: $('#a-name').value.trim(), phone: start.phone || '', applying_as: mode === 'mentor' ? 'mentor' : /after PG/.test(start.stage) ? 'post_pg' : 'resident', course: 'MD', plan: 'annual' });
           ev.target.querySelector('[type=submit]').disabled = true;   // a second press would only use up another email
           return msg(`We've sent a link to ${email}. Click it to confirm your email, then sign in here. If it hasn't arrived in a few minutes, look in your spam folder.`, 'ok');
         }

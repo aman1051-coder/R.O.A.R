@@ -22,8 +22,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="ui.css?v=dev">
   <script src="js/theme.js?v=dev"></script>
 </head>
 <body data-page="home">
@@ -50,39 +51,51 @@
   </div>
 </section>
 
-<!-- ============ WHAT ROAR DOES: three promises ============ -->
+<!-- ============ WHERE ARE YOU NOW: what ROAR offers at each career stage (js/pick.js) ============ -->
 <section id="offer" aria-labelledby="offer-h">
-  <div class="wrap">
-    <div class="section-head">
-      <span class="eyebrow">What ROAR does</span>
-      <h2 id="offer-h">Learn together. Grow faster. Be heard.</h2>
-      <p class="lead">Wherever you train, ROAR gives you the same teaching, the same doors and the same voice.</p>
+  <div class="wrap" data-picker>
+    <h2 id="offer-h">Where are you now?</h2>
+    <div class="picks" role="group" aria-label="Career stage">
+      <button type="button" data-pick="resident" aria-pressed="true">PG resident</button>
+      <button type="button" data-pick="young" aria-pressed="false">0 to 6 years after PG</button>
+      <button type="button" data-pick="senior" aria-pressed="false">More than 6 years after PG</button>
+      <button type="button" data-pick="other" aria-pressed="false">Another specialty</button>
     </div>
-    <div class="cards offer-grid">
-      <article class="card offer">
-        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg></div>
-        <span class="offer-eyebrow">Education</span>
-        <h3>Learn together</h3>
-        <p>Teaching that doesn't depend on which institute you joined.</p>
-        <ul class="offer-list"><li>ROAR Academy study notes and practice questions</li><li>Monthly Contour Club with expert feedback</li><li>Observerships between centres (ROAR Passport)</li></ul>
-        <a class="more" href="learn.html">All education programmes →</a>
-      </article>
-      <article class="card offer">
-        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></div>
-        <span class="offer-eyebrow">Careers &amp; research</span>
-        <h3>Grow faster</h3>
-        <p>Help with the next step after residency.</p>
-        <ul class="offer-list"><li>One-to-one mentorship on exams and careers</li><li>Jobs and fellowship listings</li><li>Multi-centre research with shared authorship</li></ul>
-        <a class="more" href="opportunities.html">Careers and mentorship →</a>
-      </article>
-      <article class="card offer">
-        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></div>
-        <span class="offer-eyebrow">Welfare</span>
-        <h3>Be heard</h3>
-        <p>A collective, confidential voice on training and working conditions.</p>
-        <ul class="offer-list"><li>The anonymous national survey of residents</li><li>Stipend Index and pay benchmarks</li><li>Confidential support desks and the Welfare Charter</li></ul>
-        <a class="more" href="desks.html">How we support members →</a>
-      </article>
+    <div class="stage" data-when="resident">
+      <div class="stage-lead"><h3>Study with people sitting the same exam.</h3><p>Open to MD and DNB residents in every year of training.</p><p class="stage-go"><a class="btn btn-primary" href="membership.html#founding" data-reg-mode="founding">Become a Founding Member</a> <a class="btn btn-glass" href="membership.html">About membership</a></p></div>
+      <ul class="stage-rows"><li><a href="learn.html"><b>Notes and practice questions</b><span>Radiobiology, physics, clinical oncology, systemic therapy and statistics</span></a></li><li><a href="learn.html"><b>Contour Club</b><span>Contour a case each month, then compare with expert feedback</span></a></li><li><a href="mentorship.html"><b>A mentor of your own</b><span>For exams, your thesis and what comes after</span></a></li><li><a href="desks.html"><b>Confidential support</b><span>Desks for training, pay and workplace problems, and peer listeners</span></a></li></ul>
+    </div>
+    <div class="stage" data-when="young" hidden>
+      <div class="stage-lead"><h3>Find the next post, fellowship or study.</h3><p>Open to radiation oncologists who finished PG in the last six years.</p><p class="stage-go"><a class="btn btn-primary" href="membership.html#founding" data-reg-mode="founding">Become a Founding Member</a> <a class="btn btn-glass" href="membership.html">About membership</a></p></div>
+      <ul class="stage-rows"><li><a href="opportunities.html"><b>Fellowships by country</b><span>Eligibility, documents and closing dates, with a checklist for each application</span></a></li><li><a href="opportunities.html"><b>Openings, with the full picture</b><span>Stipends and department reviews from people who worked there</span></a></li><li><a href="research.html"><b>Research with shared authorship</b><span>Join a multi-centre study or propose one</span></a></li><li><a href="desks.html"><b>A say on training and pay</b><span>The anonymous national survey and the Stipend Index</span></a></li></ul>
+    </div>
+    <div class="stage" data-when="senior" hidden>
+      <div class="stage-lead"><h3>Teach the residents who come after you.</h3><p>Mentors have their own registration and advise ROAR.</p><p class="stage-go"><a class="btn btn-primary" href="mentorship.html#register">Register as a Mentor</a></p></div>
+      <ul class="stage-rows"><li><a href="mentorship.html"><b>Mentor a junior resident</b><span>By call or message, at times you choose</span></a></li><li><a href="mentorship.html"><b>Offer an observership</b><span>At your own institute, for as long as suits you</span></a></li><li><a href="mentorship.html"><b>Take a class or advise on research</b><span>For residents across India</span></a></li></ul>
+    </div>
+    <div class="stage" data-when="other" hidden>
+      <div class="stage-lead"><h3>ROAR is for radiation oncology first.</h3><p>News, events and the public survey results are open to everyone.</p><p class="stage-go"><a class="btn btn-primary" href="contact.html">Write to a founder</a></p></div>
+      <ul class="stage-rows"><li><a href="news.html"><b>News and statements</b><span>What ROAR is working on</span></a></li><li><a href="events.html"><b>Events</b><span>National meetings and sessions that residents should know about</span></a></li><li><a href="contact.html?topic=Partnership%20or%20MoU"><b>Partnerships</b><span>Joint sessions and shared resources with other societies</span></a></li></ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ A QUESTION FROM ROAR ACADEMY (js/pick.js) ============ -->
+<section class="alt" id="try" aria-labelledby="try-h">
+  <div class="wrap try">
+    <div><h2 id="try-h">Try a question from ROAR Academy</h2>
+      <p>Every answer explains the reasoning and opens the note it came from. Members choose topics, repeat what they got wrong and follow a plan up to their exam date.</p>
+      <a class="more" href="learn.html">More about the Academy →</a></div>
+    <div class="quiz" data-quiz>
+      <p class="quiz-k">Radiobiology</p>
+      <h3>A breast is treated with 40 Gy in 15 fractions. Using an <span class="nb">α/β</span> of 4 Gy, what is the equivalent dose in 2 Gy fractions?</h3>
+      <div class="quiz-opts" role="group" aria-label="Your answer">
+        <button type="button">40.0 Gy</button>
+        <button type="button" data-right>44.4 Gy</button>
+        <button type="button">50.0 Gy</button>
+        <button type="button">66.7 Gy</button>
+      </div>
+      <p class="quiz-say" role="status" data-ok="That's right." data-no="Not this one: it is 44.4 Gy." data-why="Each fraction is 2.67 Gy, so the BED is 40 × (1 + 2.67 ÷ 4) = 66.7 Gy. Dividing by 1 + 2 ÷ 4 = 1.5 gives an EQD2 of 44.4 Gy.">Choose an answer to see the working.</p>
     </div>
   </div>
 </section>
@@ -108,9 +121,8 @@
 <section class="alt" id="founders" aria-labelledby="founders-h">
   <div class="wrap">
     <div class="section-head">
-      <span class="eyebrow">Founders' Council</span>
-      <h2 id="founders-h">Started by residents, for residents.</h2>
-      <p class="lead">Nine radiation oncology residents and young radiation oncologists from training institutions across India. <a class="more" href="about.html#governance">How ROAR is governed →</a></p>
+      <h2 id="founders-h">Founders' Council</h2>
+      <p class="lead">Nine radiation oncology residents and young radiation oncologists from training institutions across India. <a class="more" href="about.html#governance">How ROAR is governed →</a> &nbsp; <a class="more" href="contact.html">Write to a founder →</a></p>
     </div>
     <div class="founders" data-founder-deck>
         <a class="founder" href="about.html#leadership" data-founder-card="FC-01" style="--i:0"><div class="avatar" data-founder="FC-01">AB</div><b>Dr. Akash Bellige</b><span>President</span></a>
@@ -175,9 +187,8 @@
 <section class="join" id="join">
   <div class="wrap join-grid">
     <div class="join-side">
-      <span class="eyebrow">Get involved</span>
-      <h2>Join the movement.</h2>
-      <p>ROAR is open to every radiation oncology resident and young radiation oncologist in India, with a vote from the second year of PG. Leave your details and we'll keep you updated on membership, programmes and events. <a href="membership.html">About membership →</a></p>
+      <h2>Join ROAR</h2>
+      <p>ROAR is open to every radiation oncology resident and young radiation oncologist in India, with a vote from the second year of PG. Start with three details; you can finish your registration on the next page or later. <a href="membership.html">About membership →</a></p>
       <p class="join-founding" data-reg-mode="founding"><b>Founding Member registration is open.</b> <span data-founding-left>20</span> of 20 places left. General membership is coming soon. <a href="membership.html#founding">Become a Founding Member →</a></p>
       <p class="join-amb"><b>Want to represent your institution?</b> Tick the ambassador box. We are appointing one resident Institutional Ambassador in every radiation oncology training institution in India.</p>
     </div>
@@ -187,9 +198,8 @@
       <input type="hidden" name="form-name" value="interest">
       <p class="hidden"><label>Leave this empty <input name="company"></label></p>
 
-      <div><label for="name">Full name</label><input id="name" name="name" required autocomplete="name"></div>
+      <div class="full"><label for="name">Full name</label><input id="name" name="name" required autocomplete="name"></div>
       <div><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email"></div>
-      <div><label for="phone">WhatsApp number <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="phone" name="phone" type="tel" autocomplete="tel"></div>
       <div>
         <label for="stage">Where are you now?</label>
         <select id="stage" name="stage" required>
@@ -203,12 +213,17 @@
           <option>Other</option>
         </select>
       </div>
-      <div><label for="institution">Institution</label><input id="institution" name="institution" required autocomplete="organization"></div>
-      <div><label for="state">State / UT</label><input id="state" name="state" required></div>
+      <details class="full more-fields" id="more-fields"><summary>Add your institution, or volunteer as its ambassador <span>(optional)</span></summary>
+        <div class="more-grid">
+      <div><label for="institution">Institution</label><input id="institution" name="institution" autocomplete="organization"></div>
+      <div><label for="state">State / UT</label><input id="state" name="state"></div>
+      <div><label for="phone">WhatsApp number <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="phone" name="phone" type="tel" autocomplete="tel"></div>
       <div class="full check"><input id="ambassador" name="ambassador" type="checkbox" value="yes"><label for="ambassador">I'd like to be the <b>Institutional Ambassador</b> for my institution.</label></div>
       <div class="full"><label for="message">What's the biggest problem residents face where you train? <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="message" name="message" placeholder="Don't name individuals. This helps us design the national survey."></textarea></div>
+        </div>
+      </details>
       <div class="full check"><input id="consent" name="consent" type="checkbox" value="yes" required><label for="consent">I agree that ROAR can store these details to contact me about its work and membership. See the <a href="privacy.html">privacy note</a>.</label></div>
-      <div class="full"><button class="btn btn-primary" type="submit">Keep me updated</button></div>
+      <div class="full"><button class="btn btn-primary" type="submit">Continue</button></div>
     </form>
   </div>
 </section>
@@ -227,5 +242,6 @@
 <script src="js/spotlight.js?v=dev" defer></script>
 <script src="js/founder-cards.js?v=dev" defer></script>
 <script src="js/founding.js?v=dev" defer></script>
+<script src="js/pick.js?v=dev" defer></script>
 </body>
 </html>

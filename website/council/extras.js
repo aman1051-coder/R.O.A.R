@@ -49,7 +49,7 @@
 
   C.register('journalclub', () => crudView({
     table: 'journal_clubs', order: ['month', false], eyebrow: 'Learning', title: 'Journal club',
-    intro: 'One paper a month. Members read it, see the questions and discuss it in My ROAR → Learning → Journal club. Add the summary after the meeting.',
+    intro: 'One paper a month. Members read it, see the questions and discuss it in My ROAR → Learn → Sessions and CME → Journal club. Add the summary after the meeting.',
     columns: [{ key: 'month', label: 'Month', fmt: v => v ? new Date(v).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '' }, { key: 'title', label: 'Paper' }, { key: 'presenter', label: 'Presenter' }, { key: 'published', label: 'Status', fmt: yes }],
     fields: [
       { key: 'month', label: 'Month (any date in the month)', type: 'date', required: true }, { key: 'presenter', label: 'Presenter' },

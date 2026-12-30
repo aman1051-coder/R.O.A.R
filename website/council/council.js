@@ -460,20 +460,14 @@
     audit: '<path d="M12 8v4l3 3"/><path d="M3.05 11a9 9 0 1 1 .5 4M3 4v7h7"/>',
     site: '<path d="M22 12h-4l-3 8L9 4l-3 8H2"/>',
   };
-  const VIEWS = [
-    ['overview', 'Overview'], ['tracker', 'Launch tracker'], ['motions', 'Motions & votes'], ['meetings', 'Meetings & minutes'],
-    ['section:Membership'],
-    ['members', 'Members & approvals'], ['help', 'Career help'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls'], ['community', 'Community'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'],
-    ['section:Programmes'],
-    ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'],
-    ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['groups', 'Interest groups'], ['ama', 'Ask an expert'],
-    ['cases', 'Case of the week'], ['conferences', 'Conferences'], ['ideas', 'Research ideas'], ['rsvps', 'RSVPs & check-in'], ['listeners', 'Peer listeners'], ['wellbeing', 'Wellbeing check-in'],
-    ['digest', 'Quarterly digest'], ['bulk', 'Email members'], ['outbox', 'Email outbox'],
-    ['section:Public website'],
-    ['inbox', 'Inbox'], ['spotlight', 'Member spotlight'], ['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'],
-    ['section:Council'],
-    ['reports', 'Reports'], ['annual', 'Annual report'], ['signing', 'Signed minutes'], ['audit', 'Activity log'], ['site', 'Site health'],
-    ['library', 'Library'], ['founders', 'Founders'],
+  // Six headings; every page of the console sits under one of them
+  const GROUPS = [
+    ['Needs you', [['overview', 'Overview'], ['inbox', 'Inbox'], ['help', 'Career help']]],
+    ['Members', [['members', 'Members & approvals'], ['mentors', 'Mentors'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'], ['bulk', 'Email members'], ['outbox', 'Email outbox'], ['digest', 'Quarterly digest']]],
+    ['Votes and meetings', [['motions', 'Motions & votes'], ['meetings', 'Meetings & minutes'], ['signing', 'Signed minutes'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls']]],
+    ['Programmes', [['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'], ['cases', 'Case of the week'], ['ama', 'Ask an expert'], ['groups', 'Interest groups'], ['community', 'Community'], ['academy', 'ROAR Academy'], ['research', 'Research projects'], ['ideas', 'Research ideas'], ['conferences', 'Conferences'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['rsvps', 'RSVPs & check-in'], ['listeners', 'Peer listeners'], ['wellbeing', 'Wellbeing check-in']]],
+    ['Website', [['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'], ['spotlight', 'Member spotlight']]],
+    ['Records', [['reports', 'Reports'], ['annual', 'Annual report'], ['audit', 'Activity log'], ['site', 'Site health'], ['library', 'Library'], ['founders', 'Founders'], ['tracker', 'Launch tracker']]],
   ];
 
   function startApp() {
@@ -486,15 +480,31 @@
     $('#me-initials').textContent = initials(me.name);
     if (me.founder_id) $('#me-initials').dataset.founder = me.founder_id;   // their Community photo, if they have one
     shareAccount();
-    $('#side-nav').innerHTML = VIEWS.map(([k, label]) => k.startsWith('section:')
-      ? `<div class="side-label">${esc(k.slice(8))}</div>` :
-      `<a href="#/${k}" data-view="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>${label}<span class="count" hidden></span></a>`).join('');
+    const link = ([k, label]) => `<a href="#/${k}" data-view="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>${label}<span class="count" hidden></span></a>`;
+    $('#side-nav').innerHTML = GROUPS.map(([name, pages], i) => `<details class="side-group"${!i ? ' open' : ''}><summary>${name}<span class="count" hidden></span></summary><div>${pages.map(link).join('')}</div></details>`).join('') + '<p class="side-none" hidden>No page with that name.</p>';
     route();
   }
 
   const sidebar = $('#sidebar');
   $('#side-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
-  $('#side-nav').addEventListener('click', () => sidebar.classList.remove('open'));
+  $('#side-nav').addEventListener('click', e => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
+  document.addEventListener('click', e => { if (sidebar.classList.contains('open') && !e.target.closest('#sidebar, #side-toggle')) sidebar.classList.remove('open'); });
+  // Find a page by name: shows matches from every heading
+  $('#side-find').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('.side-group').forEach(g => {
+      let hit = 0; g.querySelectorAll('a').forEach(a => { const ok = !q || a.textContent.toLowerCase().includes(q); a.hidden = !ok; if (ok) hit++; });
+      if (q) { if (g.dataset.was === undefined) g.dataset.was = g.open ? '1' : ''; g.open = hit > 0; }
+      else if (g.dataset.was !== undefined) { g.open = !!g.dataset.was; delete g.dataset.was; }
+      g.hidden = !hit; n += hit;
+    });
+    $('.side-none').hidden = !!n;
+  });
+  $('#side-find').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const a = document.querySelector('.side-group:not([hidden]) a:not([hidden])'); if (a && e.target.value.trim()) { location.hash = a.getAttribute('href'); clearFind(); sidebar.classList.remove('open'); } }
+    if (e.key === 'Escape') clearFind();
+  });
+  function clearFind() { const f = $('#side-find'); f.value = ''; f.dispatchEvent(new Event('input')); }
   window.addEventListener('hashchange', () => { if (me) route(); });
 
   function setHeader(eyebrow, title, actions) {
@@ -521,26 +531,52 @@
       founders = Demo.s.founders;
       if (me) me = founders.find(f => f.email === me.email) || me;
     }
-    document.querySelectorAll('.side-nav a').forEach(a => a.classList.toggle('active', a.dataset.view === view));
+    document.querySelectorAll('.side-nav a').forEach(a => {
+      const on = a.dataset.view === view; a.classList.toggle('active', on);
+      if (on) { a.setAttribute('aria-current', 'page'); a.closest('details').open = true; } else a.removeAttribute('aria-current');
+    });
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
     try { await RENDER[view](arg); } catch (e) { fail(e); $('#view').innerHTML = `<div class="panel glass empty">Couldn't load this section: ${esc(e.message || e)}</div>`; }
     updateBadges();
   }
 
-  async function updateBadges() {
-    try {
-      const [regs, motions, msgs] = await Promise.all([DB.list('registrations'), DB.list('motions'), DB.list('messages')]);
-      setBadge('inbox', msgs.filter(m => m.status === 'new').length);
-      const mem = await DB.list('members');
-      setBadge('members', mem.filter(m => m.status === 'submitted' || m.status === 'under_review').length);
-      const hr = await DB.list('support_requests');
-      setBadge('help', hr.filter(r => r.status === 'new').length);
-      const votes = await DB.votes(motions);
-      const mine = new Set(votes.filter(v => v.voter_email === me.email).map(v => v.motion_id));
-      setBadge('registrations', regs.filter(r => r.status === 'new').length);
-      setBadge('motions', motions.filter(m => m.status === 'open' && !mine.has(m.id)).length);
-    } catch (e) { /* badges are optional */ }
+  // Everything waiting for a founder. `you`: only this founder can settle it; `any`: any founder can.
+  async function queue() {
+    const get = (table, order) => DB.list(table, order).catch(() => []);
+    const reported = LIVE ? get('post_reports') : Promise.resolve(((Demo.s.community || {}).reports) || []);
+    const [regs, motions, msgs, mem, help, meetings, sigs, mentors, reps, obs, tallies] = await Promise.all([get('registrations'), get('motions', ['created_at', false]), get('messages'), get('members'),
+      get('support_requests'), get('meetings', ['starts_at', false]), get('minute_signatures'), get('mentors'), reported, get('observership_apps'), DB.tallies().catch(() => ({}))]);
+    const votes = await DB.votes(motions).catch(() => []);
+    const voted = new Set(votes.filter(v => v.voter_email === me.email).map(v => v.motion_id));
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    const plan = { founding: 'Founding Member application', mentor: 'Mentor registration' };
+    const you = [
+      ...motions.filter(m => m.status === 'open' && !voted.has(m.id)).map(m => ({ view: 'motions', kind: 'Vote', title: m.title, text: motionResult(m, tallies[m.id]).text, act: 'Vote' })),
+      ...meetings.filter(m => m.minutes && m.minutes_status !== 'final' && !sigs.some(s => s.meeting_id === m.id && s.founder === me.email)).map(m => ({ view: 'signing', kind: 'Minutes to sign', title: m.title, text: fmtDate(m.starts_at), act: 'Read and sign' })),
+    ];
+    const apps = mem.filter(m => ['submitted', 'under_review'].includes(m.status));
+    const open = { inbox: msgs.filter(m => m.status === 'new').length, help: help.filter(r => r.status === 'new').length, mentors: mentors.filter(m => m.status === 'pending').length,
+      community: reps.filter(r => !r.resolved && !r.resolved_at && (!r.status || r.status === 'open')).length, registrations: regs.filter(r => r.status === 'new').length, passport: obs.filter(o => o.status === 'submitted').length };
+    const any = [
+      ...(open.community ? [{ view: 'community', kind: 'Community', title: n(open.community, 'reported post or comment', 'reported posts and comments'), text: 'A member asked the founders to look', act: 'Review' }] : []),
+      ...apps.slice(0, 5).map(m => ({ view: 'members', kind: plan[m.plan] || 'Membership application', title: m.full_name || 'Applicant', text: [m.institution, m.city].filter(Boolean).join(', '), act: 'Review' })),
+      ...(apps.length > 5 ? [{ view: 'members', kind: 'Membership', title: `${apps.length - 5} more applications`, text: '', act: 'See all' }] : []),
+      ...(open.inbox ? [{ view: 'inbox', kind: 'Inbox', title: n(open.inbox, 'new message', 'new messages'), text: 'From the website', act: 'Read' }] : []),
+      ...(open.help ? [{ view: 'help', kind: 'Career help', title: n(open.help, 'member needs help', 'members need help'), text: 'CV, fellowship and job questions', act: 'Reply' }] : []),
+      ...(open.mentors ? [{ view: 'mentors', kind: 'Mentors', title: n(open.mentors, 'offer to mentor', 'offers to mentor'), text: 'Waiting for approval', act: 'Review' }] : []),
+      ...(open.passport ? [{ view: 'passport', kind: 'Observerships', title: n(open.passport, 'application', 'applications'), text: 'Waiting for a decision', act: 'Review' }] : []),
+      ...(open.registrations ? [{ view: 'registrations', kind: 'Interest list', title: n(open.registrations, 'new name', 'new names'), text: 'From the form on the website', act: 'Open' }] : []),
+    ];
+    return { you, any, counts: { ...open, members: apps.length, motions: you.filter(x => x.view === 'motions').length, signing: you.filter(x => x.view === 'signing').length } };
   }
+  function paintBadges(counts) {
+    Object.entries(counts).forEach(([k, n]) => setBadge(k, n));
+    document.querySelectorAll('.side-group').forEach(g => {   // a folded heading shows the total of its pages
+      const n = [...g.querySelectorAll('a')].reduce((s, a) => s + (counts[a.dataset.view] || 0), 0), el = g.querySelector('summary .count');
+      el.hidden = !n; el.textContent = n;
+    });
+  }
+  async function updateBadges() { try { paintBadges((await queue()).counts); } catch (e) { /* badges are optional */ } }
   function setBadge(view, n) {
     const el = document.querySelector(`.side-nav a[data-view="${view}"] .count`);
     if (!el) return;
@@ -753,7 +789,9 @@
         DB.list('tasks'), DB.list('registrations', ['created_at', false]), DB.list('institutions'),
         DB.list('motions', ['created_at', false]), DB.list('meetings', ['starts_at']), DB.tallies(),
       ]);
-      const waiting = (await DB.list('members').catch(() => [])).filter(m => ['submitted', 'under_review'].includes(m.status)).length;
+      const Q = await queue();
+      const row = x => `<li><a href="#/${x.view}"><span class="q-kind">${esc(x.kind)}</span><span class="q-what"><b>${esc(x.title)}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span><span class="btn btn-glass small" aria-hidden="true">${x.act}</span></a></li>`;
+      const list = (title, sub, xs, none) => `<section class="q"><h2>${title}${xs.length ? ` <span class="count">${xs.length}</span>` : ''}</h2><p class="muted">${sub}</p>${xs.length ? `<ul>${xs.map(row).join('')}</ul>` : `<p class="q-none">${none}</p>`}</section>`;
       const votes = await DB.votes(motions);
       const mine = new Set(votes.filter(v => v.voter_email === me.email).map(v => v.motion_id));
       const done = tasks.filter(t => t.status === 'done').length;
@@ -764,7 +802,7 @@
       const next = meetings.find(m => new Date(m.starts_at).getTime() > now - 3 * 3600e3);
 
       $('#view').innerHTML = `
-        ${waiting ? `<div class="notice" style="margin:0 0 18px"><b>${waiting} membership ${waiting === 1 ? 'application is' : 'applications are'} waiting for approval.</b> <a href="#/members">Review ${waiting === 1 ? 'it' : 'them'} →</a></div>` : ''}
+        <div class="q-cols">${list('For you', 'Only you can settle these.', Q.you, 'Nothing is waiting for you.')}${list('For any founder', 'Whoever gets there first.', Q.any, 'No applications, messages or reports are waiting.')}</div>
         <div id="digest-notice" style="margin:0 0 18px"></div>
         <div class="grid k4">
           <div class="kpi glass"><div class="n">${pct}%</div><div class="l">Launch tasks done</div><div class="sub">${done} of ${tasks.length}</div></div>

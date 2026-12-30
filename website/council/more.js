@@ -42,7 +42,7 @@
   // ---------------------------------------------------------------- Conferences
   C.register('conferences', () => crudView({
     table: 'conferences', order: ['starts_on', true], eyebrow: 'Careers', title: 'Conference deadlines',
-    intro: 'The conferences members can follow in My ROAR → Careers → Conferences. Followers get a reminder 30, 7 and 1 day before each deadline. Check each one against the organiser\'s website and set "Checked on" when you do.',
+    intro: 'The conferences members can follow in My ROAR → Careers → Research → Conferences. Followers get a reminder 30, 7 and 1 day before each deadline. Check each one against the organiser\'s website and set "Checked on" when you do.',
     defaults: { published: true, area: 'Radiation oncology' },
     columns: [{ key: 'name', label: 'Conference' }, { key: 'city', label: 'City' }, { key: 'starts_on', label: 'Starts', fmt: v => v ? fmtDate(v) : 'TBA' },
       { key: 'abstract_deadline', label: 'Abstracts by', fmt: v => v ? fmtDate(v) : '–' }, { key: 'checked_on', label: 'Checked', fmt: v => v ? fmtDate(v) : '–' }, { key: 'published', label: 'Status', fmt: yes }],
@@ -64,7 +64,7 @@
   // ---------------------------------------------------------------- Research ideas (moderation)
   C.register('ideas', () => crudView({
     table: 'research_ideas', order: ['created_at', false], eyebrow: 'Research', title: 'Research ideas',
-    intro: 'Ideas members have posted to find co-authors and partner centres (My ROAR → Careers → Research partners). Hide an idea that breaks the community guidelines; the author still sees it, marked hidden.',
+    intro: 'Ideas members have posted to find co-authors and partner centres (My ROAR → Careers → Research). Hide an idea that breaks the community guidelines; the author still sees it, marked hidden.',
     noAdd: true,
     columns: [{ key: 'title', label: 'Idea' }, { key: 'author_name', label: 'Posted by' }, { key: 'status', label: 'Status' }, { key: 'created_at', label: 'Posted', fmt: v => fmtDate(v) }, { key: 'hidden', label: 'Hidden', fmt: v => v ? pill('hidden') : '' }],
     fields: [{ key: 'title', label: 'Title', full: true }, { key: 'summary', label: 'Summary', type: 'textarea', full: true }, { key: 'hidden', label: 'Hidden from members', type: 'checkbox' }],
@@ -76,7 +76,7 @@
     const today = R.todayIST();
     const evs = events.filter(e => e.published && rsvps.some(r => r.event_id === e.id) || (e.published && (e.ends_on || e.starts_on) >= today));
     setHeader('Events', 'RSVPs and check-in', []);
-    view().innerHTML = `<p class="lead" style="margin-top:-6px">Members say they are coming in My ROAR → Learning → Events and get a ticket with a QR code. At the door, scan it with your phone's camera while signed in to this console: it opens the member's ticket here, and one tap checks them in and issues their attendance certificate (with CME hours, if the session has them).</p>
+    view().innerHTML = `<p class="lead" style="margin-top:-6px">Members say they are coming in My ROAR → Learn → Sessions and CME → Events and get a ticket with a QR code. At the door, scan it with your phone's camera while signed in to this console: it opens the member's ticket here, and one tap checks them in and issues their attendance certificate (with CME hours, if the session has them).</p>
       ${evs.length ? evs.map(e => {
         const rs = rsvps.filter(r => r.event_id === e.id);
         const going = rs.filter(r => r.status === 'going'), inn = rs.filter(r => r.checked_in_at);
@@ -109,7 +109,7 @@
     setHeader('Events', 'Check in', [{ label: 'All RSVPs', onClick: () => { location.hash = '#/rsvps'; } }]);
     if (!token) { view().innerHTML = '<p class="note">Scan a member\'s ticket to check them in.</p>'; return; }
     const t = await lookup(token);
-    if (!t) { view().innerHTML = '<div class="panel glass"><h2>Ticket not found</h2><p>This QR code does not match any RSVP. Ask the member to open their ticket again in My ROAR → Learning → Events.</p></div>'; return; }
+    if (!t) { view().innerHTML = '<div class="panel glass"><h2>Ticket not found</h2><p>This QR code does not match any RSVP. Ask the member to open their ticket again in My ROAR → Learn → Sessions and CME → Events.</p></div>'; return; }
     view().innerHTML = `<div class="panel glass" style="max-width:520px"><p class="note" style="margin:0">${esc(t.event || '')} · ${fmtDate(t.starts_on)}</p><h2 style="margin:6px 0 12px;font-size:1.8rem">${esc(t.name)}</h2>
       ${t.checked_in_at ? `<p>${pill('done')} Checked in at ${new Date(t.checked_in_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}${t.certificate_no ? ' · certificate ' + esc(t.certificate_no) : ''}</p>`
         : `<p>Reply: ${esc(t.status)}${t.cme_hours ? ' · ' + esc(t.cme_hours) + ' CME hours' : ''}</p><button class="btn btn-primary" type="button" id="ci-go" style="font-size:1.1rem;padding:14px 28px">Check in</button>`}</div>`;
@@ -167,7 +167,7 @@
         low: Math.round(100 * g.filter(r => r.coping <= 2).length / g.length), support: Math.round(100 * g.filter(r => r.support).length / g.length) })).sort((a, b) => b.month.localeCompare(a.month));
     }
     const mon = m => new Date(m + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-    view().innerHTML = `<p class="lead" style="margin-top:-6px">Each month members can answer two anonymous questions in My ROAR → Welfare. Answers are stored without any link to the person, so nobody (founders included) can see who answered what. Months with fewer than 5 answers are not shown.</p>
+    view().innerHTML = `<p class="lead" style="margin-top:-6px">Each month members can answer two anonymous questions in My ROAR → Support → Monthly check-in. Answers are stored without any link to the person, so nobody (founders included) can see who answered what. Months with fewer than 5 answers are not shown.</p>
       ${rows.length ? `<div class="table-wrap glass"><table class="data"><thead><tr><th>Month</th><th>Answers</th><th>Coping (1 to 5)</th><th>Workload (1 to 5, 5 = too much)</th><th>Struggling (coping 1 or 2)</th><th>Asked for support</th></tr></thead>
         <tbody>${rows.map(r => `<tr><td class="strong">${mon(r.month)}</td><td>${r.n}</td><td>${r.coping}</td><td>${r.workload}</td><td>${r.low}%</td><td>${r.support}%</td></tr>`).join('')}</tbody></table></div>
         <p class="note">If "Struggling" or "Asked for support" rises, consider a Council message about the peer listeners and the helplines, and raise it at the next meeting.</p>`

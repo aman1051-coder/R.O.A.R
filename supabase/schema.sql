@@ -5535,3 +5535,12 @@ begin
 end $$;
 revoke execute on function public.save_directory_entry(boolean, text, text, text[]) from public, anon;
 grant execute on function public.save_directory_entry(boolean, text, text, text[]) to authenticated;
+
+
+-- =====================================================================================================
+-- PART 37: Community cases with contours that switch on and off (2026-12-30)
+-- Photo 1 is the plain slice, photo 2 the same slice with the contours drawn.
+-- =====================================================================================================
+alter table public.posts add column if not exists contours boolean not null default false;
+alter table public.posts drop constraint if exists posts_contours_check;
+alter table public.posts add constraint posts_contours_check check (not contours or cardinality(image_paths) = 2);
