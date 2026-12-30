@@ -280,7 +280,7 @@
   }
 
   // ================================================================= Learning
-  const ytId = u => { const m = String(u).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|live\/))([\w-]{11})/); return m ? m[1] : null; };
+  const { ytId, html: rich } = window.ROAR_RICH;
   const toSec = t => t.split(':').reduce((n, x) => n * 60 + (+x || 0), 0);
 
   async function recordings() {
@@ -305,7 +305,7 @@
     const chapters = lines(r.chapters).map(l => { const m = l.match(/^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.*)$/); return m ? { t: m[1], label: m[2] } : { t: '', label: l }; });
     page('learning', 'recording', `<p class="x-back"><a href="#learning/recordings">← All recordings</a></p>
       ${head(esc(r.topic || 'Recorded session'), esc(r.title), esc([r.speaker, r.recorded_on && fmt(r.recorded_on)].filter(Boolean).join(' · ')))}
-      <div class="x-two"><div>${player}${r.summary ? `<div class="panel glass"><h2>Summary</h2><p class="x-pre">${esc(r.summary)}</p></div>` : ''}</div>
+      <div class="x-two"><div>${player}${r.summary ? `<div class="panel glass"><h2>Summary</h2><p class="x-pre">${rich(r.summary)}</p></div>` : ''}</div>
       <div>${chapters.length ? `<div class="panel glass"><h2>Chapters</h2><ol class="x-chapters">${chapters.map(c => `<li>${c.t && yt ? `<button type="button" class="linklike" data-t="${toSec(c.t)}">${esc(c.t)}</button>` : esc(c.t)} ${esc(c.label)}</li>`).join('')}</ol></div>` : ''}
       <div class="panel glass" id="x-quiz"><h2>Check your learning</h2>
         ${done.has(r.id) ? `<p class="notice good" style="margin:0">Done. ${+r.cme_hours ? esc(r.cme_hours) + ' CME hours were added to your <a href="#learning">learning log</a>.' : ''}</p>`
@@ -338,15 +338,15 @@
         ${c.citation ? `<p class="muted">${esc(c.citation)}</p>` : ''}
         <p>${c.url ? `<a class="btn btn-glass small" href="${safeUrl(c.url)}" target="_blank" rel="noopener">Read the paper</a> ` : ''}${c.meeting_at && Date.parse(c.meeting_at) > Date.now() - 3 * 36e5 ? `<span class="x-when">Discussion: ${esc(ctx.fmtTime ? ctx.fmtTime(c.meeting_at) : fmt(c.meeting_at))}</span> ${c.meeting_url ? `<a class="btn btn-primary small" href="${safeUrl(c.meeting_url)}" target="_blank" rel="noopener">Join the meeting</a>` : ''}` : ''}</p>
         ${c.presenter ? `<p><b>Presented by</b> ${esc(c.presenter)}</p>` : ''}
-        ${c.why ? `<p class="x-pre">${esc(c.why)}</p>` : ''}
+        ${c.why ? `<p class="x-pre">${rich(c.why)}</p>` : ''}
         ${c.questions ? `<h3>Questions to think about</h3><ol>${lines(c.questions).map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}
-        ${c.summary ? `<h3>Summary of the discussion</h3><p class="x-pre">${esc(c.summary)}</p>` : ''}
+        ${c.summary ? `<h3>Summary of the discussion</h3><p class="x-pre">${rich(c.summary)}</p>` : ''}
         <details${i === 0 ? ' open' : ''}><summary>Discussion</summary><div class="x-comments" data-club="${esc(c.id)}">Loading…</div></details>
       </div>`).join('') : '<div class="card empty-state">The first journal club paper will appear here.</div>'));
     const draw = async el => {
       const cid = el.dataset.club;
       const cs = await D.clubComments(cid);
-      el.innerHTML = (cs.length ? cs.map(c => `<div class="hub-row"><div><b>${esc(c.name)}</b> <span class="when">${fmt(c.created_at)}</span><p class="x-pre" style="margin:4px 0 0">${esc(c.body)}</p></div>${c.user_id === uid || ctx.isFounder ? `<button class="btn btn-glass small" data-delc="${esc(c.id)}" type="button">Delete</button>` : ''}</div>`).join('') : '<p class="muted">No comments yet.</p>') +
+      el.innerHTML = (cs.length ? cs.map(c => `<div class="hub-row"><div><b>${esc(c.name)}</b> <span class="when">${fmt(c.created_at)}</span><p class="x-pre" style="margin:4px 0 0">${rich(c.body, { showHost: true, rel: 'nofollow ugc' })}</p></div>${c.user_id === uid || ctx.isFounder ? `<button class="btn btn-glass small" data-delc="${esc(c.id)}" type="button">Delete</button>` : ''}</div>`).join('') : '<p class="muted">No comments yet.</p>') +
         `<form class="pform x-cform"><label for="c-${esc(cid)}">Add a comment</label><textarea id="c-${esc(cid)}" required minlength="2" maxlength="4000" rows="3"></textarea><button class="btn btn-primary small" style="margin-top:8px">Post</button></form>`;
       el.querySelector('form').addEventListener('submit', async e => { e.preventDefault(); try { await D.addClubComment({ club_id: cid, name: myName() || 'ROAR member', body: el.querySelector('textarea').value.trim() }); draw(el); } catch (err) { ctx.fail(err); } });
       el.querySelectorAll('[data-delc]').forEach(b => b.addEventListener('click', async () => { if (!confirm('Delete this comment?')) return; try { await D.delClubComment(b.dataset.delc); draw(el); } catch (err) { ctx.fail(err); } }));
@@ -1010,7 +1010,7 @@
     page('community', 'ama', `<p class="x-back"><a href="#community/ama">← All sessions</a></p>${head('Ask an expert', esc(a.title), esc(a.expert))}
       <div class="x-two"><div>${open ? `<form class="panel glass pform" id="ama-ask"><h2>Ask a question</h2><div class="row one"><div><label for="ama-q">Your question</label><textarea id="ama-q" required minlength="10" maxlength="1500" rows="3"></textarea></div></div><p class="hint">Questions open until ${esc(ctx.fmtTime ? ctx.fmtTime(a.closes_at) : fmt(a.closes_at))}. Your name is shown with your question.</p><button class="btn btn-primary small">Ask</button></form>` : ''}
         <div class="panel glass"><h2>Questions (${qs.length})</h2>${qs.length ? qs.map(q => `<div class="x-ama-q"><div class="x-vote"><button class="btn btn-glass small${q.mine ? ' on' : ''}" type="button" data-vote="${esc(q.id)}" aria-pressed="${q.mine}" aria-label="Vote for this question"${open ? '' : ' disabled'}>▲ ${q.n}</button></div>
-          <div><p style="margin:0"><b>${esc(q.question)}</b></p><span class="when">${esc(q.name)} · ${fmt(q.created_at)}</span>${q.answer ? `<div class="x-answer"><b>${esc(a.expert)}:</b> <span class="x-pre">${esc(q.answer)}</span></div>` : ''}
+          <div><p style="margin:0"><b>${esc(q.question)}</b></p><span class="when">${esc(q.name)} · ${fmt(q.created_at)}</span>${q.answer ? `<div class="x-answer"><b>${esc(a.expert)}:</b> <span class="x-pre">${rich(q.answer)}</span></div>` : ''}
           ${q.user_id === uid && !q.answer ? `<button class="linklike" type="button" data-delq="${esc(q.id)}">Delete</button>` : ''}</div></div>`).join('') : '<p class="muted">No questions yet.</p>'}</div></div>
       <div class="panel glass"><h2>About ${esc(a.expert)}</h2><p class="x-pre">${esc(a.expert_bio || '')}</p><p class="muted">${open ? 'Open for questions until ' + fmt(a.closes_at) : Date.parse(a.opens_at) > Date.now() ? 'Opens ' + fmt(a.opens_at) : 'Closed on ' + fmt(a.closes_at)}</p></div></div>`);
     const f = $('#ama-ask');

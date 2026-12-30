@@ -5184,3 +5184,309 @@ begin
     execute format('create index if not exists %I on %s (%s)', left(k.relname || '_' || k.nm, 58) || '_fk', k.tbl, k.cols);
   end loop;
 end $part34b$;
+
+-- =====================================================================
+-- PART 35 · Automatic emails and live CME sessions (30 December 2026)
+-- 1. Email leaves by itself: new rows in email_outbox wake the send-email function, and a job every ten
+--    minutes picks up anything left. Nothing is sent until the mailbox password is saved in Supabase
+--    (Edge Functions -> Secrets -> SMTP_PASS); until then messages wait.
+-- 2. The moment a membership is approved, the member gets a welcome email. Founders can edit the wording
+--    or switch it off in the console (Email outbox).
+-- 3. Sessions held on Zoom, Google Meet or YouTube Live: the date and time are public, the joining link is
+--    given only to approved members, from 15 minutes before the start.
+-- Safe to run again.
+-- =====================================================================
+alter table public.email_outbox add column if not exists attempts int not null default 0;
+alter table public.email_outbox add column if not exists claimed_at timestamptz;
+
+-- What the sender last reported, for the console
+create table if not exists public.email_state (
+  id         boolean primary key default true check (id),
+  state      text not null default 'unknown',   -- ready | no_password | refused | unreachable | unknown
+  note       text,
+  checked_at timestamptz
+);
+insert into public.email_state (id) values (true) on conflict do nothing;
+alter table public.email_state enable row level security;
+drop policy if exists email_state_founders on public.email_state;
+create policy email_state_founders on public.email_state for select to authenticated using ((select public.is_founder()));
+revoke all on public.email_state from anon;
+revoke insert, update, delete on public.email_state from authenticated;
+
+-- Wording of the automatic emails. {name}, {member_no} and [words](https://link) are filled in when sending.
+create table if not exists public.email_templates (
+  key        text primary key,
+  enabled    boolean not null default true,
+  subject    text not null check (char_length(trim(subject)) between 3 and 200),
+  body       text not null check (char_length(trim(body)) between 10 and 8000),
+  updated_at timestamptz not null default now(),
+  updated_by text
+);
+alter table public.email_templates enable row level security;
+drop policy if exists email_templates_founders on public.email_templates;
+drop policy if exists email_templates_edit on public.email_templates;
+create policy email_templates_founders on public.email_templates for select to authenticated using ((select public.is_founder()));
+create policy email_templates_edit on public.email_templates for update to authenticated using ((select public.is_founder())) with check ((select public.is_founder()));
+revoke all on public.email_templates from anon;
+revoke insert, delete on public.email_templates from authenticated;
+insert into public.email_templates (key, subject, body) values
+ ('welcome', 'Your ROAR membership is approved',
+  E'Dear {name},\n\nYour application has been approved. Welcome to ROAR, the Rising Oncologists'' Alliance in Radiation Oncology.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/) with the email address and password you registered with. Your membership card, the Academy and the Community are open to you now.\n\nThe Treasurer will send you the payment details separately.\n\nRegards,\nFounders'' Council, ROAR'),
+ ('welcome_mentor', 'Your registration as a ROAR Mentor is approved',
+  E'Dear {name},\n\nYour registration as a Mentor has been approved. Thank you for giving your time to residents and young radiation oncologists.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/) with the email address and password you registered with. The whole members'' area is open to you, and residents can now find you in the Mentor directory.\n\nThe Treasurer will send you the payment details separately.\n\nRegards,\nFounders'' Council, ROAR')
+on conflict (key) do nothing;
+
+create or replace function public.email_templates_stamp() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.updated_at := now(); new.updated_by := public.my_email(); new.key := old.key; return new;
+end $$;
+revoke execute on function public.email_templates_stamp() from public, anon, authenticated;
+drop trigger if exists email_templates_stamp on public.email_templates;
+create trigger email_templates_stamp before update on public.email_templates for each row execute function public.email_templates_stamp();
+
+-- Puts one welcome email in the outbox. Founders' sign-in addresses (…invalid) can't receive email and are skipped.
+create or replace function public.queue_welcome(p_member uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare m public.members; t public.email_templates; addr text; nm text;
+begin
+  select * into m from public.members where id = p_member;
+  if m.id is null or m.status <> 'approved' then return 'not approved'; end if;
+  select * into t from public.email_templates where key = case when m.plan = 'mentor' then 'welcome_mentor' else 'welcome' end;
+  if t.key is null then return 'no template'; end if;
+  addr := lower(coalesce((select u.email from auth.users u where u.id = m.user_id), m.email));
+  if addr is null or addr like '%.invalid' then return 'no address'; end if;
+  nm := case when m.full_name ~* '^dr\M' then m.full_name else 'Dr. ' || m.full_name end;
+  insert into public.email_outbox (to_user, to_email, kind, subject, body, link)
+    values (m.user_id, addr, 'membership', replace(t.subject, '{name}', nm),
+            replace(replace(t.body, '{name}', nm), '{member_no}', coalesce(m.member_no, '')), 'portal/');
+  return 'queued';
+end $$;
+revoke execute on function public.queue_welcome(uuid) from public, anon, authenticated;
+
+-- An email problem must never stop an approval, so errors here are swallowed; the console shows whether it was sent.
+create or replace function public.welcome_on_approval() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'approved' and old.status is distinct from 'approved'
+     and exists (select 1 from public.email_templates where enabled and key = case when new.plan = 'mentor' then 'welcome_mentor' else 'welcome' end)
+     and not exists (select 1 from public.email_outbox where kind = 'membership' and to_user = new.user_id) then
+    perform public.queue_welcome(new.id);
+  end if;
+  return null;
+exception when others then
+  raise warning 'Welcome email not queued: %', sqlerrm; return null;
+end $$;
+revoke execute on function public.welcome_on_approval() from public, anon, authenticated;
+drop trigger if exists members_welcome on public.members;
+create trigger members_welcome after update of status on public.members for each row execute function public.welcome_on_approval();
+
+create or replace function public.send_welcome(p_member uuid) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_founder() then raise exception 'Only the Founders'' Council can send this.'; end if;
+  return public.queue_welcome(p_member);
+end $$;
+revoke execute on function public.send_welcome(uuid) from public, anon;
+grant execute on function public.send_welcome(uuid) to authenticated;
+
+create or replace function public.send_test_email(p_to text, p_key text default 'welcome') returns uuid
+language plpgsql security definer set search_path = public as $$
+declare t public.email_templates; rid uuid;
+begin
+  if not public.is_founder() then raise exception 'Only the Founders'' Council can send this.'; end if;
+  if trim(coalesce(p_to, '')) !~ '^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$' or p_to ~* '\.invalid\s*$' then raise exception 'Enter an email address that can receive mail.'; end if;
+  if (select count(*) from public.email_outbox where kind = 'test' and created_at > now() - interval '1 hour') >= 20 then raise exception 'That is enough tests for this hour.'; end if;
+  select * into t from public.email_templates where key = p_key;
+  if t.key is null then raise exception 'That email was not found.'; end if;
+  insert into public.email_outbox (to_email, kind, subject, body, link)
+    values (lower(trim(p_to)), 'test', replace(t.subject, '{name}', 'Dr. Test Member'),
+            replace(replace(t.body, '{name}', 'Dr. Test Member'), '{member_no}', 'ROAR-TEST'), 'portal/') returning id into rid;
+  return rid;
+end $$;
+revoke execute on function public.send_test_email(text, text) from public, anon;
+grant execute on function public.send_test_email(text, text) to authenticated;
+
+-- ---- The sender: a shared secret in Vault, made here and never shown anywhere
+do $$ begin
+  if to_regnamespace('vault') is not null and to_regnamespace('net') is not null then
+    execute $q$select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'mail_hook_secret', 'send-email: proves the call comes from the database')
+      where not exists (select 1 from vault.secrets where name = 'mail_hook_secret')$q$;
+    execute $q$select vault.create_secret('https://yngnekccjfhgtpbaifdl.supabase.co/functions/v1/send-email', 'mail_function_url', 'send-email address')
+      where not exists (select 1 from vault.secrets where name = 'mail_function_url')$q$;
+  end if;
+end $$;
+
+create or replace function public.mail_secret() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare s text;
+begin
+  if to_regnamespace('vault') is null then return null; end if;
+  execute $q$select decrypted_secret from vault.decrypted_secrets where name = 'mail_hook_secret'$q$ into s;
+  return s;
+end $$;
+revoke execute on function public.mail_secret() from public, anon, authenticated;
+grant execute on function public.mail_secret() to service_role;
+
+-- Wakes the sender. p_check also asks it to try the mailbox sign-in when nothing is waiting.
+create or replace function public.wake_mailer(p_check boolean default false) returns void
+language plpgsql security definer set search_path = public as $$
+declare secret text; url text;
+begin
+  if to_regnamespace('net') is null or to_regnamespace('vault') is null then return; end if;
+  if not p_check and not exists (select 1 from public.email_outbox where sent_at is null and error is null) then return; end if;
+  execute $q$select max(decrypted_secret) filter (where name = 'mail_hook_secret'), max(decrypted_secret) filter (where name = 'mail_function_url')
+            from vault.decrypted_secrets where name in ('mail_hook_secret', 'mail_function_url')$q$ into secret, url;
+  if secret is null or url is null then return; end if;
+  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 5000)'
+    using url, jsonb_build_object('check', p_check), jsonb_build_object('Content-Type', 'application/json', 'x-roar-hook', secret);
+end $$;
+revoke execute on function public.wake_mailer(boolean) from public, anon, authenticated;
+
+create or replace function public.email_check() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_founder() then raise exception 'Only the Founders'' Council can do this.'; end if;
+  perform public.wake_mailer(true);
+end $$;
+revoke execute on function public.email_check() from public, anon;
+grant execute on function public.email_check() to authenticated;
+
+create or replace function public.email_outbox_wake() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin perform public.wake_mailer(); return null; exception when others then return null; end $$;
+revoke execute on function public.email_outbox_wake() from public, anon, authenticated;
+drop trigger if exists email_outbox_wake on public.email_outbox;
+create trigger email_outbox_wake after insert on public.email_outbox for each statement execute function public.email_outbox_wake();
+
+-- The mailbox may send 500 messages a day and also carries sign-up and password emails, so alerts and digests stop
+-- at 300 a day and membership emails at 400. The rest go out the next day. Alerts older than a week are not sent.
+create or replace function public.claim_emails(p_max int default 10) returns setof public.email_outbox
+language plpgsql security definer set search_path = public as $$
+declare used int;
+begin
+  select count(*) into used from public.email_outbox where sent_at > now() - interval '24 hours';
+  return query
+    update public.email_outbox o set claimed_at = now(), attempts = o.attempts + 1
+    where o.id in (
+      select e.id from public.email_outbox e
+      where e.sent_at is null and e.error is null and e.attempts < 6
+        and (e.claimed_at is null or e.claimed_at < now() - interval '5 minutes')
+        and case when e.kind in ('membership', 'test') then used < 400 else used < 300 and e.created_at > now() - interval '7 days' end
+      order by (e.kind not in ('membership', 'test')), e.created_at
+      limit greatest(1, least(p_max, 25)) for update skip locked)
+    returning o.*;
+end $$;
+revoke execute on function public.claim_emails(int) from public, anon, authenticated;
+grant execute on function public.claim_emails(int) to service_role;
+
+do $$ begin
+  if to_regnamespace('cron') is not null then
+    perform cron.unschedule('roar-email') where exists (select 1 from cron.job where jobname = 'roar-email');
+    perform cron.schedule('roar-email', '*/10 * * * *', 'select public.wake_mailer()');
+  end if;
+exception when others then raise notice 'Could not schedule email sending: %', sqlerrm;
+end $$;
+
+-- ---- Live sessions
+alter table public.events add column if not exists starts_at timestamptz;
+alter table public.events add column if not exists ends_at timestamptz;
+alter table public.events add column if not exists platform text;
+alter table public.events drop constraint if exists events_platform_check;
+alter table public.events add constraint events_platform_check check (platform is null or platform in ('Zoom', 'Google Meet', 'YouTube Live', 'Other'));
+alter table public.events drop constraint if exists events_times_check;
+alter table public.events add constraint events_times_check check (starts_at is null or (ends_at is not null and ends_at > starts_at and ends_at <= starts_at + interval '24 hours'));
+
+create table if not exists public.event_meetings (
+  event_id   uuid primary key references public.events(id) on delete cascade,
+  join_url   text not null check (join_url ~* '^https://' and char_length(join_url) <= 1000),
+  passcode   text check (passcode is null or char_length(passcode) <= 60),
+  updated_at timestamptz not null default now()
+);
+alter table public.event_meetings enable row level security;
+drop policy if exists event_meetings_founders on public.event_meetings;
+create policy event_meetings_founders on public.event_meetings for all to authenticated using ((select public.is_founder())) with check ((select public.is_founder()));
+revoke all on public.event_meetings from anon;
+
+create table if not exists public.event_joins (
+  event_id  uuid not null references public.events(id) on delete cascade,
+  user_id   uuid not null references auth.users(id) on delete cascade,
+  name      text,
+  joined_at timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+create index if not exists event_joins_user_id_fk on public.event_joins (user_id);
+alter table public.event_joins enable row level security;
+drop policy if exists event_joins_read on public.event_joins;
+create policy event_joins_read on public.event_joins for select to authenticated using (user_id = (select auth.uid()) or (select public.is_founder()));
+revoke all on public.event_joins from anon;
+revoke insert, update, delete on public.event_joins from authenticated;
+
+create or replace function public.join_session(p_event uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare e public.events; m public.event_meetings; nm text;
+begin
+  if auth.uid() is null or not public.can_learn() then raise exception 'Sessions are open to approved members. Sign in first.'; end if;
+  select * into e from public.events where id = p_event and published;
+  select * into m from public.event_meetings where event_id = p_event;
+  if e.id is null or m.event_id is null or e.starts_at is null then raise exception 'The joining link has not been added yet.'; end if;
+  if not public.is_founder() then
+    if now() < e.starts_at - interval '15 minutes' then raise exception 'The session opens 15 minutes before it starts.'; end if;
+    if now() > e.ends_at + interval '30 minutes' then raise exception 'This session has ended.'; end if;
+  end if;
+  if now() >= e.starts_at - interval '15 minutes' and now() <= e.ends_at + interval '30 minutes' then
+    nm := coalesce((select full_name from public.members where user_id = auth.uid() order by created_at desc limit 1),
+                   (select name from public.founders where lower(email) = lower(public.my_email()) limit 1), 'ROAR member');
+    insert into public.event_joins (event_id, user_id, name) values (p_event, auth.uid(), nm) on conflict do nothing;
+  end if;
+  return jsonb_build_object('url', m.join_url, 'passcode', m.passcode, 'platform', e.platform);
+end $$;
+revoke execute on function public.join_session(uuid) from public, anon;
+grant execute on function public.join_session(uuid) to authenticated;
+
+-- On the morning of a live session: an email to everyone who said they are going, and to approved members who
+-- switched on "ROAR sessions" in their notification settings. Once per person and session.
+create table if not exists public.event_reminders_sent (
+  event_id uuid not null references public.events(id) on delete cascade,
+  user_id  uuid not null references auth.users(id) on delete cascade,
+  sent_at  timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+create index if not exists event_reminders_sent_user_id_fk on public.event_reminders_sent (user_id);
+alter table public.event_reminders_sent enable row level security;
+revoke all on public.event_reminders_sent from anon, authenticated;
+
+create or replace function public.session_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0;
+begin
+  if auth.uid() is not null and not public.is_founder() then raise exception 'Only founders can run this.'; end if;
+  for r in
+    select e.id, e.title, e.platform, e.starts_at, u.id as uid
+    from public.events e
+    join auth.users u on u.email not like '%.invalid' and (
+      exists (select 1 from public.event_rsvps v where v.event_id = e.id and v.user_id = u.id and v.status = 'going')
+      or (exists (select 1 from public.alert_prefs p where p.user_id = u.id and p.email_events)
+          and exists (select 1 from public.members m where m.user_id = u.id and m.status = 'approved')
+          and not exists (select 1 from public.event_rsvps v where v.event_id = e.id and v.user_id = u.id and v.status = 'cancelled')))
+    where e.published and e.platform is not null and e.starts_at > now()
+      and (e.starts_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date
+  loop
+    insert into public.event_reminders_sent (event_id, user_id) values (r.id, r.uid) on conflict do nothing;
+    if not found then continue; end if;
+    perform public.queue_email(r.uid, 'session', left('Today: ' || r.title, 200),
+      r.title || E'\n\nToday at ' || to_char(r.starts_at at time zone 'Asia/Kolkata', 'FMHH12:MI am') || ' IST'
+        || case when r.platform = 'Other' then ', online.' else ', on ' || r.platform || '.' end
+        || E'\n\nJoin from My ROAR, under Learning, Events. The Join button opens 15 minutes before the start.', 'portal/#learning/events');
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.session_reminders() from public, anon, authenticated;
+do $$ begin
+  if to_regnamespace('cron') is not null then
+    perform cron.unschedule('roar-sessions') where exists (select 1 from cron.job where jobname = 'roar-sessions');
+    perform cron.schedule('roar-sessions', '30 2 * * *', 'select public.session_reminders()');   -- 08:00 IST
+  end if;
+exception when others then raise notice 'Could not schedule session reminders: %', sqlerrm;
+end $$;

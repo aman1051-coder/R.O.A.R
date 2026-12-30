@@ -195,7 +195,7 @@
     const curD = nextD && digests.find(d => d.send_on === nextD);
     const lateD = digests.filter(d => d.send_on < today && d.status !== 'queued');
     const digestTodo = ctx.isFounder && nextD && ((today >= R.digestReminderFrom(nextD) && !(curD && curD.status === 'queued')) || lateD.length);
-    const digestText = d => esc([d.intro, d.body].filter(Boolean).join('\n\n'));
+    const digestText = d => window.ROAR_RICH.html([d.intro, d.body].filter(Boolean).join('\n\n'));
     const digestPanel = sent.length ? `<div class="panel glass hub-digest"><h2>ROAR digest</h2>
         <details><summary><b>${esc(sent[0].title)}</b><span class="muted"> · ${ctx.fmt(sent[0].send_on)}</span></summary><div class="hub-digest-text">${digestText(sent[0])}</div></details>
         ${sent.slice(1).map(d => `<details><summary>${esc(d.title)}<span class="muted"> · ${ctx.fmt(d.send_on)}</span></summary><div class="hub-digest-text">${digestText(d)}</div></details>`).join('')}
@@ -215,7 +215,7 @@
         <div>
           <div class="panel glass"><h2>Coming up</h2>
             ${next.length ? next.map(e => `<div class="hub-row"><div class="mz-date"><b>${esc(new Date(e.starts_on + 'T00:00:00+05:30').getDate())}</b><span>${esc(new Date(e.starts_on + 'T00:00:00+05:30').toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' }))}</span></div>
-              <div><div class="meta-row">${tag(e.kind || 'Event')}${e.roar_event ? tag('ROAR', 'tag-roar') : ''}${e.cme_hours ? tag(num(e.cme_hours) + ' CME h', 'tag-quiet') : ''}</div><b>${esc(e.title)}</b><div class="when">${ctx.fmt(e.starts_on)}${e.city ? ' · ' + esc(e.city) : ''}</div></div></div>`).join('') : '<p class="muted" style="margin:0">Nothing scheduled yet.</p>'}
+              <div><div class="meta-row">${tag(e.kind || 'Event')}${e.roar_event ? tag('ROAR', 'tag-roar') : ''}${e.cme_hours ? tag(num(e.cme_hours) + ' CME h', 'tag-quiet') : ''}</div><b>${esc(e.title)}</b><div class="when">${ctx.fmt(e.starts_on)}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''}${e.city ? ' · ' + esc(e.city) : ''}</div>${e.platform && e.starts_at ? '<a class="more" href="#learning/events">Join online →</a>' : ''}</div></div>`).join('') : '<p class="muted" style="margin:0">Nothing scheduled yet.</p>'}
             <p style="margin:12px 0 0"><a class="more" href="../events.html">All events →</a></p>
           </div>
           <div class="panel glass"><h2>New openings</h2>

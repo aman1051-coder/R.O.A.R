@@ -608,3 +608,9 @@ dialog.terms-dialog { max-width: min(560px, calc(100vw - 24px)); }
   .auth .tabs button { border-radius: 14px; min-height: 44px; }
 }
 :root[data-theme="light"] .auth .tabs button.on { background: #fff; box-shadow: 0 1px 3px rgba(10,18,48,.18); }
+
+/* Joining a live session */
+dialog.tk-dialog.tk-wide { max-width: min(860px, calc(100vw - 24px)); width: 100%; }
+.tk .x-video { margin: 14px 0; }
+.tk-code { font-size: 1.15rem; letter-spacing: .04em; user-select: all; }
+.cx-post .x-video { margin: 10px 0 4px; }

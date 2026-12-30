@@ -115,14 +115,14 @@
   const plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
   const extractTags = t => [...new Set([...String(t || '').matchAll(TAG_RE)].map(m => m[2].toLowerCase()))].slice(0, 20);
   const extractMentions = t => [...new Set([...String(t || '').matchAll(MENTION_RE)].map(m => m[2].toLowerCase().replace(/\.+$/, '')))].slice(0, 10);
-  const TOKEN_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])|((?<=^|[^A-Za-z0-9_&/])#[A-Za-z][A-Za-z0-9_]{1,39})|((?<=^|[^A-Za-z0-9_.])@[A-Za-z0-9._]{3,30})/g;
+  const TOKEN_RE = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s<>)]+)\)|(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])|((?<=^|[^A-Za-z0-9_&/])#[A-Za-z][A-Za-z0-9_]{1,39})|((?<=^|[^A-Za-z0-9_.])@[A-Za-z0-9._]{3,30})/g;
   function richText(t) {
     const s = String(t || ''); let out = '', i = 0;
     for (const m of s.matchAll(TOKEN_RE)) {
       out += esc(s.slice(i, m.index)); i = m.index + m[0].length;
-      if (m[1]) out += `<a href="${esc(m[1])}" target="_blank" rel="noopener nofollow ugc">${esc(m[1].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))}${m[1].length > 70 ? '…' : ''}</a>`;
-      else if (m[2]) out += `<a class="cx-tag" href="#community/tag/${esc(m[2].slice(1).toLowerCase())}">${esc(m[2])}</a>`;
-      else { const u = m[3].slice(1).replace(/\.+$/, ''); const dots = m[3].slice(1 + u.length); out += `<a class="cx-mention" href="#community/u/${esc(u.toLowerCase())}">@${esc(u)}</a>${esc(dots)}`; }
+      if (m[2] || m[3]) out += window.ROAR_RICH.link(m[2] || m[3], m[1], { showHost: true, rel: 'nofollow ugc' });
+      else if (m[4]) out += `<a class="cx-tag" href="#community/tag/${esc(m[4].slice(1).toLowerCase())}">${esc(m[4])}</a>`;
+      else { const u = m[5].slice(1).replace(/\.+$/, ''); const dots = m[5].slice(1 + u.length); out += `<a class="cx-mention" href="#community/u/${esc(u.toLowerCase())}">@${esc(u)}</a>${esc(dots)}`; }
     }
     return (out + esc(s.slice(i))).replace(/\n/g, '<br>');
   }
@@ -1149,7 +1149,7 @@
       ${imgs.length ? carousel(imgs) : ''}
       ${p.poll ? pollHtml(p) : ''}
       ${p.quoted ? quoteCard(p.quoted) : ''}
-      ${safeUrl(p.link_url) ? `<a class="cx-linkcard" href="${safeUrl(p.link_url)}" target="_blank" rel="noopener nofollow ugc">${ic('link')}<span><b>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])}</b><small>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90))}</small></span></a>` : ''}
+      ${window.ROAR_RICH.player(p.link_url, p.title) || (safeUrl(p.link_url) ? `<a class="cx-linkcard" href="${safeUrl(p.link_url)}" target="_blank" rel="noopener nofollow ugc">${ic('link')}<span><b>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])}</b><small>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90))}</small></span></a>` : '')}
       <footer class="cx-acts">
         <button type="button" class="cx-act like${p.liked ? ' on' : ''}" data-act="like" aria-pressed="${!!p.liked}" aria-label="Like">${ic('heart', p.liked ? 'fill' : '')}<span>${p.nlikes ? num(p.nlikes) : ''}</span></button>
         <a class="cx-act" href="#community/p/${esc(p.id)}" aria-label="${p.kind === 'question' ? 'Answers' : 'Comments'}">${ic('comment')}<span>${p.ncomments ? num(p.ncomments) : ''}</span></a>
@@ -1356,7 +1356,7 @@
               <label class="cx-select small">${ic('clock')}<select id="cx-plen" aria-label="Poll length"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">1 week</option></select></label>
               <button type="button" class="linklike" id="cx-prm">Remove poll</button></div>
           </div>
-          <input id="cx-link" type="url" class="cx-clink" placeholder="Paste a link to a paper, guideline or article" aria-label="Link" hidden>
+          <input id="cx-link" type="url" class="cx-clink" placeholder="Paste a link: a paper, a guideline, or a YouTube video (it plays in the post)" aria-label="Link" hidden>
           <label class="cm-consent" id="cx-consent" hidden><input type="checkbox" id="cx-ok"><span>I confirm nothing in this post or its photos can identify a patient: no names, faces, hospital or ID numbers, dates of birth, or burned-in scan details.</span></label>
           <p class="msg" id="cx-cmsg" role="status"></p>
         </div>
@@ -1364,7 +1364,7 @@
       <footer class="cx-dfoot">
         <button type="button" class="cx-icon-btn accent" id="cx-addimg" aria-label="Add photos" title="Photos (up to 4)">${ic('image')}</button>
         <button type="button" class="cx-icon-btn accent" id="cx-addpoll" aria-label="Add a poll" title="Poll">${ic('poll')}</button>
-        <button type="button" class="cx-icon-btn accent" id="cx-addlink" aria-label="Add a link" title="Link">${ic('link')}</button>
+        <button type="button" class="cx-icon-btn accent" id="cx-addlink" aria-label="Add a link" title="Link or YouTube video">${ic('link')}</button>
         <span class="spacer"></span><span class="cx-count" id="cx-count"></span>
         <button value="post" class="btn btn-primary small" id="cx-send">Post</button>
       </footer></form>`);

@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   const root = document.body.dataset.root || '';
+  const plain = t => window.ROAR_RICH ? window.ROAR_RICH.plain(t) : String(t || '');
   const PAGES = [
     ['Home', 'index.html', 'ROAR national community radiation oncology residents young radiation oncologists India mission vision'],
     ['Our vision and mission', 'index.html#mission', 'unity equal exposure IMRT VMAT IGRT SBRT SRS brachytherapy contouring planning education wellbeing dignity'],
@@ -89,10 +90,10 @@
     if (!api || !api.list) return live;
     try {
       const [ev, op, rs, nw] = await Promise.all(['events', 'opportunities', 'resources', 'announcements'].map(t => api.list(t)));
-      ev.forEach(e => live.push({ group: 'Events', title: e.title, url: 'events.html', text: [e.kind, e.city, e.organiser, e.description].join(' '), meta: e.starts_on }));
-      op.forEach(o => live.push({ group: 'Careers', title: o.title, url: 'opportunities.html', text: [o.kind, o.organisation, o.location, o.description].join(' '), meta: o.organisation }));
-      rs.forEach(r => live.push({ group: 'Education', title: r.title, url: 'learn.html', text: [r.kind, r.level, r.description].join(' '), meta: r.kind }));
-      nw.forEach(n => live.push({ group: 'News', title: n.title, url: 'news.html#news-' + n.id, text: n.body, meta: String(n.created_at).slice(0, 10) }));
+      ev.forEach(e => live.push({ group: 'Events', title: e.title, url: 'events.html', text: plain([e.kind, e.city, e.organiser, e.description].join(' ')), meta: e.starts_on }));
+      op.forEach(o => live.push({ group: 'Careers', title: o.title, url: 'opportunities.html', text: plain([o.kind, o.organisation, o.location, o.description].join(' ')), meta: o.organisation }));
+      rs.forEach(r => live.push({ group: 'Education', title: r.title, url: 'learn.html', text: plain([r.kind, r.level, r.description].join(' ')), meta: r.kind }));
+      nw.forEach(n => live.push({ group: 'News', title: n.title, url: 'news.html#news-' + n.id, text: plain(n.body), meta: String(n.created_at).slice(0, 10) }));
     } catch (e) { /* search still works on pages */ }
     return live;
   }

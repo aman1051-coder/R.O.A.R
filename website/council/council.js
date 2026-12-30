@@ -554,12 +554,34 @@
   const dlg = $('#editor');
   let dlgState = null;
 
+  // "Add a link or YouTube video" under a text box: puts [words](https://…) at the cursor (js/rich.js shows it as a hyperlink)
+  const linkTool = id => `<div class="linktool" data-for="${id}"><button type="button" class="linklike" data-lt="open">+ Add a link or YouTube video</button>
+      <div class="lt-row" hidden><input type="url" class="lt-url" placeholder="Paste the address: https://…" aria-label="Address of the page or video"><input class="lt-words" maxlength="160" placeholder="Words to show, e.g. Watch the talk" aria-label="Words to show">
+        <button type="button" class="btn btn-glass small" data-lt="add">Add link</button></div></div>`;
+  function linkToolAdd(box) {
+    const ta = document.getElementById(box.dataset.for), row = box.querySelector('.lt-row'), u = box.querySelector('.lt-url'), w = box.querySelector('.lt-words');
+    let url = u.value.trim().replace(/\)/g, '%29'); if (!url) return u.focus();
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^https?:\/\/[^\s<>)]+\.[^\s<>)]+$/.test(url)) return toast('That does not look like a web address.', true);
+    const words = w.value.replace(/[\[\]\n]/g, ' ').trim() || (window.ROAR_RICH.isYt(url) ? 'Watch on YouTube' : '');
+    ta.setRangeText(words ? `[${words}](${url})` : url, ta.selectionStart, ta.selectionEnd, 'end');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    u.value = w.value = ''; row.hidden = true; ta.focus();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-lt]'); if (!b) return;
+    const box = b.closest('.linktool'), row = box.querySelector('.lt-row');
+    if (b.dataset.lt === 'add') return linkToolAdd(box);
+    row.hidden = !row.hidden; if (!row.hidden) box.querySelector('.lt-url').focus();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest && e.target.closest('.lt-row')) { e.preventDefault(); linkToolAdd(e.target.closest('.linktool')); } });
+
   function fieldHTML(f, v) {
     const id = 'f-' + f.key;
     const req = f.required ? ' required' : '';
     const cls = f.full || f.type === 'textarea' ? 'full' : '';
     let input;
-    if (f.type === 'textarea') input = `<textarea id="${id}"${req} rows="${f.rows || 5}">${esc(v)}</textarea>`;
+    if (f.type === 'textarea') input = `<textarea id="${id}"${req} rows="${f.rows || 5}">${esc(v)}</textarea>${f.links ? linkTool(id) : ''}`;
     else if (f.type === 'select') input = `<select id="${id}"${req}>${f.options.map(o => {
       const [val, label] = Array.isArray(o) ? o : [o, o];
       return `<option value="${esc(val)}"${String(v ?? '') === String(val) ? ' selected' : ''}>${esc(label)}</option>`;
@@ -592,13 +614,14 @@
     else if (b && decideHook) { if (dlg.open) dlg.close(); decideHook(b); }
   });
 
-  function openEditor({ title, fields, values = {}, onSave, onDelete, readOnly, info, saveLabel, savedText }) {
+  function openEditor({ title, fields, values = {}, onSave, onDelete, readOnly, info, saveLabel, savedText, deleteText }) {
     dlgState = { fields, onSave, onDelete, savedText };
     $('#editor-save').textContent = saveLabel || 'Save';
     $('#editor-form [value="cancel"]').textContent = readOnly ? 'Close' : 'Cancel';
     $('#editor-title').textContent = title;
     $('#editor-fields').innerHTML = (info ? `<div class="full editor-info">${info}</div>` : '') + fields.map(f => fieldHTML(f, values[f.key])).join('');
     $('#editor-delete').hidden = !onDelete || readOnly;
+    $('#editor-delete').textContent = deleteText || 'Delete';
     $('#editor-save').hidden = !!readOnly;
     $('#editor-fields').querySelectorAll('input, select, textarea').forEach(el => { el.disabled = !!readOnly; });
     fields.filter(f => f.readOnly).forEach(f => { const el = document.getElementById('f-' + f.key); if (el) el.disabled = true; });
@@ -983,7 +1006,7 @@
         intro: 'Published news appears on the News page and the latest three on the home page. Have the Spokesperson approve public statements first.',
         actions: () => [{ label: 'View on website ↗', onClick: () => window.open('../news.html', '_blank') }],
         columns: [{ key: 'title', label: 'Title' }, { key: 'published', label: 'Status', fmt: v => pill(v ? 'published' : 'draft') }, { key: 'created_at', label: 'Created', fmt: v => fmtDate(v) }],
-        fields: [{ key: 'title', label: 'Title', required: true, full: true }, { key: 'body', label: 'Text', type: 'textarea', required: true, rows: 6 }, { key: 'published', label: 'Published on the website', type: 'checkbox' }],
+        fields: [{ key: 'title', label: 'Title', required: true, full: true }, { key: 'body', label: 'Text', type: 'textarea', required: true, rows: 6, links: true }, { key: 'published', label: 'Published on the website', type: 'checkbox' }],
         defaults: { published: false }, addLabel: 'New announcement', editTitle: r => r.title,
       });
     },
@@ -1059,7 +1082,7 @@
         ${queue.length ? `<details class="aq-how"><summary>How approval works</summary><ol>
           <li><b>Check the documents.</b> Open both files and make sure the name, college and dates match the application.</li>
           <li><b>Approve or refuse.</b> Any member of the Founders’ Council can decide, within ${R.VERIFY_DAYS} days. A refusal must give a reason, and the applicant can appeal.</li>
-          <li><b>Tell them.</b> On approval they get a member number and the whole members’ area opens at once. The site doesn’t message them, so send the WhatsApp or email it prepares for you.</li>
+          <li><b>They are told at once.</b> On approval they get a member number, the whole members’ area opens and a welcome email is sent automatically. You can change its wording or switch it off under <a href="#/outbox">Email outbox</a>. After a refusal, send the WhatsApp or email prepared for you.</li>
           <li><b>Record the payment.</b> When the fee arrives, open their record in the list below and add the amount and payment reference. Their receipt is issued automatically.</li>
         </ol></details>
         <div class="aq">${queue.map(r => `<article class="aq-card">
@@ -1082,12 +1105,28 @@
           : `${hi}\n\nThank you for applying to ROAR. We could not approve your application for this reason:\n\n${r.rejection_reason}\n\nYou can sign in at ${site} to correct it and apply again, or to appeal.\n\nRegards,\nFounders' Council, ROAR`;
         let ph = String(r.phone || '').replace(/\D/g, '').replace(/^0+/, ''); if (ph.length === 10) ph = '91' + ph;
         const subject = kind === 'approve' ? 'Your ROAR membership is approved' : 'Your ROAR application';
-        return `<p style="margin:0 0 10px">${kind === 'approve' ? `<b>${esc(r.full_name)}</b> is now a member${r.member_no ? ` (${esc(r.member_no)})` : ''} and can use the whole members’ area.` : `<b>${esc(r.full_name)}</b> can see your reason when they sign in, and can appeal.`} Let them know:</p>
+        return `<p style="margin:0 0 10px">${kind === 'approve' ? `<b>${esc(r.full_name)}</b> is now a member${r.member_no ? ` (${esc(r.member_no)})` : ''} and can use the whole members’ area.</p><p id="aq-mail" class="aq-mail" role="status">Checking the welcome email…` : `<b>${esc(r.full_name)}</b> can see your reason when they sign in, and can appeal. Let them know:`}</p>${kind === 'approve' ? '<p style="margin:0 0 10px">You can also send this yourself, for example on WhatsApp:</p>' : ''}
           <p class="aq-msg">${esc(text)}</p>
           <div class="aq-row">${ph.length >= 11 ? `<a class="btn btn-primary small" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(text)}">Open in WhatsApp</a>` : ''}
           <a class="btn btn-glass small" href="mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}">Open in email</a></div>`;
       };
+      // What happened to the automatic welcome email (schema PART 35)
+      const mailStatus = async (r, tries = 0) => {
+        const el = document.getElementById('aq-mail'); if (!el) return;
+        const mine = m => m.kind === 'membership' && (m.to_user ? m.to_user === r.user_id : m.to_email === r.email);
+        let m = null, st = {};
+        try { m = (await DB.list('email_outbox', ['created_at', false])).find(mine); st = (await DB.list('email_state'))[0] || {}; } catch (e) { /* shown as unknown below */ }
+        const say = (t, k) => { if (el.isConnected) { el.innerHTML = t; el.className = 'aq-mail ' + (k || ''); } };
+        if (m && m.sent_at) return say(`Welcome email sent to ${esc(m.to_email)}.`, 'ok');
+        if (m && m.error) return say(`The welcome email could not be delivered to ${esc(m.to_email)}: ${esc(m.error)}`, 'bad');
+        if (!m) return say('No welcome email was sent: it is switched off, or this person has already had one. <a href="#/outbox">Email settings</a>', 'bad');
+        if (st.state === 'no_password' || st.state === 'refused') return say('The welcome email is waiting. The mailbox password still has to be added: see <a href="#/outbox">Email outbox</a>. It goes out by itself after that.', 'bad');
+        if (tries >= 10) return say('The welcome email is in the queue and will go out within a few minutes.');
+        say('Sending the welcome email…'); setTimeout(() => mailStatus(r, tries + 1), 2500);
+      };
       const fresh = async id => (await DB.list('members')).find(x => x.id === id);
+      const demoWelcome = m => { const s = Demo.s; s.email_outbox = s.email_outbox || [];
+        s.email_outbox.push({ id: uid(), to_user: m.user_id || null, to_email: m.email, kind: 'membership', subject: 'Your ROAR membership is approved', body: '', created_at: new Date().toISOString(), sent_at: new Date().toISOString() }); Demo.save(); };
       const decide = async (id, status, reason) => {
         const r = await fresh(id);   // someone else may have decided since this page was opened
         if (!r) throw new Error('This application no longer exists.');
@@ -1095,11 +1134,21 @@
         if (status === 'approved' && docsMissing(r)) throw new Error('A required document is missing.');
         const v = await prep({ status, category: r.category || '', clock_pause_months: r.clock_pause_months, fee_amount: r.fee_amount, ...(reason ? { rejection_reason: reason } : {}) }, r);
         await DB.update('members', id, v);
+        if (!LIVE && status === 'approved') demoWelcome(await fresh(id));
         return fresh(id);
       };
       decideHook = async b => {
         const id = b.dataset.id, what = b.dataset.decide, r = rows.find(x => x.id === id);
         if (!r) return;
+        if (what === 'welcome') {
+          if (!confirm(`Send the welcome email to ${r.full_name}?`)) return;
+          try {
+            if (LIVE) { const { data, error } = await sb.rpc('send_welcome', { p_member: id }); if (error) throw error; if (data !== 'queued') throw new Error('This address cannot receive email.'); }
+            else demoWelcome(r);
+            toast('Welcome email queued');
+          } catch (e) { fail(e); }
+          return;
+        }
         if (what === 'open') return document.querySelector(`#crud-body tr[data-id="${CSS.escape(id)}"]`)?.click();
         if (what === 'approve') {
           if (!confirm(`Approve ${r.full_name} as a ${PLAN[r.plan] || 'member'}?\n\nThey get a member number and full access to the members' area straight away.`)) return;
@@ -1108,6 +1157,7 @@
             const done = await decide(id, 'approved');
             toast('Approved'); await route();
             openEditor({ title: 'Approved: ' + done.full_name, fields: [], readOnly: true, info: tell(done, 'approve') });
+            mailStatus(done);
           } catch (e) { b.disabled = false; fail(e); }
           return;
         }
@@ -1164,6 +1214,7 @@
             ${r.clock_pause_request ? `<dt>Pause request</dt><dd>${esc(r.clock_pause_request)}</dd>` : ''}
             ${r.appeal ? `<dt>Appeal</dt><dd>${esc(r.appeal)}</dd>` : ''}
             ${['submitted', 'under_review'].includes(r.status) ? `<dt>Decide now</dt><dd>${decideBtns(r)}</dd>` : ''}
+            ${r.status === 'approved' && !/\.invalid$/.test(r.email) ? `<dt>Welcome email</dt><dd><button type="button" class="btn btn-glass small" data-decide="welcome" data-id="${esc(r.id)}">Send it again</button></dd>` : ''}
             <dt>Applied</dt><dd>${fmtDate(r.created_at, true)} · verify by ${fmtDate(new Date(new Date(r.created_at).getTime() + R.VERIFY_DAYS * 864e5).toISOString())}</dd>
           </dl>`;
         },
@@ -1329,14 +1380,14 @@
           { key: 'starts_on', label: 'Starts', type: 'date', required: true }, { key: 'ends_on', label: 'Ends (optional)', type: 'date' },
           { key: 'city', label: 'City' }, { key: 'organiser', label: 'Organiser' },
           { key: 'url', label: 'Link for details/registration (https://…)', type: 'url', full: true },
-          { key: 'description', label: 'Short description', type: 'textarea', rows: 3 },
+          { key: 'description', label: 'Short description', type: 'textarea', rows: 3, links: true },
           { key: 'roar_event', label: 'Organised by ROAR', type: 'checkbox' },
           { key: 'members_only', label: 'Members only (shown in the member portal, hidden from the public site)', type: 'checkbox' },
           { key: 'published', label: 'Published on the website', type: 'checkbox' },
         ],
         defaults: { kind: 'Conference', format: 'In person', published: false, roar_event: false },
         addLabel: 'Add event', editTitle: r => r.title,
-        actions: () => [{ label: 'View on website ↗', onClick: () => window.open('../events.html', '_blank') }],
+        actions: () => [{ label: 'Online sessions (Zoom, Meet)', onClick: () => { location.hash = '#/cme'; } }, { label: 'View on website ↗', onClick: () => window.open('../events.html', '_blank') }],
       });
     },
 
@@ -1357,7 +1408,7 @@
           { key: 'deadline', label: 'Apply by', type: 'date' },
           { key: 'organisation', label: 'Organisation' }, { key: 'location', label: 'Location' },
           { key: 'url', label: 'Link to apply (https://…)', type: 'url', full: true },
-          { key: 'description', label: 'Details (include stipend/salary if known)', type: 'textarea', rows: 4 },
+          { key: 'description', label: 'Details (include stipend/salary if known)', type: 'textarea', rows: 4, links: true },
           { key: 'members_only', label: 'Members only (shown in the member portal, hidden from the public site)', type: 'checkbox' },
           { key: 'published', label: 'Published on the website', type: 'checkbox' },
         ],
@@ -1381,7 +1432,7 @@
           { key: 'kind', label: 'Type', type: 'select', options: RES_KINDS },
           { key: 'level', label: 'Level', type: 'select', options: ['All residents', 'Junior residents', 'Senior residents', 'Early-career'] },
           { key: 'url', label: 'Link (https://…)', type: 'url', required: true, full: true },
-          { key: 'description', label: 'Why it is useful', type: 'textarea', rows: 3 },
+          { key: 'description', label: 'Why it is useful', type: 'textarea', rows: 3, links: true },
           { key: 'members_only', label: 'Members only (recordings, case files and other member resources)', type: 'checkbox' },
           { key: 'published', label: 'Published on the website', type: 'checkbox' },
         ],
@@ -1521,7 +1572,7 @@
 
   // Hooks for the console's add-on modules (council/surveys.js)
   window.ROAR_COUNCIL = {
-    DB, Demo, LIVE, R, esc, toast, fail, fmtDate, pill, openEditor, setHeader, route, crudView, uid: () => uid(),
+    DB, Demo, LIVE, R, esc, toast, fail, fmtDate, pill, openEditor, linkTool, setHeader, route, crudView, uid: () => uid(),
     get sb() { return sb; }, get me() { return me; }, get founders() { return founders; },
     register(name, fn) {
       RENDER[name] = fn;

@@ -39,7 +39,7 @@
       { key: 'topic', label: 'Topic' }, { key: 'cme_hours', label: 'CME hours', type: 'number' },
       { key: 'video_url', label: 'Video link (https://)', required: true, full: true },
       { key: 'chapters', label: 'Chapters, one per line: "12:30 Target volumes"', type: 'textarea', rows: 5 },
-      { key: 'summary', label: 'Summary', type: 'textarea', rows: 4 },
+      { key: 'summary', label: 'Summary', type: 'textarea', rows: 4, links: true },
       { key: 'quiz_text', label: 'Questions: the question on one line, then options starting with "-"; mark the right one with "*". Leave a blank line between questions.', type: 'textarea', rows: 9 },
       { key: 'published', label: 'Published to members', type: 'checkbox' },
     ],
@@ -54,9 +54,9 @@
     fields: [
       { key: 'month', label: 'Month (any date in the month)', type: 'date', required: true }, { key: 'presenter', label: 'Presenter' },
       { key: 'title', label: 'Paper title', required: true, full: true }, { key: 'citation', label: 'Citation', full: true }, { key: 'url', label: 'Link to the paper', full: true },
-      { key: 'why', label: 'Why this paper', type: 'textarea', rows: 3 }, { key: 'questions', label: 'Questions, one per line', type: 'textarea', rows: 4 },
+      { key: 'why', label: 'Why this paper', type: 'textarea', rows: 3, links: true }, { key: 'questions', label: 'Questions, one per line', type: 'textarea', rows: 4 },
       { key: 'meeting_at', label: 'Discussion meeting', type: 'datetime' }, { key: 'meeting_url', label: 'Meeting link (https://)' },
-      { key: 'summary', label: 'Summary of the discussion', type: 'textarea', rows: 5 }, { key: 'published', label: 'Published to members', type: 'checkbox' },
+      { key: 'summary', label: 'Summary of the discussion', type: 'textarea', rows: 5, links: true }, { key: 'published', label: 'Published to members', type: 'checkbox' },
     ],
     beforeSave: v => ({ ...v, month: v.month ? v.month.slice(0, 8) + '01' : v.month }),
     defaults: { published: false }, addLabel: 'Add a paper', editTitle: r => r.title,
@@ -214,7 +214,7 @@
       ${list.map(q => `<tr data-q="${esc(q.id)}" tabindex="0"><td class="strong">${esc(q.question)}</td><td>${esc(q.name)}</td><td>${q.n}</td><td>${q.answer ? pill('answered') : q.hidden ? pill('hidden') : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No questions yet.</td></tr>'}</tbody></table></div>`;
     view().querySelectorAll('[data-q]').forEach(tr => tr.addEventListener('click', () => {
       const q = list.find(x => x.id === tr.dataset.q);
-      openEditor({ title: 'Answer', info: `<p><b>${esc(q.question)}</b></p>`, fields: [{ key: 'answer', label: `${s.expert || 'Expert'}'s answer`, type: 'textarea', rows: 8 }, { key: 'hidden', label: 'Hide this question', type: 'checkbox' }],
+      openEditor({ title: 'Answer', info: `<p><b>${esc(q.question)}</b></p>`, fields: [{ key: 'answer', label: `${s.expert || 'Expert'}'s answer`, type: 'textarea', rows: 8, links: true }, { key: 'hidden', label: 'Hide this question', type: 'checkbox' }],
         values: q, onSave: v => DB.update('ama_questions', q.id, { ...v, ...(!LIVE && v.answer && !q.answer ? { answered_at: new Date().toISOString() } : {}) }), onDelete: () => DB.remove('ama_questions', q.id) });
     }));
   });
@@ -291,13 +291,13 @@
     const hist = await DB.list('bulk_emails', ['sent_at', false]);
     setHeader('Council', 'Email members', []);
     const opt = (id, label, opts) => `<label>${label}<select id="${id}"><option value="">All</option>${opts.map(o => Array.isArray(o) ? `<option value="${esc(o[0])}">${esc(o[1])}</option>` : `<option>${esc(o)}</option>`).join('')}</select></label>`;
-    view().innerHTML = `<p class="lead" style="margin-top:-6px">Write to a group of members. Emails go out through the email outbox once the email service is switched on. Founders' sign-in addresses can't receive email.</p>
+    view().innerHTML = `<p class="lead" style="margin-top:-6px">Write to a group of members. Emails go out through the <a href="#/outbox">email outbox</a>, up to 300 a day; the rest follow the next day. Founders' sign-in addresses can't receive email.</p>
       <form class="panel glass" id="bk-form"><div class="toolbar">${opt('bk-status', 'Status', [['approved', 'Approved'], ['lapsed', 'Lapsed'], ['submitted', 'Applied, not yet verified']]).replace('<option value="">All</option>', '')}
         ${opt('bk-cat', 'Category', Object.entries(R.CATEGORY_LABEL || {}))}${opt('bk-plan', 'Plan', [['annual', 'Annual'], ['lifetime', 'Lifetime'], ['founding', 'Founding'], ['mentor', 'Mentor']])}${opt('bk-state', 'State', R.STATES || [])}</div>
         <p id="bk-n" class="note">Counting…</p>
         <label for="bk-subj">Subject</label><input id="bk-subj" required minlength="3" maxlength="200">
-        <label for="bk-body">Message</label><textarea id="bk-body" required minlength="10" rows="10"></textarea>
-        <p class="note">Plain text. Each email ends with a link to My ROAR.</p><button class="btn btn-primary">Send</button></form>
+        <label for="bk-body">Message</label><textarea id="bk-body" required minlength="10" rows="10"></textarea>${C.linkTool('bk-body')}
+        <p class="note">Links become hyperlinks in the email. Each email ends with a button to My ROAR.</p><button class="btn btn-primary">Send</button></form>
       <h2>Sent</h2><div class="table-wrap glass"><table class="data"><thead><tr><th>Subject</th><th>Recipients</th><th>By</th><th>Sent</th></tr></thead><tbody>
       ${hist.map(h => `<tr><td class="strong">${esc(h.subject)}</td><td>${h.recipients}</td><td>${esc(h.sent_by || '')}</td><td>${fmtDate(h.sent_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing sent yet.</td></tr>'}</tbody></table></div>`;
     const filters = () => ({ status: $('#bk-status').value || 'approved', category: $('#bk-cat').value, plan: $('#bk-plan').value, state: $('#bk-state').value });

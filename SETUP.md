@@ -79,7 +79,7 @@ The portal accepts sign-ups from day one, but applications stay **closed** until
 1. In the console, go to **Members** and click **Open applications**.
 2. Applicants fill in a four-step form and upload their PG college ID card and allotment letter or degree certificate.
 3. Any founder opens **Members & approvals** in the console, checks the documents on the applicant's card and clicks **Approve** or **Refuse**, within 30 days. A refusal must give reasons, and the applicant can appeal.
-4. On approval the member gets a member number (ROAR-0001, ROAR-0002…) and a digital membership card, and the whole members' area opens. The site doesn't message them: the console prepares a WhatsApp or email message for the founder to send.
+4. On approval the member gets a member number (ROAR-0001, ROAR-0002…) and a digital membership card, and the whole members' area opens. A welcome email goes out automatically (see "Automatic emails"); the console also prepares a WhatsApp message.
 5. **Payment is manual for now.** The Treasurer emails bank details, and records the payment reference (and "paid until" date for annual members) in **Members**. An online payment gateway such as Razorpay can be added once the bank account is open.
 
 ## One login for the whole site
@@ -222,18 +222,32 @@ Supabase's built-in mailer is for testing only: it sends about two emails an hou
 
 If the mailbox password is changed at GoDaddy, change it in Supabase too, or sign-ups and password resets stop working. The mail records at GoDaddy (MX, SPF, DMARC) must stay as they are.
 
-## Email notifications (switch on when ready)
+## Automatic emails (schema PART 35)
 
-Job alerts and mentorship emails are already **queued** in the database (console → **Email outbox**). Members choose what they receive in My ROAR → Settings. Nothing is sent until ROAR connects an email service:
-1. Create an account with [Resend](https://resend.com) (free for low volumes), verify ROAR's domain, and create an API key.
-2. In Supabase, go to **Edge Functions → Secrets** and add:
-   - `RESEND_API_KEY`;
-   - `EMAIL_FROM`, for example `ROAR <hello@roarindia.org>`;
-   - `SITE_URL`.
-3. Deploy the function in `supabase/functions/send-email/` (Edge Functions → Deploy a new function → paste the file).
-4. Schedule it to run every 10 minutes (Integrations → Cron).
+ROAR sends its own emails from the same GoDaddy mailbox, `noreply@roarin.org`: the welcome email when a membership is approved, job alerts, mentorship messages, session and conference reminders, emails to members and the quarterly digest. The function `send-email` is deployed and is woken by the database the moment an email is queued; a job every ten minutes sends anything left.
 
-Founders' sign-in addresses (`@founders.roar.invalid`) can't receive email, so founders get on-site notifications only.
+**The one step to switch it on:** Supabase → **Edge Functions → Secrets** → add `SMTP_PASS` with the mailbox password. Then open the console → **Email outbox** → **Check now**, and send a test email to a Gmail address. Until then emails wait in the outbox. If the mailbox password changes, change it here and in the SMTP settings above.
+
+- **Welcome email:** one for members, one for Mentors. Edit the wording or switch either off in **Email outbox**. Each person gets it once; "Send it again" is in the member's record. A refusal is not emailed automatically.
+- **Links:** `[Watch the talk](https://youtu.be/…)` becomes a hyperlink in emails and on the site. "Add a link or YouTube video" under the text boxes in the console writes it for you.
+- **Limits:** the mailbox allows 500 emails a day and also carries sign-up and password emails, so alerts and digests stop at 300 a day and welcome emails at 400; the rest go the next day.
+- Founders' sign-in addresses (`@founders.roar.invalid`) can't receive email, so founders get on-site notifications only.
+
+**Staying out of spam** (checked 30 December 2026, following the SPF, DKIM and DMARC checklist):
+- SPF: one record, `v=spf1 include:secureserver.net -all`. It covers GoDaddy only. A second sending service must be added to this same record, never as a second one.
+- DKIM: GoDaddy's two 2048-bit keys are published (`secureserver1` and `secureserver2`).
+- DMARC: `p=quarantine`, so mail that fails is sent to spam. Keep it. Reports go to GoDaddy; to read them yourself, change `rua` to a mailbox someone checks.
+- After any change, send a test to Gmail, open "Show original" and check that SPF, DKIM and DMARC all say PASS.
+- Write to people who expect it, and remove addresses that bounce (they show as "failed" in Email outbox).
+
+## Online CME sessions (schema PART 35)
+
+Console → **Sessions & CME** → **Schedule online session**. Paste the joining link from Zoom, Google Meet or YouTube Live.
+- The date, time and platform are public. The link and passcode are private: approved members get a Join button in My ROAR → Learning → Events from 15 minutes before the start until 30 minutes after the end.
+- Members who said they are going, and members who switched on session reminders, get an email at 8 am on the day.
+- "Joined online" lists who opened the link and when, not how long they stayed. Certificates come from the check-in code shown at the end.
+- Zoom and Meet open in their own app or tab. YouTube Live plays inside My ROAR.
+- Afterwards, upload the recording to YouTube as Unlisted and add it under **Recordings**.
 
 ## Online fee payment (switch on when ROAR has a bank account)
 
@@ -364,7 +378,7 @@ Bought at GoDaddy on 18 December 2026 (renews 18 December 2027: keep auto-renew 
 - **GitHub** → Settings → Pages: custom domain `roarin.org`, **Enforce HTTPS** ticked. The old github.io address forwards to it automatically.
 - **Supabase** → Authentication → URL configuration: Site URL `https://roarin.org/portal/`; redirect URLs `https://roarin.org/**` and `https://www.roarin.org/**` (the old github.io one is kept so old emailed links still work).
 - Link previews (`og:image`) and the uptime check use roarin.org.
-- The same domain lets the email service (Resend) send from `@roarin.org`: see "Email notifications".
+- The same domain sends ROAR's email from `noreply@roarin.org`: see "Automatic emails".
 
 ## Running a ballot
 

@@ -66,13 +66,13 @@ const ROAR_VENDOR_js_members_area_js = new URL('../vendor/', (document.currentSc
 
   // ---------------------------------------------------------------- calendar files for sessions
   function ics(e) {
-    const d = v => String(v).replace(/-/g, '');
+    const d = v => String(v).replace(/-/g, ''), utc = v => new Date(v).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', RT = window.ROAR_RICH;
     const end = new Date((e.ends_on || e.starts_on) + 'T00:00:00Z'); end.setUTCDate(end.getUTCDate() + 1);
     const t = s => String(s || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ROAR//Events//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
       `UID:${e.id || d(e.starts_on) + Math.random().toString(16).slice(2)}@roar`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
-      `DTSTART;VALUE=DATE:${d(e.starts_on)}`, `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, '')}`,
-      `SUMMARY:${t(e.title)}`, e.description ? `DESCRIPTION:${t(e.description)}` : '', e.city ? `LOCATION:${t(e.city)}` : '', safeUrl(e.url) ? `URL:${e.url}` : '',
+      ...(e.starts_at ? [`DTSTART:${utc(e.starts_at)}`, `DTEND:${utc(e.ends_at)}`] : [`DTSTART;VALUE=DATE:${d(e.starts_on)}`, `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, '')}`]),
+      `SUMMARY:${t(e.title)}`, e.description ? `DESCRIPTION:${t(RT.plain(e.description))}` : '', e.city ? `LOCATION:${t(e.city)}` : e.platform ? 'LOCATION:Online: join from https://roarin.org/portal/#learning/events' : '', safeUrl(e.url) ? `URL:${e.url}` : '',
       'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
     return URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
   }
@@ -107,8 +107,8 @@ const ROAR_VENDOR_js_members_area_js = new URL('../vendor/', (document.currentSc
           <div class="mz-list">${upcoming.length ? upcoming.map(e => `<article class="mz-item">
               <div class="mz-date"><b>${esc(new Date(e.starts_on + 'T00:00:00+05:30').toLocaleDateString('en-IN', { day: 'numeric', timeZone: 'Asia/Kolkata' }))}</b><span>${esc(new Date(e.starts_on + 'T00:00:00+05:30').toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' }))}</span></div>
               <div><div class="meta-row">${tag(e.kind || 'Session')}${e.format ? tag(e.format, true) : ''}${e.members_only ? '<span class="tag tag-roar">Members</span>' : ''}</div>
-                <h4>${esc(e.title)}</h4><p class="mz-sub">${fmt(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ' – ' + fmt(e.ends_on) : ''}${e.city ? ' · ' + esc(e.city) : ''}</p>
-                <div class="mz-acts"><a href="#" data-ics="${esc(e.id || '')}">Add to calendar</a>${safeUrl(e.url) ? `<a href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details ↗</a>` : ''}</div></div>
+                <h4>${esc(e.title)}</h4><p class="mz-sub">${fmt(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ' – ' + fmt(e.ends_on) : ''}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''}${e.city ? ' · ' + esc(e.city) : ''}</p>
+                <div class="mz-acts">${e.platform && e.starts_at ? '<a href="portal/#learning/events">Join</a>' : ''}<a href="#" data-ics="${esc(e.id || '')}">Add to calendar</a>${safeUrl(e.url) ? `<a href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details ↗</a>` : ''}</div></div>
             </article>`).join('') : empty('No sessions scheduled yet. The Academic Society will post them here.')}
             <a class="mz-more" href="events.html">Full calendar →</a></div>
         </div>
@@ -121,7 +121,7 @@ const ROAR_VENDOR_js_members_area_js = new URL('../vendor/', (document.currentSc
         .sort((a, b) => (b.members_only ? 1 : 0) - (a.members_only ? 1 : 0) || a.title.localeCompare(b.title));
       list.innerHTML = rows.length ? rows.slice(0, 12).map(r => `<article class="mz-item">
           <div><div class="meta-row">${r.kind ? tag(r.kind) : ''}${r.level ? tag(r.level, true) : ''}${r.members_only ? '<span class="tag tag-roar">Members</span>' : ''}</div>
-          <h4>${safeUrl(r.url) ? `<a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>` : esc(r.title)}</h4>${r.description ? `<p class="mz-sub">${esc(r.description)}</p>` : ''}</div></article>`).join('')
+          <h4>${safeUrl(r.url) ? `<a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>` : esc(r.title)}</h4>${r.description ? `<p class="mz-sub">${window.ROAR_RICH.html(r.description)}</p>` : ''}</div></article>`).join('')
         + (rows.length > 12 ? `<a class="mz-more" href="portal/#learning">See all ${rows.length} →</a>` : '')
         : empty(res.length ? 'Nothing matches that search.' : 'The Academic Society is preparing the first resources.');
     };

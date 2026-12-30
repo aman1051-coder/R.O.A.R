@@ -1247,3 +1247,8 @@ dialog.popup .news-text { max-height: 55vh; overflow: auto; }
 /* the home page's news and events lists open pop-ups */
 a.ne-item[data-event], a.ne-item[data-news] { cursor: pointer; border-radius: 0 10px 10px 0; padding-right: 12px; transition: background .2s; }
 @media (hover: hover) { a.ne-item[data-event]:hover, a.ne-item[data-news]:hover { background: rgba(var(--fg),.04); } }
+
+/* Hyperlinks written into text (js/rich.js) */
+.yt-link::before { content: ""; display: inline-block; width: 1.25em; height: .88em; margin-right: .35em; vertical-align: -.08em; border-radius: .22em; background: #d92020 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 14'%3E%3Cpath fill='%23fff' d='M8 4l5 3-5 3z'/%3E%3C/svg%3E") center/100% 100% no-repeat; }
+.link-host { color: var(--muted); font-size: .88em; }
+.news-text a, .ev-desc a { overflow-wrap: anywhere; }

@@ -110,7 +110,7 @@
             <div class="full"><label for="dg-title">Subject line</label><input id="dg-title" required maxlength="150" value="${esc(d ? d.title : 'ROAR digest · ' + R.digestLabel(sendOn))}"></div>
             <div class="full"><label for="dg-intro">Note from the Founders' Council</label><textarea id="dg-intro" rows="4" maxlength="4000" placeholder="Two or three sentences: what the Council worked on this quarter and what is next.">${esc(d ? d.intro || '' : '')}</textarea></div>
             <div class="full"><label for="dg-body">Contents</label><textarea id="dg-body" rows="16" maxlength="20000" placeholder="Use 'Fill in suggested content' to start from this quarter's news, events, openings and research.">${esc(d ? d.body || '' : '')}</textarea>
-              <div class="hint">Plain text. Lines starting with • become bullet points in the email.</div></div>
+              ${C.linkTool('dg-body')}<div class="hint">Links become hyperlinks. Lines starting with • become bullet points in the email.</div></div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
             <button class="btn btn-glass small" type="button" id="dg-suggest">Fill in suggested content</button>
@@ -132,7 +132,7 @@
     const val = () => ({ title: $('#dg-title').value.trim(), intro: $('#dg-intro').value.trim() || null, body: $('#dg-body').value.trim() || null });
     const preview = () => {
       const v = val();
-      const lines = esc([v.intro, v.body].filter(Boolean).join('\n\n')).split('\n')
+      const lines = window.ROAR_RICH.html([v.intro, v.body].filter(Boolean).join('\n\n')).split('\n')
         .map(l => /^[A-Z][A-Z :&\-]{3,}$/.test(l.trim()) ? `<h3>${l}</h3>` : l.startsWith('•') ? `<li>${l.slice(1).trim()}</li>` : l ? `<p>${l}</p>` : '').join('');
       $('#dg-preview').innerHTML = `<div class="dg-subject">${esc(v.title)}</div>${lines.replace(/(<li>.*?<\/li>)+/g, m => `<ul>${m}</ul>`) || '<p class="muted">Nothing written yet.</p>'}`;
     };

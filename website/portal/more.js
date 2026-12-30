@@ -41,6 +41,7 @@
       myRsvps: () => get(sb.from('event_rsvps').select('*').eq('user_id', uid)),
       rsvp: (event_id, status) => one(sb.from('event_rsvps').upsert({ event_id, user_id: uid, name: myName() || 'ROAR member', status }, { onConflict: 'event_id,user_id' })),
       rsvpCounts: () => rpc('rsvp_counts'),
+      joinSession: id => rpc('join_session', { p_event: id }),
       conferences: () => get(sb.from('conferences').select('*').order('starts_on', { nullsFirst: false })),
       follows: async () => new Set((await get(sb.from('conference_follows').select('conference_id').eq('user_id', uid))).map(r => r.conference_id)),
       follow: (id, on) => on ? one(sb.from('conference_follows').insert({ conference_id: id })) : one(sb.from('conference_follows').delete().eq('conference_id', id).eq('user_id', uid)),
@@ -100,6 +101,14 @@
         const r = S().event_rsvps.find(x => x.event_id === event_id && x.user_id === uid);
         if (r) r.status = status; else S().event_rsvps.push({ event_id, user_id: uid, name: myName() || 'ROAR member', status, token: crypto.randomUUID(), checked_in_at: null, created_at: now() });
         save();
+      },
+      joinSession: async id => {   // the same rules as join_session() in the database
+        const e = S().events.find(x => x.id === id), m = (S().event_meetings || []).find(x => x.event_id === id);
+        if (!e || !m) throw new Error('The joining link has not been added yet.');
+        if (!ctx.isFounder && Date.now() < Date.parse(e.starts_at) - 9e5) throw new Error('The session opens 15 minutes before it starts.');
+        S().event_joins = S().event_joins || [];
+        if (!S().event_joins.some(j => j.event_id === id && j.user_id === uid)) { S().event_joins.push({ event_id: id, user_id: uid, name: myName(), joined_at: now() }); save(); }
+        return { url: m.join_url, passcode: m.passcode, platform: e.platform };
       },
       rsvpCounts: async () => { const o = {}; S().event_rsvps.filter(r => r.status === 'going').forEach(r => { o[r.event_id] = (o[r.event_id] || 0) + 1; }); return o; },
       conferences: async () => S().conferences.filter(c => c.published),
@@ -190,7 +199,7 @@
             <div class="row one"><div><label for="cv-why">Your reasoning (optional, not shown to others)</label><textarea id="cv-why" maxlength="1000" rows="3"></textarea></div></div>
             <button class="btn btn-primary">${c.my_choice != null ? 'Change my vote' : 'Vote'}</button></form>` : ''}
           ${bars || (c.open ? '<p class="muted x-small">Vote to see how others answered.</p>' : '')}</div></div>
-      <div>${c.expert_view ? `<div class="panel glass"><h2>Expert view</h2>${c.expert_name ? `<p class="muted">${esc(c.expert_name)}</p>` : ''}<p class="x-pre">${esc(c.expert_view)}</p>${c.refs ? `<h3>Further reading</h3><p class="x-pre x-small">${esc(c.refs)}</p>` : ''}</div>`
+      <div>${c.expert_view ? `<div class="panel glass"><h2>Expert view</h2>${c.expert_name ? `<p class="muted">${esc(c.expert_name)}</p>` : ''}<p class="x-pre">${window.ROAR_RICH.html(c.expert_view)}</p>${c.refs ? `<h3>Further reading</h3><p class="x-pre x-small">${window.ROAR_RICH.html(c.refs)}</p>` : ''}</div>`
         : `<div class="panel glass"><h2>Expert view</h2><p class="muted" style="margin:0">Shown when voting closes on ${fmt(c.closes_at)}.${c.expert_name ? ' From ' + esc(c.expert_name) + '.' : ''}</p></div>`}
         <div class="panel glass"><h2>Discuss it</h2><p style="margin:0 0 10px">Talk it through with other members in Community, without patient details.</p><a class="btn btn-glass small" href="#community">Open Community</a></div></div></div>`);
     const f = $('#cv-form');
@@ -205,26 +214,51 @@
   async function events() {
     if (!canLearn()) return page('learning', 'events', head('Learning', 'Events') + gate('Event registration'));
     const [evs, mine, counts] = await Promise.all([D.events(), D.myRsvps(), D.rsvpCounts().catch(() => ({}))]);
-    const t = today();
-    const up = evs.filter(e => (e.ends_on || e.starts_on) >= t);
+    const t = today(), RT = window.ROAR_RICH;
+    const up = evs.filter(e => (e.ends_on || e.starts_on) >= t && !(e.platform && e.ends_at && Date.parse(e.ends_at) + 18e5 < Date.now()))
+      .sort((a, b) => (a.starts_at || a.starts_on).localeCompare(b.starts_at || b.starts_on));
+    // Live sessions: the button works from 15 minutes before the start to 30 minutes after the end
+    const live = e => e.platform && e.starts_at ? (Date.now() >= Date.parse(e.starts_at) - 9e5 ? 'open' : 'soon') : '';
     const by = Object.fromEntries(mine.map(r => [r.event_id, r]));
     const rows = up.map(e => {
       const r = by[e.id], st = r && r.status;
-      return `<div class="panel glass x-card"><div class="x-meta">${tag(e.kind || 'Event')}${e.roar_event ? tag('ROAR', 'tag-roar') : ''}${e.cme_hours ? tag(e.cme_hours + ' CME h') : ''}${counts[e.id] ? tag(counts[e.id] + ' going') : ''}</div>
-        <h3>${esc(e.title)}</h3><p class="muted x-small">${fmt(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ' to ' + fmt(e.ends_on) : ''} · ${esc([e.format, e.city].filter(Boolean).join(' · '))}</p>
-        ${e.description ? `<p class="x-small">${esc(e.description).slice(0, 240)}</p>` : ''}
+      return `<div class="panel glass x-card"><div class="x-meta">${tag(e.kind || 'Event')}${e.roar_event ? tag('ROAR', 'tag-roar') : ''}${e.cme_hours ? tag(e.cme_hours + ' CME h') : ''}${counts[e.id] ? tag(counts[e.id] + ' going') : ''}${live(e) === 'open' ? tag('Open now', 'tag-ok') : ''}</div>
+        <h3>${esc(e.title)}</h3><p class="muted x-small">${fmt(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ' to ' + fmt(e.ends_on) : ''}${RT.hours(e) ? ', ' + RT.hours(e) : ''} · ${esc([e.format, e.platform !== 'Other' && e.platform, e.city].filter(Boolean).join(' · '))}</p>
+        ${e.description ? `<p class="x-small x-pre">${RT.html(e.description)}</p>` : ''}
+        ${live(e) === 'soon' ? '<p class="x-small"><b>Online session.</b> The Join button opens here 15 minutes before the start.</p>' : ''}
         <div class="hub-dacts" style="justify-content:flex-start">
+          ${live(e) === 'open' || (live(e) && ctx.isFounder) ? `<button class="btn btn-primary small" type="button" data-join="${esc(e.id)}">${live(e) === 'open' ? 'Join the session' : 'Test the link'}</button>` : ''}
           <button class="btn ${st === 'going' ? 'btn-primary' : 'btn-glass'} small" type="button" data-rsvp="${esc(e.id)}" data-st="going">${st === 'going' ? 'Going ✓' : 'I\'m going'}</button>
           <button class="btn ${st === 'maybe' ? 'btn-primary' : 'btn-glass'} small" type="button" data-rsvp="${esc(e.id)}" data-st="maybe">Maybe</button>
           ${st && st !== 'cancelled' ? `<button class="btn btn-glass small" type="button" data-rsvp="${esc(e.id)}" data-st="cancelled">Can't come</button>` : ''}
-          ${st === 'going' && r.token ? `<button class="btn btn-glass small" type="button" data-ticket="${esc(e.id)}">My ticket</button>` : ''}
+          ${st === 'going' && r.token && e.format !== 'Online' ? `<button class="btn btn-glass small" type="button" data-ticket="${esc(e.id)}">My ticket</button>` : ''}
           ${e.url ? `<a class="btn btn-glass small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details</a>` : ''}</div>
         ${r && r.checked_in_at ? '<p class="x-small" style="margin:8px 0 0"><b>Checked in.</b> Your certificate is in My ROAR → Learning.</p>' : ''}</div>`;
     });
-    page('learning', 'events', head('Learning', 'Events', 'Tell us you are coming. For ROAR sessions you get a ticket with a QR code: show it at the door and a founder checks you in, which issues your attendance certificate and CME hours automatically.') +
+    page('learning', 'events', head('Learning', 'Events', 'Tell us you are coming. For sessions in person you get a ticket with a QR code: a founder scans it at the door, which issues your attendance certificate and CME hours. Online sessions are joined from this page, and the check-in code shown at the end gives you the same certificate.') +
       (rows.length ? `<div class="x-grid">${rows.join('')}</div>` : '<div class="panel glass"><p style="margin:0">No upcoming events yet.</p></div>'));
     $$('[data-rsvp]').forEach(b => b.addEventListener('click', async () => { try { await D.rsvp(b.dataset.rsvp, b.dataset.st); ctx.toast(b.dataset.st === 'cancelled' ? 'Thanks for letting us know' : 'Saved'); events(); } catch (err) { ctx.fail(err); } }));
+    $$('[data-join]').forEach(b => b.addEventListener('click', async () => { b.disabled = true; try { joinDialog(evs.find(e => e.id === b.dataset.join), await D.joinSession(b.dataset.join)); } catch (err) { ctx.fail(err); } b.disabled = false; }));
+    // Show the Join button when its time comes, if this page is still open
+    const next = Math.min(...up.filter(e => live(e) === 'soon').map(e => Date.parse(e.starts_at) - 9e5 - Date.now()));
+    clearTimeout(events.timer);
+    if (next < 12 * 36e5) events.timer = setTimeout(() => { if (location.hash === '#learning/events' && !document.querySelector('dialog[open]')) events(); }, next + 1000);
     $$('[data-ticket]').forEach(b => b.addEventListener('click', () => ticket(evs.find(e => e.id === b.dataset.ticket), by[b.dataset.ticket])));
+  }
+  // Zoom and Google Meet open in their own app or tab (neither can be shown inside a page); YouTube Live plays here
+  function joinDialog(e, m) {
+    const player = window.ROAR_RICH.player(m.url, e.title), name = m.platform && m.platform !== 'Other' ? m.platform : 'the session';
+    const d = document.createElement('dialog');
+    d.className = 'tk-dialog' + (player ? ' tk-wide' : '');
+    d.innerHTML = `<div class="tk"><p class="eyebrow" style="margin:0">Live session</p><h2>${esc(e.title)}</h2><p class="muted">${fmt(e.starts_on)}, ${esc(window.ROAR_RICH.hours(e))}</p>
+      ${player || `<p><a class="btn btn-primary" href="${safeUrl(m.url)}" target="_blank" rel="noopener">Open ${esc(name)}</a></p>${m.passcode ? `<p>Passcode: <b class="tk-code">${esc(m.passcode)}</b></p>` : ''}<p class="x-small muted">Join with the name you want the host to recognise.</p>`}
+      ${e.cme_hours ? `<p class="x-small muted">A check-in code is shown at the end. Enter it in <a href="#learning" data-close>Learning</a> for your certificate and ${esc(e.cme_hours)} CME hours.</p>` : ''}
+      <p class="x-small muted">This link is for ROAR members. Please don't share it.</p>
+      <button class="btn btn-glass small" type="button" data-close>Close</button></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('close', () => d.remove());
+    d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-close]')) d.close(); });
+    d.showModal();
   }
   async function ticket(e, r) {
     const url = new URL('../council/#/checkin/' + r.token, location.href).href;

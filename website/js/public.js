@@ -14,6 +14,7 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
   const $ = s => document.querySelector(s);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
+  const RT = window.ROAR_RICH;   // links in text (js/rich.js)
   const fmtDay = (v, opts) => v ? new Date(v.length === 10 ? v + 'T00:00:00+05:30' : v).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', ...(opts || { dateStyle: 'medium' }) }) : '';
 
   // ------------------------------------------------------------------
@@ -77,9 +78,13 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
   const dayPart = (v, o) => new Date(v + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', ...o });
   const whenText = e => e.ends_on && e.ends_on !== e.starts_on
     ? `${fmtDay(e.starts_on, { day: 'numeric', month: 'short' })} – ${fmtDay(e.ends_on, { day: 'numeric', month: 'short', year: 'numeric' })}`
-    : fmtDay(e.starts_on, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    : fmtDay(e.starts_on, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (RT.hours(e) ? ', ' + RT.hours(e) : '');
   const daysTo = v => Math.round((new Date(v + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 864e5);
   const countdown = e => {
+    if (e.starts_at && e.starts_on === today) {   // a session with set hours
+      if (Date.now() < Date.parse(e.starts_at)) return '<span class="ev-soon">Today</span>';
+      if (Date.now() > Date.parse(e.ends_at)) return '<span class="ev-soon">Ended</span>';
+    }
     if (e.starts_on <= today && (e.ends_on || e.starts_on) >= today) return '<span class="ev-soon now">Happening now</span>';
     const n = daysTo(e.starts_on);
     return n < 0 ? '' : n === 0 ? '<span class="ev-soon">Today</span>' : n === 1 ? '<span class="ev-soon">Tomorrow</span>' : n <= 30 ? `<span class="ev-soon">In ${n} days</span>` : '';
@@ -88,8 +93,10 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
   const I_CAL = SVG('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>');
   const I_PIN = SVG('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>');
   const I_ORG = SVG('<path d="M3 21h18M5 21V8l7-4 7 4v13M10 21v-5h4v5"/>');
-  const icsData = e => esc(JSON.stringify({ id: e.id, title: e.title, starts_on: e.starts_on, ends_on: e.ends_on, city: e.city, description: e.description, url: e.url }));
-  const place = e => [e.format, e.city].filter(Boolean).map(esc).join(' · ');
+  const icsData = e => esc(JSON.stringify({ id: e.id, title: e.title, starts_on: e.starts_on, ends_on: e.ends_on, city: e.city, description: e.description, url: e.url, starts_at: e.starts_at, ends_at: e.ends_at, platform: e.platform }));
+  const place = e => [e.format, e.platform && e.platform !== 'Other' ? e.platform : '', e.city].filter(Boolean).map(esc).join(' · ');
+  // Online sessions are joined from My ROAR, where approved members get the link
+  const joinBtn = (e, cls) => e.platform && e.starts_at && new Date(e.ends_at) > new Date() ? `<a class="btn btn-primary${cls}" href="portal/#learning/events">Join from My ROAR</a>` : '';
 
   function eventCard(e) {
     return `<article class="ev-row${e.roar_event ? ' roar' : ''}" id="event-${esc(e.id)}">
@@ -98,8 +105,8 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
         <div class="meta-row"><span class="tag">${esc(e.kind)}</span>${e.roar_event ? '<span class="tag tag-roar">ROAR event</span>' : ''}${countdown(e)}</div>
         <h3>${esc(e.title)}</h3>
         <ul class="ev-facts"><li>${I_CAL}${whenText(e)}</li>${place(e) ? `<li>${I_PIN}${place(e)}</li>` : ''}${e.organiser ? `<li>${I_ORG}${esc(e.organiser)}</li>` : ''}</ul>
-        ${e.description ? `<p class="ev-desc">${esc(e.description)}</p>` : ''}
-        <div class="ev-actions">${safeUrl(e.url) ? `<a class="btn btn-primary small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details and registration ↗</a>` : ''}
+        ${e.description ? `<p class="ev-desc">${RT.html(e.description)}</p>` : ''}
+        <div class="ev-actions">${joinBtn(e, ' small')}${safeUrl(e.url) ? `<a class="btn btn-${joinBtn(e, '') ? 'glass' : 'primary'} small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details and registration ↗</a>` : ''}
           <a class="btn btn-glass small" href="#" data-ics="${icsData(e)}">Add to calendar</a></div>
       </div>
     </article>`;
@@ -114,8 +121,8 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
           <div class="ev-date" aria-hidden="true"><span>${dayPart(e.starts_on, { month: 'short' })}</span><b>${dayPart(e.starts_on, { day: 'numeric' })}</b><small>${dayPart(e.starts_on, { weekday: 'short' })}</small></div>
           <ul class="ev-facts"><li>${I_CAL}${whenText(e)}</li>${place(e) ? `<li>${I_PIN}${place(e)}</li>` : ''}${e.organiser ? `<li>${I_ORG}${esc(e.organiser)}</li>` : ''}${countdown(e) ? `<li>${countdown(e)}</li>` : ''}</ul>
         </div>
-        ${e.description ? `<p class="ev-desc">${esc(e.description)}</p>` : ''}
-        <div class="ev-actions">${safeUrl(e.url) ? `<a class="btn btn-primary" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details and registration ↗</a>` : ''}
+        ${e.description ? `<p class="ev-desc">${RT.html(e.description)}</p>` : ''}
+        <div class="ev-actions">${joinBtn(e, '')}${safeUrl(e.url) ? `<a class="btn btn-${joinBtn(e, '') ? 'glass' : 'primary'}" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details and registration ↗</a>` : ''}
           <a class="btn btn-glass" href="#" data-ics="${icsData(e)}">Add to calendar</a>
           <a class="btn btn-glass" href="events.html">Full calendar</a></div>
         ${e.roar_event ? '' : '<p class="note">Listed for information. Check dates and fees on the organiser\'s site.</p>'}`,
@@ -126,20 +133,19 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
     window.ROAR_POPUP.open({
       eyebrow: 'News · ' + esc(fmtDay(a.created_at, { day: 'numeric', month: 'long', year: 'numeric' })),
       title: esc(a.title),
-      body: `<div class="news-text">${esc(a.body)}</div>
+      body: `<div class="news-text">${RT.html(a.body)}</div>
         <div class="ev-actions"><a class="btn btn-glass" href="news.html">All news</a></div>`,
     }, from);
   }
 
   // "Add to calendar": a small .ics file that phones and Outlook/Google Calendar open directly
   function icsFile(e) {
-    const d = v => String(v).replace(/-/g, '');
+    const d = v => String(v).replace(/-/g, ''), utc = v => new Date(v).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const end = new Date((e.ends_on || e.starts_on) + 'T00:00:00Z'); end.setUTCDate(end.getUTCDate() + 1);
     const t = v => String(v || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ROAR//Events//EN', 'BEGIN:VEVENT', `UID:${e.id || d(e.starts_on)}@roar`,
-      `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART;VALUE=DATE:${d(e.starts_on)}`,
-      `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, '')}`, `SUMMARY:${t(e.title)}`,
-      e.description ? `DESCRIPTION:${t(e.description)}` : '', e.city ? `LOCATION:${t(e.city)}` : '', /^https?:\/\//.test(e.url || '') ? `URL:${e.url}` : '',
+      `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, ...(e.starts_at ? [`DTSTART:${utc(e.starts_at)}`, `DTEND:${utc(e.ends_at)}`] : [`DTSTART;VALUE=DATE:${d(e.starts_on)}`, `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, '')}`]), `SUMMARY:${t(e.title)}`,
+      e.description ? `DESCRIPTION:${t(RT.plain(e.description))}` : '', e.city ? `LOCATION:${t(e.city)}` : e.platform ? 'LOCATION:Online: join from https://roarin.org/portal/#learning/events' : '', /^https?:\/\//.test(e.url || '') ? `URL:${e.url}` : '',
       'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
@@ -158,7 +164,7 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
       <div class="meta-row"><span class="tag">${esc(o.kind)}</span>${o.deadline ? `<span class="tag ${soon ? 'tag-roar' : 'tag-quiet'}">Apply by ${fmtDay(o.deadline)}</span>` : '<span class="tag tag-quiet">Open</span>'}</div>
       <h3>${esc(o.title)}</h3>
       <p class="event-when">${[o.organisation, o.location].filter(Boolean).map(esc).join(' · ')}</p>
-      ${o.description ? `<p>${esc(o.description)}</p>` : ''}
+      ${o.description ? `<p>${RT.html(o.description)}</p>` : ''}
       ${safeUrl(o.url) ? `<a class="more" href="${safeUrl(o.url)}" target="_blank" rel="noopener">View &amp; apply ↗</a>` : ''}
     </article>`;
   }
@@ -167,12 +173,12 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
     return `<article class="card res">
       <div class="meta-row"><span class="tag">${esc(r.kind)}</span><span class="tag tag-quiet">${esc(r.level)}</span></div>
       <h3>${esc(r.title)}</h3>
-      ${r.description ? `<p>${esc(r.description)}</p>` : ''}
+      ${r.description ? `<p>${RT.html(r.description)}</p>` : ''}
       <a class="more" href="${safeUrl(r.url)}" target="_blank" rel="noopener">Open resource ↗</a>
     </article>`;
   }
 
-  const plain = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const plain = s => RT.plain(s).replace(/\s+/g, ' ').trim();
   function newsCard(a, i) {
     const long = String(a.body || '').length > 360;
     return `<article class="news-item${i === 0 ? ' featured' : ''}" id="news-${esc(a.id)}">
@@ -180,8 +186,8 @@ const ROAR_VENDOR_js_public_js = new URL('../vendor/', (document.currentScript &
       <div class="news-main">
         <h2 class="news-title">${esc(a.title)}</h2>
         ${long && i !== 0 ? `<p class="news-lede">${esc(plain(a.body).slice(0, 260))}…</p>
-          <div class="news-text" hidden>${esc(a.body)}</div>
-          <button type="button" class="linklike news-more" aria-expanded="false">Read the full story</button>` : `<div class="news-text">${esc(a.body)}</div>`}
+          <div class="news-text" hidden>${RT.html(a.body)}</div>
+          <button type="button" class="linklike news-more" aria-expanded="false">Read the full story</button>` : `<div class="news-text">${RT.html(a.body)}</div>`}
       </div>
     </article>`;
   }

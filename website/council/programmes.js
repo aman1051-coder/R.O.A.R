@@ -1,8 +1,8 @@
 // Founders' console: programmes for members (schema PART 15).
 //   #/mentors     approve, pause or remove mentors; see mentorship activity
-//   #/cme         CME hours and check-in codes for ROAR sessions; attendance and certificates
+//   #/cme         online sessions (Zoom, Google Meet, YouTube Live), CME hours, check-in codes, attendance and certificates
 //   #/research    Research Collective projects and who has expressed interest
-//   #/outbox      emails waiting to be sent (job alerts, mentorship), once the email service is connected
+//   #/outbox      automatic emails: connection, wording of the welcome emails, and what was sent (schema PART 35)
 (() => {
   'use strict';
   const C = window.ROAR_COUNCIL;
@@ -54,36 +54,87 @@
 
   // ---------------------------------------------------------------- Sessions, CME and certificates
   let openEvent = null;
+  // One form for the event, its time and its private joining link
+  const istDay = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  function checkLink(platform, url) {
+    let h; try { h = new URL(url); } catch (e) { throw new Error('Paste the whole joining link, starting with https://'); }
+    if (h.protocol !== 'https:') throw new Error('The joining link must start with https://');
+    if (platform === 'Zoom' && !/(^|\.)zoom\.(us|com)$/.test(h.hostname)) throw new Error('That is not a Zoom link. Zoom links look like https://us02web.zoom.us/j/…');
+    if (platform === 'Google Meet' && h.hostname !== 'meet.google.com') throw new Error('That is not a Google Meet link. Meet links look like https://meet.google.com/abc-defg-hij');
+    if (platform === 'YouTube Live' && !window.ROAR_RICH.ytId(url)) throw new Error('That is not a YouTube video link. Open the stream on YouTube, choose Share, and copy the link.');
+  }
+  function session(e, m) {
+    C.openEditor({
+      title: e ? 'Online session: ' + e.title : 'Schedule an online session', saveLabel: 'Save session', savedText: 'Session saved',
+      values: { kind: 'Webinar', platform: 'Zoom', published: true, ...(e || {}), ...(m ? { join_url: m.join_url, passcode: m.passcode } : {}), ...(e ? { platform: e.platform || 'Zoom', starts_at: e.starts_at || e.starts_on + 'T19:00:00+05:30', ends_at: e.ends_at || e.starts_on + 'T20:00:00+05:30' } : {}) },
+      fields: [
+        { key: 'title', label: 'Title', required: true, full: true },
+        { key: 'kind', label: 'Type', type: 'select', options: ['Webinar', 'Course', 'Contouring session', 'Workshop', 'Meeting', 'Conference'] },
+        { key: 'cme_hours', label: 'CME hours (optional)', type: 'number' },
+        { key: 'starts_at', label: 'Starts', type: 'datetime', required: true }, { key: 'ends_at', label: 'Ends', type: 'datetime', required: true },
+        { key: 'platform', label: 'Where', type: 'select', options: ['Zoom', 'Google Meet', 'YouTube Live', 'Other'] },
+        { key: 'passcode', label: 'Passcode (if there is one)' },
+        { key: 'join_url', label: 'Joining link', type: 'url', required: true, full: true, hint: 'Private: only approved members get it, from 15 minutes before the start.' },
+        { key: 'description', label: 'Description: topic, speaker, what to read before', type: 'textarea', rows: 5, links: true },
+        { key: 'members_only', label: 'Hide from the public Events page (members see it in My ROAR)', type: 'checkbox' },
+        { key: 'published', label: 'Published', type: 'checkbox' },
+      ],
+      onSave: async v => {
+        const { join_url, passcode, ...ev } = v;
+        checkLink(v.platform, join_url);
+        if (Date.parse(v.ends_at) <= Date.parse(v.starts_at)) throw new Error('The session must end after it starts.');
+        if (Date.parse(v.ends_at) - Date.parse(v.starts_at) > 864e5) throw new Error('A session can last up to 24 hours. Add each day separately.');
+        ev.cme_hours = v.cme_hours && +v.cme_hours > 0 ? +v.cme_hours : null;
+        Object.assign(ev, { starts_on: istDay(v.starts_at), ends_on: istDay(v.ends_at) === istDay(v.starts_at) ? null : istDay(v.ends_at), format: e && e.format !== 'Online' && e.city ? 'Hybrid' : 'Online', roar_event: true });
+        let id = e && e.id;
+        if (id) await DB.update('events', id, ev); else id = (await DB.insert('events', { ...ev, organiser: 'ROAR' })).id;
+        const link = { join_url, passcode: passcode || null };
+        if (m) await DB.update('event_meetings', id, link, 'event_id'); else await DB.insert('event_meetings', { event_id: id, ...link });
+      },
+      onDelete: m ? async () => { await DB.remove('event_meetings', e.id, 'event_id'); await DB.update('events', e.id, { platform: null, starts_at: null, ends_at: null }); } : null,
+      deleteText: 'Remove the online link',
+    });
+  }
   async function cme() {
-    setHeader('Programmes', 'Sessions & CME');
+    setHeader('Programmes', 'Sessions & CME', [{ label: 'Schedule online session', primary: true, onClick: () => session() }]);
     view().innerHTML = '<div class="panel glass empty">Loading…</div>';
-    const [events, checkins, att] = await Promise.all([DB.list('events', ['starts_on', false]), DB.list('event_checkins'), DB.list('attendance', ['created_at', false])]);
+    const [events, checkins, att, meets, joins] = await Promise.all([DB.list('events', ['starts_on', false]), DB.list('event_checkins'), DB.list('attendance', ['created_at', false]), DB.list('event_meetings'), DB.list('event_joins', ['joined_at'])]);
+    const mt = id => meets.find(m => m.event_id === id);
     const roar = events.filter(e => e.roar_event || checkins.some(c => c.event_id === e.id));
     const others = events.filter(e => !roar.includes(e));
     const ck = id => checkins.find(c => c.event_id === id);
     const row = e => {
       const c = ck(e.id), n = att.filter(a => a.event_id === e.id).length;
       return `<div class="mod-item" data-id="${esc(e.id)}">
-        <div class="meta-row"><span class="tag">${esc(e.kind)}</span>${e.published ? pill('published') : pill('draft')}${e.cme_hours ? `<span class="tag tag-quiet">${esc(e.cme_hours)} CME h</span>` : ''}${c ? `<span class="tag tag-roar">Code ${esc(c.code)}</span>` : ''}</div>
-        <h3 style="margin:8px 0 2px">${esc(e.title)}</h3><div class="muted" style="font-size:.9rem">${fmtDate(e.starts_on)} · ${n} checked in</div>
+        <div class="meta-row"><span class="tag">${esc(e.kind)}</span>${e.published ? pill('published') : pill('draft')}${e.cme_hours ? `<span class="tag tag-quiet">${esc(e.cme_hours)} CME h</span>` : ''}${c ? `<span class="tag tag-roar">Code ${esc(c.code)}</span>` : ''}${e.platform ? `<span class="tag">${esc(e.platform)}</span>` : ''}</div>
+        <h3 style="margin:8px 0 2px">${esc(e.title)}</h3><div class="muted" style="font-size:.9rem">${fmtDate(e.starts_on)}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''} · ${joins.some(j => j.event_id === e.id) ? joins.filter(j => j.event_id === e.id).length + ' joined online · ' : ''}${n} checked in</div>
         <div class="mod-actions">
+          <button class="btn btn-glass small" data-do="session">${mt(e.id) ? 'Edit online session' : 'Add Zoom or Meet link'}</button>
           <button class="btn btn-glass small" data-do="hours">CME hours</button>
           <button class="btn btn-${c ? 'glass' : 'primary'} small" data-do="code">${c ? 'Change code' : 'Set check-in code'}</button>
           ${c ? `<button class="btn btn-glass small" data-do="${c.closes_at && new Date(c.closes_at) < new Date() ? 'reopen' : 'close'}">${c.closes_at && new Date(c.closes_at) < new Date() ? 'Reopen check-in' : 'Close check-in'}</button>` : ''}
           <button class="btn btn-glass small" data-do="list">Attendance (${n})</button>
         </div>
         ${openEvent === e.id ? `<div class="att-list">${n ? att.filter(a => a.event_id === e.id).map(a => `<div class="att-row"><span>${esc(a.name_on_certificate)}</span><code>${esc(a.certificate_no)}</code><span class="muted">${a.method === 'founder' ? 'added by a founder' : 'checked in'} · ${fmtDate(a.created_at)}</span></div>`).join('') : '<p class="muted">No one has checked in yet.</p>'}
+          ${joins.some(j => j.event_id === e.id) ? `<details><summary>Joined online (${joins.filter(j => j.event_id === e.id).length})</summary>${joins.filter(j => j.event_id === e.id).map(j => `<div class="att-row"><span>${esc(j.name || '')}</span><span class="muted">${new Date(j.joined_at).toLocaleTimeString('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</span></div>`).join('')}<p class="muted">Who opened the joining link, and when. It does not show how long they stayed.</p></details>` : ''}
           <div class="mod-actions"><button class="btn btn-glass small" data-do="mark">Record attendance by email</button>${n ? '<button class="btn btn-glass small" data-do="csv">Export CSV</button>' : ''}</div></div>` : ''}
       </div>`;
     };
     view().innerHTML = `
-      <p class="lead" style="margin-top:-6px">Give a ROAR session CME hours and a check-in code. Show the code at the end of the session: members enter it in My ROAR → Learning and get a numbered certificate that anyone can check at /certificate.html. Close check-in when you're done.</p>
+      <p class="lead" style="margin-top:-6px">Hold a teaching session online or in person, give it CME hours, and issue certificates.</p>
+      <details class="panel glass aq-how"><summary>How to hold an online CME session</summary><ol>
+        <li><b>Create the meeting</b> in Zoom or Google Meet and copy its joining link. In Zoom, turn on the waiting room.</li>
+        <li><b>Schedule it here</b> with "Schedule online session". The date and time appear on the Events page. The link stays private: approved members get a Join button in My ROAR 15 minutes before the start.</li>
+        <li><b>Show the check-in code</b> on the last slide. Members enter it in My ROAR → Learning and get a numbered certificate that anyone can check at /certificate.html. Then close check-in.</li>
+        <li><b>Add the recording</b> under <a href="#/recordings">Recordings</a>: upload the video to YouTube as Unlisted and paste its link.</li>
+      </ol><p class="note" style="margin:10px 0 0">For a large audience, stream to YouTube Live and choose it as the platform: the video then plays inside My ROAR.</p></details>
       <div class="panel glass"><h2>ROAR sessions</h2>${roar.length ? roar.map(row).join('') : '<p class="muted" style="margin:0">Mark an event as a ROAR event on the Events page to see it here.</p>'}</div>
       ${others.length ? `<details class="panel glass"><summary style="cursor:pointer;font-weight:600">Other events (${others.length})</summary>${others.map(row).join('')}</details>` : ''}`;
     view().querySelectorAll('.mod-item [data-do]').forEach(b => b.addEventListener('click', async () => {
       const id = b.closest('.mod-item').dataset.id, e = events.find(x => x.id === id), c = ck(id);
       try {
         switch (b.dataset.do) {
+          case 'session': return session(e, mt(id));
           case 'hours': { const h = prompt('CME hours for this session (0 for none):', e.cme_hours || ''); if (h === null) return; await DB.update('events', id, { cme_hours: h === '' || +h === 0 ? null : +h }); break; }
           case 'code': {
             const v = prompt('Check-in code (4-20 letters, numbers or dashes):', c ? c.code : code()); if (v === null) return;
@@ -157,17 +208,66 @@
   async function outbox() {
     setHeader('Programmes', 'Email outbox');
     view().innerHTML = '<div class="panel glass empty">Loading…</div>';
-    const rows = await DB.list('email_outbox', ['created_at', false]).catch(() => []);
-    const waiting = rows.filter(r => !r.sent_at);
+    const [rows, tpl, sts] = await Promise.all([DB.list('email_outbox', ['created_at', false]).catch(() => []), templates(), DB.list('email_state').catch(() => [])]);
+    const waiting = rows.filter(r => !r.sent_at && !r.error), st = sts[0] || (LIVE ? {} : { state: 'ready' });
+    const KIND = { membership: 'Welcome email', test: 'Test', job_alert: 'Job alert', mentor_request: 'Mentorship', mentor_reply: 'Mentorship', renewal: 'Renewal reminder', observership: 'Observership', ama: 'Ask an expert', bulk: 'Email to members', digest: 'Quarterly digest', deadline: 'Conference deadline', session: 'Session reminder' };
+    const STATE = {
+      ready: ['ok', 'Email is on', 'Messages go out by themselves from noreply@roarin.org.'],
+      no_password: ['bad', 'Email is not on yet: the mailbox password is missing', 'Messages wait here and go out once it is added.'],
+      refused: ['bad', 'The mailbox refused the password', 'Check the password for noreply@roarin.org and save it again. Messages are waiting.'],
+      unreachable: ['bad', 'The mail server could not be reached', 'ROAR tries again every ten minutes. Messages are waiting.'],
+    }[st.state] || ['', 'Not checked yet', 'Use "Check now" to test the connection.'];
     view().innerHTML = `
-      <p class="lead" style="margin-top:-6px">Job alerts and mentorship emails are queued here. They are sent once ROAR connects an email service (see SETUP.md, "Email notifications"). Until then they wait safely.</p>
+      <section class="panel glass mail-state ${STATE[0]}"><h2>${STATE[1]}</h2><p>${STATE[2]}${st.checked_at ? ` <span class="muted">Last checked ${fmtDate(st.checked_at, true)}.</span>` : ''}</p>
+        ${st.state === 'no_password' || st.state === 'refused' ? `<ol><li>Open <a href="https://supabase.com/dashboard/project/yngnekccjfhgtpbaifdl/functions/secrets" target="_blank" rel="noopener">Supabase → Edge Functions → Secrets</a>.</li>
+          <li>Name: <code>SMTP_PASS</code>. Value: the password of the noreply@roarin.org mailbox. Save.</li><li>Come back here and choose "Check now".</li></ol>` : ''}
+        <div class="mod-actions"><button class="btn btn-glass small" id="ml-check">Check now</button><button class="btn btn-glass small" id="ml-test">Send a test email</button></div></section>
+      <section class="panel glass"><h2>Automatic emails</h2><p class="muted" style="margin-top:-4px">Sent the moment an application is approved, once per person.</p>
+        ${tpl.map(t => `<div class="mod-item" data-key="${esc(t.key)}"><div class="meta-row">${t.enabled ? '<span class="pill approved">On</span>' : '<span class="pill">Off</span>'}<span class="tag tag-quiet">${t.key === 'welcome_mentor' ? 'Mentors' : 'Members and Founding Members'}</span></div>
+          <h3 style="margin:8px 0 2px">${esc(t.subject)}</h3><details><summary>Read the email</summary><div class="aq-msg">${window.ROAR_RICH.html(t.body)}</div></details>
+          <div class="mod-actions"><button class="btn btn-glass small" data-ml="edit">Edit wording</button><button class="btn btn-glass small" data-ml="toggle">${t.enabled ? 'Switch off' : 'Switch on'}</button></div></div>`).join('')}</section>
       <div class="grid k4" style="margin-bottom:20px">
         <div class="kpi glass"><div class="n">${waiting.length}</div><div class="l">Waiting to send</div></div>
         <div class="kpi glass"><div class="n">${rows.filter(r => r.sent_at).length}</div><div class="l">Sent</div></div>
         <div class="kpi glass"><div class="n">${rows.filter(r => r.error).length}</div><div class="l">Failed</div></div>
-        <div class="kpi glass"><div class="n">${new Set(rows.map(r => r.to_email)).size}</div><div class="l">People</div></div>
+        <div class="kpi glass"><div class="n">${rows.filter(r => r.sent_at && Date.now() - Date.parse(r.sent_at) < 864e5).length}</div><div class="l">Sent in the last 24 hours</div><div class="sub">the mailbox allows 500 a day</div></div>
       </div>
-      <div class="panel glass">${rows.length ? rows.slice(0, 100).map(r => `<div class="att-row"><span>${pill(r.sent_at ? 'sent' : r.error ? 'failed' : 'waiting')}</span><span><b>${esc(r.subject)}</b><br><span class="muted">${esc(r.kind)} · ${fmtDate(r.created_at)}</span></span><span class="muted">${esc(String(r.to_email).replace(/^(.).*(@.*)$/, '$1…$2'))}</span></div>`).join('') : '<p class="muted" style="margin:0">Nothing queued yet.</p>'}</div>`;
+      <div class="panel glass">${rows.length ? rows.slice(0, 100).map(r => `<div class="att-row"><span>${r.sent_at ? '<span class="pill approved">sent</span>' : r.error ? '<span class="pill blocked">failed</span>' : '<span class="pill">waiting</span>'}</span><span><b>${esc(r.subject)}</b><br><span class="muted">${esc(KIND[r.kind] || r.kind)} · ${fmtDate(r.sent_at || r.created_at, true)}${r.error ? ' · ' + esc(r.error) : ''}</span></span><span class="muted">${esc(String(r.to_email).replace(/^(.).*(@.*)$/, '$1…$2'))}</span></div>`).join('') : '<p class="muted" style="margin:0">Nothing sent yet. Welcome emails, job alerts, mentorship messages, session reminders and the quarterly digest are listed here.</p>'}</div>`;
+    const again = (n = 0) => setTimeout(() => { if (location.hash === '#/outbox') outbox().catch(fail); }, 4000 + n);
+    $('#ml-check').addEventListener('click', async e => {
+      e.target.disabled = true; e.target.textContent = 'Checking…';
+      try { if (LIVE) { const { error } = await C.sb.rpc('email_check'); if (error) throw error; } again(2000); } catch (err) { fail(err); }
+    });
+    $('#ml-test').addEventListener('click', () => C.openEditor({
+      title: 'Send a test email', saveLabel: 'Send test', savedText: 'Test email queued', values: { key: 'welcome' },
+      fields: [{ key: 'to', label: 'Send to', type: 'email', required: true, full: true, hint: 'Use a Gmail address: open the message, choose "Show original", and check that SPF, DKIM and DMARC all say PASS.' },
+        { key: 'key', label: 'Which email', type: 'select', options: [['welcome', 'Welcome: members'], ['welcome_mentor', 'Welcome: Mentors']] }],
+      onSave: async v => {
+        if (LIVE) { const { error } = await C.sb.rpc('send_test_email', { p_to: v.to, p_key: v.key }); if (error) throw error; }
+        else await DB.insert('email_outbox', { to_email: v.to, kind: 'test', subject: tpl.find(t => t.key === v.key).subject, sent_at: new Date().toISOString() });
+        again();
+      },
+    }));
+    view().querySelectorAll('[data-ml]').forEach(b => b.addEventListener('click', async () => {
+      const t = tpl.find(x => x.key === b.closest('[data-key]').dataset.key);
+      if (b.dataset.ml === 'toggle') { try { await DB.update('email_templates', t.key, { enabled: !t.enabled }, 'key'); toast(t.enabled ? 'Switched off' : 'Switched on'); outbox(); } catch (err) { fail(err); } return; }
+      C.openEditor({ title: 'Edit the welcome email', values: t, savedText: 'Email saved',
+        info: '<p style="margin:0"><code>{name}</code> and <code>{member_no}</code> are filled in for each person.</p>',
+        fields: [{ key: 'subject', label: 'Subject', required: true, full: true }, { key: 'body', label: 'Message', type: 'textarea', required: true, rows: 14, links: true }],
+        onSave: v => DB.update('email_templates', t.key, v, 'key') });
+    }));
+  }
+  // The wording lives in the database (email_templates); demo mode keeps its own copy
+  async function templates() {
+    if (LIVE) return (await DB.list('email_templates')).sort((a, b) => a.key.localeCompare(b.key));
+    const s = C.Demo.s;
+    if (!(s.email_templates || []).length) {
+      s.email_templates = [
+        { key: 'welcome', enabled: true, subject: 'Your ROAR membership is approved', body: 'Dear {name},\n\nYour application has been approved. Welcome to ROAR.\n\nYour member number is {member_no}.\n\n[Sign in to My ROAR](https://roarin.org/portal/)' },
+        { key: 'welcome_mentor', enabled: true, subject: 'Your registration as a ROAR Mentor is approved', body: 'Dear {name},\n\nYour registration as a Mentor has been approved.\n\nYour member number is {member_no}.' }];
+      C.Demo.save();
+    }
+    return s.email_templates;
   }
 
   C.register('mentors', () => mentors().catch(fail));
