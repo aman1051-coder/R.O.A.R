@@ -1049,8 +1049,8 @@
     const card = p => {
       const role = p.kind === 'founder' ? [p.cabinet_role || KIND.founder, p.founder_id].filter(Boolean).join(' · ') : p.stage || STAGE[p.category] || '';
       const inner = `<span class="cm-av lg" aria-hidden="true">${p.avatar_path ? `<img alt="" data-photo="${esc(p.avatar_path)}">` : esc(ini(p.name))}</span>
-        <span class="dir-b"><b>${esc(p.name)}${p.is_me ? ' <small>(you)</small>' : ''}</b><span class="dir-k ${p.kind}">${esc(KIND[p.kind] || 'Member')}</span>
-          ${role ? `<span>${esc(role)}</span>` : ''}${p.institution ? `<span>${esc(p.institution)}</span>` : ''}${p.city || p.state ? `<span class="muted">${esc([p.city, p.state].filter(Boolean).join(', '))}</span>` : ''}
+        <span class="dir-b"><b>${esc(p.name)}${p.is_me ? ' <small>(you)</small>' : ''}</b><span class="dir-k dir-${p.kind}">${esc(KIND[p.kind] || 'Member')}</span>
+          ${role ? `<span>${esc(role)}</span>` : ''}${p.institution ? `<span>${esc(p.institution)}</span>` : ''}${p.city || p.state ? `<span class="muted">${esc([...new Set([p.city, p.state].filter(Boolean))].join(', '))}</span>` : ''}
           ${(p.interests || []).length ? `<span class="dir-i">${p.interests.slice(0, 4).map(i => tag(i)).join('')}</span>` : ''}</span>`;
       return p.username ? `<a class="dir-card glass" href="#community/u/${esc(p.username)}">${inner}</a>` : `<div class="dir-card glass">${inner}</div>`;
     };
