@@ -2,8 +2,8 @@
 // Pages and files always come fresh from the network when online (so updates show at once);
 // the last copy is kept only as an offline fallback. The database, chat pictures and membership documents are never
 // cached. Founder and Community photos and Academy files are kept in FILES, so they download once, not at every visit.
-const CACHE = 'roar-v27';
-const FILES = 'roar-files-v1';   // photos and study files already downloaded; signing out deletes it
+const CACHE = 'roar-v28';
+const FILES = 'roar-files-v2';   // photos and study files already downloaded; signing out deletes it
 const CORE = ['./', './index.html', './styles.css', './favicon.svg', './js/layout.js', './js/theme.js', './js/config.js',
   './main.js', './assets/icons/icon-192.png', './404.html', './vendor/supabase-2.45.4.min.js'];
 
@@ -17,15 +17,17 @@ self.addEventListener('activate', e => {
 // so the browser's own cache can't help: the copy is filed under the path alone.
 const DAY = 864e5;
 const STORE = /^\/storage\/v1\/object\/(?:sign\/|authenticated\/)?(community|academy|academy-images)\/(.+)$/;
-const keep = p => (p === 'academy/index.json' ? DAY : /^academy\/.*\.json$/.test(p) ? 7 * DAY : 30 * DAY);
+// The Academy index is checked with the server every time (the saved copy is only for offline use), so an upload shows at once
+const keep = p => (p === 'academy/index.json' ? 0 : /^academy\/.*\.json$/.test(p) ? 7 * DAY : 30 * DAY);
 async function stored(req, path) {
   const c = await caches.open(FILES), key = self.registration.scope + '__files/' + path;
   const hit = await c.match(key);
   if (hit && Date.now() - Number(hit.headers.get('x-saved')) < keep(path)) return hit;
   let res;
-  try { res = req.headers.has('authorization') ? await fetch(req) : await fetch(req.url, { mode: 'cors', credentials: 'omit' }); }
+  const how = /^academy\/.*\.json$/.test(path) ? { cache: 'no-cache' } : undefined;   // unchanged files come back as a short "not modified"
+  try { res = req.headers.has('authorization') ? await fetch(req, how) : await fetch(req.url, { mode: 'cors', credentials: 'omit' }); }
   catch (err) { if (hit) return hit; throw err; }
-  if (res.status !== 200) return res;
+  if (res.status !== 200) return hit && res.status >= 500 ? hit : res;
   const body = await res.blob();
   const make = () => new Response(body, { headers: { 'content-type': res.headers.get('content-type') || body.type, 'x-saved': String(Date.now()), 'access-control-allow-origin': '*' } });
   try {

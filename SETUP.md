@@ -434,7 +434,7 @@ ROAR has no free accounts. Every login is either an approved member's or a found
 ## Capacity (schema PART 34, December 2026)
 
 - Access rules work out who is asking once per request, and every link between tables has an index. After adding new tables or policies, run PART 34 again.
-- Photos and Academy files are kept on each member's device (`website/sw.js`, store `roar-files-v1`): photos and figures for 30 days, notes for 7 days, the Academy index for 1 day. A new Academy upload reaches members within a day. Signing out deletes them. Chat pictures and membership documents are never kept.
+- Photos and Academy files are kept on each member's device (`website/sw.js`, store `roar-files-v2`): photos and figures for 30 days, notes for 7 days. The Academy index is checked every time the Academy is opened, and a new upload clears the old saved notes, so members see it straight away. Signing out deletes them. Chat pictures and membership documents are never kept.
 
 ## Founding Member registration (schema PART 22)
 

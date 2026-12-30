@@ -207,7 +207,7 @@
       }
     } catch (e) { }
     try { [authKey(cfg), 'roar-me', 'roar-portal-demo-user', 'roar-council-demo-user'].forEach(k => k && localStorage.removeItem(k)); } catch (e) { }
-    try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }   // study files and photos kept on this device
+    try { if (window.caches) await caches.delete('roar-files-v2'); } catch (e) { }   // study files and photos kept on this device
     location.href = root + 'index.html';
   }
   // The header shows the member's profile picture on every page, not only after Community has been opened:

@@ -16,7 +16,7 @@
 // founders read everything; other signed-in accounts read index.json and preview/ (the first note of each chapter).
 (() => {
   'use strict';
-  let ctx, uid, idx = null, full = null, fullFor = null;
+  let ctx, uid, idx = null, idxAt = 0, full = null, fullFor = null;
   const cache = new Map();
   const esc = v => ctx.esc(v);
   const root = () => ctx.root;
@@ -364,7 +364,17 @@
     if (what === 'eqd2') return eqd2();
     loading(active);
     try {
-      idx = idx || await get('index.json');
+      // A tab left open looks for new notes when the library is opened again after 10 minutes
+      if (idx && (!what || what === 's') && Date.now() - idxAt > 6e5) {
+        cache.delete('index.json');
+        const now = await get('index.json').catch(() => idx);
+        if (JSON.stringify(now) !== JSON.stringify(idx)) { cache.clear(); idx = now; }
+        idxAt = Date.now();
+      }
+      if (!idx) {
+        try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }   // copies kept by the older version of the site
+        idx = await get('index.json'); idxAt = Date.now();
+      }
       await Promise.all([Progress.load(), Extra.load()]);
     } catch (e) { return problem(active, e); }
     if (what === 'members') return members();

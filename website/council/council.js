@@ -394,7 +394,7 @@
   async function signOut() {
     if (LIVE) await sb.auth.signOut();
     else { try { localStorage.removeItem('roar-council-demo-user'); localStorage.removeItem('roar-portal-demo-user'); } catch (e) { } }
-    try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }   // study files and photos kept on this device
+    try { if (window.caches) await caches.delete('roar-files-v2'); } catch (e) { }   // study files and photos kept on this device
     try { localStorage.removeItem('roar-me'); } catch (e) { }
     if (LIVE) return location.replace('../index.html');
     me = null; lfUsername = null; lfShow('user');
