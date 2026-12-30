@@ -173,8 +173,7 @@ const ROAR_VENDOR_js_members_area_js = new URL('../vendor/', (document.currentSc
       <div class="mz-grid">
         <div>
           <div class="mz-bar"><h3>Raise a concern in confidence</h3></div>
-          <p class="mz-text">Tell us about a problem with your training, working conditions, pay or how you are treated. A founder will reply in confidence. Nothing is shared, and no one is named, without your written consent.</p>
-          <a class="btn btn-primary small" href="portal/#careers">Raise a concern</a>
+          <div class="mz-text">${window.ROAR_CONCERNS()}</div>
           <div class="mz-bar" style="margin-top:22px"><h3>Your requests</h3></div>
           ${requestsHtml(reqs)}
         </div>

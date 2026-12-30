@@ -38,7 +38,7 @@
           <li><b><a href="tel:14416">Tele-MANAS: 14416</a></b> or <a href="tel:18008914416">1-800-891-4416</a>. India's free, confidential mental health helpline, open 24 hours, in Indian languages.</li>
           <li><b>Emergency: <a href="tel:112">112</a></b>, the national emergency number.</li>
           <li><b>Harassment or ragging:</b> your institution's Internal Committee under the POSH Act, or its anti-ragging committee. You can also use the UGC anti-ragging helpline, <a href="tel:18001805522">1800-180-5522</a>.</li>
-          <li><b>A problem with training, pay or working conditions:</b> members can raise it with ROAR in confidence. Nothing is shared without written consent.</li>
+          <li><b>A problem with training, pay or working conditions:</b> members can raise it with ROAR in confidence, by text or phone call. Nothing is shared without written consent.</li>
         </ul>`,
       actions: [{ label: 'Raise a concern', href: root + 'portal/#welfare', primary: true }, { label: 'How the welfare desks work', href: root + 'desks.html#members' }],
     }),

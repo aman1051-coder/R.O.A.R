@@ -446,7 +446,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     root.innerHTML = window.ROAR_EXTRAS.frame('welfare', '', `
       <div class="dash-head"><div><span class="eyebrow">Welfare</span><h1>Welfare</h1></div></div>
       <p class="lead" style="margin-top:-8px">Confidential support on training, working conditions and wellbeing. ROAR never names you or your institution without your written consent.</p>
-      <div class="notice warn">The support desks open once ROAR is registered. Until then, you can tell us about a general concern through <a href="#careers">Careers help</a> (choose "Other"), and we'll reply in confidence.</div>
+      <div class="panel glass" id="raise"><h2>Raise a concern</h2>${window.ROAR_CONCERNS()}<p class="muted" style="margin:12px 0 0">The three desks below open in full once ROAR is registered.</p></div>
       <div class="dash">
         <div>
           ${desks.map(([t, d]) => `<div class="panel glass"><h2>${t}</h2><p style="margin:0">${d}</p></div>`).join('')}
@@ -753,7 +753,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
           <label class="choice-card"><input type="radio" name="w-plan" value="lifetime"${d.plan === 'lifetime' ? ' checked' : ''}><b>Lifetime</b><span>Pay once, member for life.</span></label>
           <label class="choice-card"><input type="radio" name="w-plan" value="founding"${d.plan === 'founding' ? ' checked' : ''}${left > 0 ? '' : ' disabled'}><b>Founding Member</b><span>${left > 0 ? `${left} of 20 places left. Lifetime, recognised permanently. ${R.FOUNDING_FEE_TEXT}.` : 'All 20 places are taken.'}</span></label>
         </div>`}
-        <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. ${isMentor ? 'Your registration' : 'Your membership'} is complete once payment is received.</div>
+        <div class="notice">ROAR isn't collecting any payment yet. The amount shown is for information, and the Treasurer will write to you before anything is due.</div>
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
         <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's <a href="../terms.html" target="_blank">terms of use, community guidelines and code of conduct</a> (Article 39).</label></div>
         <div class="check"><input type="checkbox" id="w-d3" required><label for="w-d3">ROAR may store and verify these details and documents to process my membership. Once approved, I am listed in the member directory, which only members can see; I can take myself out at any time. See the <a href="../privacy.html" target="_blank">privacy note</a>.</label></div>`,
@@ -981,11 +981,11 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     </div>` : `<div class="panel glass">
       <h2>Membership &amp; payment</h2>
       <dl class="kv"><dt>Plan</dt><dd>${esc(R.PLAN_LABEL[m.plan])}</dd>
-        ${m.plan === 'founding' ? `<dt>Term</dt><dd>For life</dd><dt>Fee</dt><dd>${R.FOUNDING_FEE_TEXT}</dd>` : m.plan === 'mentor' ? `<dt>Term</dt><dd>For life</dd><dt>Fee</dt><dd>${R.MENTOR_FEE_TEXT}</dd>` : ''}
-        <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : m.plan === 'founding' ? 'Payment recorded. See your receipts' : 'Paid for life') : 'Awaiting payment'}</dd></dl>
+        ${m.plan === 'founding' ? `<dt>Term</dt><dd>For life</dd><dt>Planned fee</dt><dd>${R.FOUNDING_FEE_TEXT}</dd>` : m.plan === 'mentor' ? `<dt>Term</dt><dd>For life</dd><dt>Planned fee</dt><dd>${R.MENTOR_FEE_TEXT}</dd>` : ''}
+        <dt>Status</dt><dd>${m.fee_deferred ? 'Fee deferred (Article 8J)' : paid ? (m.plan === 'annual' ? 'Paid until ' + fmt(m.paid_until) : m.plan === 'founding' ? 'Payment recorded. See your receipts' : 'Paid for life') : 'Nothing due yet'}</dd></dl>
       ${!paid && !m.fee_deferred && approved && LIVE && cfg.payments && cfg.payments.razorpayKeyId
         ? `<div class="pay-online"><button class="btn btn-primary" id="pay-online" type="button">Pay online</button><span class="muted">UPI, cards or net banking, through Razorpay. Your membership updates within a minute.</span></div>`
-        : !paid && !m.fee_deferred ? `<div class="notice" style="margin-top:14px">The Treasurer will email you payment details. Quote your member number <b>${esc(m.member_no)}</b> with your payment.</div>` : ''}
+        : !paid && !m.fee_deferred ? `<div class="notice" style="margin-top:14px">ROAR isn't collecting any payment yet. The Treasurer will write to you before anything is due.</div>` : ''}
       ${m.plan === 'annual' && m.paid_until && m.paid_until <= R.addMonths(today, 1) ? `<div class="notice warn" style="margin-top:14px">${m.paid_until < today ? `Your membership ended on ${fmt(m.paid_until)}. Renew within three months of that date to keep it.` : `Your membership ends on ${fmt(m.paid_until)}.`}
         ${LIVE && cfg.payments && cfg.payments.razorpayKeyId ? '<div style="margin-top:10px"><button class="btn btn-primary small" id="pay-online" type="button">Renew online</button></div>'
           : `<br>To renew, pay the annual fee as the Treasurer's email describes, quoting your member number <b>${esc(m.member_no)}</b>. Your receipt appears here once the payment is recorded.`}</div>` : ''}
