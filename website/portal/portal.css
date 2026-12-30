@@ -637,7 +637,7 @@ a.dir-card:hover { border-color: var(--accent); }
 .dir-b { display: grid; gap: 3px; justify-items: start; min-width: 0; font-size: .88rem; line-height: 1.4; }
 .dir-b > b { color: var(--text); font-size: 1rem; } .dir-b small { font-weight: 400; color: var(--muted); }
 .dir-k { font-size: .76rem; font-weight: 600; color: var(--muted); }
-.dir-k.founder, .dir-k.founding { color: var(--accent); } .dir-k.mentor { color: var(--beam); }
+.dir-k.dir-founder, .dir-k.dir-founding { color: var(--accent); } .dir-k.dir-mentor { color: var(--beam); }
 .dir-i { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .dir-i .tag { margin: 0; }
 .dir-mine summary { cursor: pointer; font-weight: 600; color: var(--text); }
 .dir-mine form { margin-top: 14px; }
