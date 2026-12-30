@@ -5145,3 +5145,42 @@ language sql stable security definer set search_path = public as $$
   limit 1
 $$;
 grant execute on function public.verify_membership(text) to anon, authenticated;
+
+-- =====================================================================
+-- PART 34 · Ready for more members (30 December 2026)
+-- Same rules, less work: "who is asking?" is worked out once per request instead of once per row,
+-- and every link between tables has an index. Who can see or change what stays exactly the same.
+-- Safe to run again; run it again after adding new policies or tables.
+-- =====================================================================
+do $part34$
+declare p record; q text; c text; f constant text := '(auth\.uid|public\.(?:can_learn|is_admin|is_founder|is_member|my_email))\(\)'; old_path text := current_setting('search_path');
+begin
+  perform set_config('search_path', 'pg_catalog', true);   -- so every name below comes back with its schema
+  for p in select * from pg_catalog.pg_policies where schemaname in ('public', 'storage') and (schemaname = 'public' or tablename = 'objects') loop
+    q := regexp_replace(regexp_replace(p.qual, '\( SELECT ' || f || ' AS \w+\)', '\1()', 'g'), f, '(select \1())', 'g');
+    c := regexp_replace(regexp_replace(p.with_check, '\( SELECT ' || f || ' AS \w+\)', '\1()', 'g'), f, '(select \1())', 'g');
+    if coalesce(q, '') || coalesce(c, '') like '%(select %()%' then
+      execute format('alter policy %I on %I.%I', p.policyname, p.schemaname, p.tablename)
+        || case when q is not null then ' using (' || q || ')' else '' end
+        || case when c is not null then ' with check (' || c || ')' else '' end;
+    end if;
+  end loop;
+  perform set_config('search_path', old_path, true);
+end $part34$;
+
+do $part34b$
+declare k record;
+begin
+  for k in
+    select c.conrelid::regclass as tbl, r.relname, (select string_agg(quote_ident(a.attname), ', ' order by x.ord) from unnest(c.conkey) with ordinality x(num, ord)
+             join pg_attribute a on a.attrelid = c.conrelid and a.attnum = x.num) as cols,
+           (select string_agg(a.attname, '_' order by x.ord) from unnest(c.conkey) with ordinality x(num, ord)
+             join pg_attribute a on a.attrelid = c.conrelid and a.attnum = x.num) as nm
+    from pg_constraint c join pg_class r on r.oid = c.conrelid
+    where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+      and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and i.indpred is null
+                      and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey)
+  loop
+    execute format('create index if not exists %I on %s (%s)', left(k.relname || '_' || k.nm, 58) || '_fk', k.tbl, k.cols);
+  end loop;
+end $part34b$;

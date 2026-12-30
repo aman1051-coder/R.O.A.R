@@ -332,3 +332,20 @@ table.data.mx tbody tr { cursor: default; }
   .annual-report { box-shadow: none !important; border: 0 !important; background: #fff !important; color: #000 !important; }
   .annual-report * { color: #000 !important; }
 }
+
+/* Members page: applications waiting for approval */
+.aq { display: grid; gap: 12px; }
+.aq-card { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding: 16px 18px; border: 1px solid rgba(var(--fg),.14); border-radius: var(--radius); background: rgba(var(--fg),.03); }
+.aq-main { min-width: 0; }
+.aq-main h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.aq-main p { margin: 0 0 3px; font-size: .92rem; }
+.aq-side { flex: none; display: grid; gap: 10px; justify-items: end; }
+.aq-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.aq-miss { color: var(--accent); font-weight: 600; }
+.aq-how { margin: 0 0 14px; }
+.aq-how summary { cursor: pointer; font-weight: 600; color: var(--text); }
+.aq-how ol { margin: 10px 0 0; padding-left: 20px; }
+.aq-how li { margin: 0 0 6px; }
+.aq-msg { white-space: pre-line; margin: 0 0 14px; padding: 12px 14px; border-left: 3px solid rgba(var(--fg),.25); background: rgba(var(--fg),.04); font-size: .9rem; }
+@media (max-width: 900px) { .aq-card { flex-direction: column; align-items: stretch; } .aq-side { justify-items: start; } }
+.aq-card .btn:disabled { opacity: .45; cursor: not-allowed; }

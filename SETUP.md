@@ -78,8 +78,8 @@ Never paste the `service_role` key anywhere in the website. Only the anon key be
 The portal accepts sign-ups from day one, but applications stay **closed** until an admin founder opens them. Do this only once ROAR is registered and has a bank account:
 1. In the console, go to **Members** and click **Open applications**.
 2. Applicants fill in a four-step form and upload their PG college ID card and allotment letter or degree certificate.
-3. The Treasurer & Memberships secretary checks the documents in **Members** and approves or refuses within 30 days. A refusal must give reasons, and the applicant can appeal.
-4. On approval the member gets a member number (ROAR-0001, ROAR-0002…) and a digital membership card.
+3. Any founder opens **Members & approvals** in the console, checks the documents on the applicant's card and clicks **Approve** or **Refuse**, within 30 days. A refusal must give reasons, and the applicant can appeal.
+4. On approval the member gets a member number (ROAR-0001, ROAR-0002…) and a digital membership card, and the whole members' area opens. The site doesn't message them: the console prepares a WhatsApp or email message for the founder to send.
 5. **Payment is manual for now.** The Treasurer emails bank details, and records the payment reference (and "paid until" date for annual members) in **Members**. An online payment gateway such as Razorpay can be added once the bank account is open.
 
 ## One login for the whole site
@@ -416,6 +416,11 @@ ROAR has no free accounts. Every login is either an approved member's or a found
 - **Founders' Council:** every founder is an approved member with a member number and the founding plan. `sync_founder_members()` creates these rows; it also runs by itself when a founder's login is created, so a new founder needs no extra step. Their card reads "Founders' Council" in place of a category.
 - **Public pages:** "Create a free account" buttons are now "Apply for membership". The members' boxes on Education, Careers, Welfare, Community and Mentorship fill in only for approved members and founders.
 - **Cache:** every style and script link carries `?v=dev`, which the Pages workflow replaces with the commit id on each deploy, so browsers never mix a new page with an old style sheet.
+
+## Capacity (schema PART 34, December 2026)
+
+- Access rules work out who is asking once per request, and every link between tables has an index. After adding new tables or policies, run PART 34 again.
+- Photos and Academy files are kept on each member's device (`website/sw.js`, store `roar-files-v1`): photos and figures for 30 days, notes for 7 days, the Academy index for 1 day. A new Academy upload reaches members within a day. Signing out deletes them. Chat pictures and membership documents are never kept.
 
 ## Founding Member registration (schema PART 22)
 

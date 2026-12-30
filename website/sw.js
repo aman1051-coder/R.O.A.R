@@ -1,7 +1,9 @@
 // ROAR service worker: lets members install the site as an app and open it without a connection.
 // Pages and files always come fresh from the network when online (so updates show at once);
-// the last copy is kept only as an offline fallback. The database and photo storage are never cached.
-const CACHE = 'roar-v22';
+// the last copy is kept only as an offline fallback. The database, chat pictures and membership documents are never
+// cached. Founder and Community photos and Academy files are kept in FILES, so they download once, not at every visit.
+const CACHE = 'roar-v23';
+const FILES = 'roar-files-v1';   // photos and study files already downloaded; signing out deletes it
 const CORE = ['./', './index.html', './styles.css', './favicon.svg', './js/layout.js', './js/theme.js', './js/config.js',
   './main.js', './assets/icons/icon-192.png', './404.html', './vendor/supabase-2.45.4.min.js'];
 
@@ -9,12 +11,40 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE).catch(() => { })).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FILES).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// Files from the 'community', 'academy' and 'academy-images' stores. Their links change every time (a new signature),
+// so the browser's own cache can't help: the copy is filed under the path alone.
+const DAY = 864e5;
+const STORE = /^\/storage\/v1\/object\/(?:sign\/|authenticated\/)?(community|academy|academy-images)\/(.+)$/;
+const keep = p => (p === 'academy/index.json' ? DAY : /^academy\/.*\.json$/.test(p) ? 7 * DAY : 30 * DAY);
+async function stored(req, path) {
+  const c = await caches.open(FILES), key = self.registration.scope + '__files/' + path;
+  const hit = await c.match(key);
+  if (hit && Date.now() - Number(hit.headers.get('x-saved')) < keep(path)) return hit;
+  let res;
+  try { res = req.headers.has('authorization') ? await fetch(req) : await fetch(req.url, { mode: 'cors', credentials: 'omit' }); }
+  catch (err) { if (hit) return hit; throw err; }
+  if (res.status !== 200) return res;
+  const body = await res.blob();
+  const make = () => new Response(body, { headers: { 'content-type': res.headers.get('content-type') || body.type, 'x-saved': String(Date.now()), 'access-control-allow-origin': '*' } });
+  try {
+    if (path === 'academy/index.json' && hit && (await hit.clone().text()) !== (await body.text())) {   // a new version was uploaded: drop the old one
+      await Promise.all((await c.keys()).filter(k => k.url.includes('/__files/academy/')).map(k => c.delete(k)));
+    }
+    await c.put(key, make());
+    const all = await c.keys();
+    if (all.length > 900) await Promise.all(all.slice(0, all.length - 800).map(k => c.delete(k)));
+  } catch (err) { /* device full: carry on without keeping it */ }
+  return make();
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  const file = url.hostname.endsWith('.supabase.co') && !req.headers.has('range') && url.pathname.match(STORE);
+  if (file && (url.searchParams.has('token') || req.headers.has('authorization'))) return e.respondWith(stored(req, file[1] + '/' + file[2]));
   if (url.origin !== location.origin && !/fonts\.(googleapis|gstatic)\.com$|cdn\.jsdelivr\.net$/.test(url.hostname)) return;   // never touch Supabase
   e.respondWith((async () => {
     try {

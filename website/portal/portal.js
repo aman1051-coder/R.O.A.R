@@ -72,6 +72,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     async signOut() {
       if (LIVE) await sb.auth.signOut(); else { store.del(DEMO_USER); store.del('roar-council-demo-user'); }
       store.del('roar-me');
+      try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }   // study files and photos kept on this device
       if (window.ROAR_ACCOUNT) window.ROAR_ACCOUNT.refresh();
     },
     async founderStatus(username) {

@@ -194,7 +194,7 @@
       </div>
       <div class="panel glass">
         <h2>Upload a new version</h2>
-        ${LIVE ? `<p>Choose the <b>academy-build</b> folder. Every file in it is uploaded, replacing the old version. Members see the new content the next time they open the Academy.</p>
+        ${LIVE ? `<p>Choose the <b>academy-build</b> folder. Every file in it is uploaded, replacing the old version. Members see the new content within a day.</p>
           <input type="file" id="ac-up" webkitdirectory multiple accept=".json">
           <p class="muted" id="ac-up-msg" style="margin:10px 0 0"></p>` : '<p class="muted" style="margin:0">Demo mode reads the content from website/_academy-local on this computer, so there is nothing to upload.</p>'}
       </div>
@@ -223,6 +223,7 @@
         msg.textContent = `Uploaded ${done + failed} of ${todo.length}${list.length > todo.length ? ` (${list.length - todo.length} figures already there)` : ''}`;
       };
       await Promise.all(Array.from({ length: 6 }, async () => { while (i < todo.length) await one(todo[i++]); }));
+      try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }
       toast(failed ? `${done} uploaded, ${failed} failed` : `All ${done} files uploaded`, !!failed);
       academy().catch(fail);
     });

@@ -394,6 +394,7 @@
   async function signOut() {
     if (LIVE) await sb.auth.signOut();
     else { try { localStorage.removeItem('roar-council-demo-user'); localStorage.removeItem('roar-portal-demo-user'); } catch (e) { } }
+    try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }   // study files and photos kept on this device
     try { localStorage.removeItem('roar-me'); } catch (e) { }
     if (LIVE) return location.replace('../index.html');
     me = null; lfUsername = null; lfShow('user');
@@ -462,7 +463,7 @@
   const VIEWS = [
     ['overview', 'Overview'], ['tracker', 'Launch tracker'], ['motions', 'Motions & votes'], ['meetings', 'Meetings & minutes'],
     ['section:Membership'],
-    ['members', 'Members'], ['help', 'Career help'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls'], ['community', 'Community'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'],
+    ['members', 'Members & approvals'], ['help', 'Career help'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls'], ['community', 'Community'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'],
     ['section:Programmes'],
     ['mentors', 'Mentors'], ['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'],
     ['research', 'Research projects'], ['academy', 'ROAR Academy'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['groups', 'Interest groups'], ['ama', 'Ask an expert'],
@@ -583,13 +584,20 @@
     return v === '' ? null : v;
   }
 
-  function openEditor({ title, fields, values = {}, onSave, onDelete, readOnly, info }) {
-    dlgState = { fields, onSave, onDelete };
+  // Buttons marked data-doc open an uploaded document; data-decide approve, refuse or open an application (Members page)
+  let decideHook = null;
+  document.addEventListener('click', async e => {
+    const d = e.target.closest('[data-doc]'), b = e.target.closest('[data-decide]');
+    if (d) { try { const url = await DB.docUrl(d.dataset.doc); if (url) window.open(url, '_blank', 'noopener'); } catch (err) { fail(err); } }
+    else if (b && decideHook) { if (dlg.open) dlg.close(); decideHook(b); }
+  });
+
+  function openEditor({ title, fields, values = {}, onSave, onDelete, readOnly, info, saveLabel, savedText }) {
+    dlgState = { fields, onSave, onDelete, savedText };
+    $('#editor-save').textContent = saveLabel || 'Save';
+    $('#editor-form [value="cancel"]').textContent = readOnly ? 'Close' : 'Cancel';
     $('#editor-title').textContent = title;
     $('#editor-fields').innerHTML = (info ? `<div class="full editor-info">${info}</div>` : '') + fields.map(f => fieldHTML(f, values[f.key])).join('');
-    $('#editor-fields').querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', async () => {
-      try { const url = await DB.docUrl(b.dataset.doc); if (url) window.open(url, '_blank', 'noopener'); } catch (e) { fail(e); }
-    }));
     $('#editor-delete').hidden = !onDelete || readOnly;
     $('#editor-save').hidden = !!readOnly;
     $('#editor-fields').querySelectorAll('input, select, textarea').forEach(el => { el.disabled = !!readOnly; });
@@ -608,7 +616,7 @@
       btn.disabled = true;
       await dlgState.onSave(vals);
       dlg.close();
-      toast('Saved');
+      toast(dlgState.savedText || 'Saved');
       route();
     } catch (err) { fail(err); } finally { btn.disabled = false; }
   });
@@ -653,7 +661,7 @@
       const shown = rows.filter(r =>
         (!q || (spec.search || spec.columns.map(c => c.key)).some(k => String(r[k] ?? '').toLowerCase().includes(q))) &&
         active.every(([k, v]) => String(r[k]) === v));
-      $('#crud-body').innerHTML = shown.length ? shown.map((r, i) => `<tr data-i="${rows.indexOf(r)}" tabindex="0">${spec.columns.map((c, ci) =>
+      $('#crud-body').innerHTML = shown.length ? shown.map((r, i) => `<tr data-i="${rows.indexOf(r)}" data-id="${esc(r[keyCol])}" tabindex="0">${spec.columns.map((c, ci) =>
         `<td class="${ci === 0 ? 'strong' : ''}">${c.fmt ? c.fmt(r[c.key], r) : esc(r[c.key])}</td>`).join('')}</tr>`).join('')
         : `<tr><td colspan="${spec.columns.length}" class="empty">${esc(spec.empty || 'Nothing here yet.')}</td></tr>`;
       $('#crud-count').textContent = `${shown.length} of ${rows.length}`;
@@ -722,6 +730,7 @@
         DB.list('tasks'), DB.list('registrations', ['created_at', false]), DB.list('institutions'),
         DB.list('motions', ['created_at', false]), DB.list('meetings', ['starts_at']), DB.tallies(),
       ]);
+      const waiting = (await DB.list('members').catch(() => [])).filter(m => ['submitted', 'under_review'].includes(m.status)).length;
       const votes = await DB.votes(motions);
       const mine = new Set(votes.filter(v => v.voter_email === me.email).map(v => v.motion_id));
       const done = tasks.filter(t => t.status === 'done').length;
@@ -732,6 +741,7 @@
       const next = meetings.find(m => new Date(m.starts_at).getTime() > now - 3 * 3600e3);
 
       $('#view').innerHTML = `
+        ${waiting ? `<div class="notice" style="margin:0 0 18px"><b>${waiting} membership ${waiting === 1 ? 'application is' : 'applications are'} waiting for approval.</b> <a href="#/members">Review ${waiting === 1 ? 'it' : 'them'} →</a></div>` : ''}
         <div id="digest-notice" style="margin:0 0 18px"></div>
         <div class="grid k4">
           <div class="kpi glass"><div class="n">${pct}%</div><div class="l">Launch tasks done</div><div class="sub">${done} of ${tasks.length}</div></div>
@@ -1019,10 +1029,98 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       };
 
+      const prep = async (v, r) => {
+          v.clock_pause_months = +v.clock_pause_months || 0;
+          v.fee_amount = +v.fee_amount || null;
+          if (!v.category) v.category = R.category({ applying_as: r.applying_as, pg_completion: v.pg_completion || r.pg_completion });
+          if (!LIVE && v.status === 'approved' && r.status !== 'approved') {   // the database trigger does this when live
+            v.approved_at = new Date().toISOString(); v.reviewed_by = me.email;
+            if (!r.member_no) v.member_no = 'ROAR-' + String((Demo.s.members || []).filter(m => m.member_no).length + 1).padStart(4, '0');
+          }
+          if (!LIVE && v.status === 'approved' && r.status !== 'approved' && r.plan === 'mentor' && (r.mentor_form || {}).mentoring) {   // as public.list_registered_mentor() does when live
+            const f = r.mentor_form, ms = Demo.s.mentors = Demo.s.mentors || [], now = new Date().toISOString();
+            if (!ms.some(x => x.user_id === r.email)) ms.push({ user_id: r.email, display_name: r.full_name, headline: f.designation || 'Senior radiation oncologist', areas: [], offers: ['Career planning', ...(f.observership ? ['Observership'] : []), ...(f.research ? ['Research'] : [])],
+              institution: r.institution, city: r.city, capacity: 2, bio: null, status: 'approved', created_at: now, updated_at: now });
+          }
+          return v;
+      };
+
+      // Applications waiting for a decision: one card each, with the documents and the Approve and Refuse buttons
+      const PLAN = { annual: 'Annual member', lifetime: 'Lifetime member', founding: 'Founding Member', mentor: 'Mentor' };
+      const docsMissing = r => !r.proof_path || (r.applying_as !== 'mentor' && !r.id_card_path);
+      const docBtns = r => { const mt = r.applying_as === 'mentor';
+        return (r.id_card_path ? `<button type="button" class="btn btn-glass small" data-doc="${esc(r.id_card_path)}">${mt ? 'Institute ID' : 'PG ID card'} ↗</button>` : '')
+          + (r.proof_path ? `<button type="button" class="btn btn-glass small" data-doc="${esc(r.proof_path)}">${mt ? 'Degree / registration' : 'Allotment / degree'} ↗</button>` : ''); };
+      const decideBtns = r => `<button type="button" class="btn btn-primary small" data-decide="approve" data-id="${esc(r.id)}"${docsMissing(r) ? ' disabled title="A document is missing"' : ''}>Approve</button>
+        <button type="button" class="btn btn-glass small danger" data-decide="refuse" data-id="${esc(r.id)}">Refuse</button>`;
+      const queue = [...pending].sort((x, y) => (x.created_at < y.created_at ? -1 : 1));
+      const queueHTML = `<section class="panel glass" id="approvals">
+        <h2>Waiting for approval${queue.length ? ` (${queue.length})` : ''}</h2>
+        ${queue.length ? `<details class="aq-how"><summary>How approval works</summary><ol>
+          <li><b>Check the documents.</b> Open both files and make sure the name, college and dates match the application.</li>
+          <li><b>Approve or refuse.</b> Any member of the Founders’ Council can decide, within ${R.VERIFY_DAYS} days. A refusal must give a reason, and the applicant can appeal.</li>
+          <li><b>Tell them.</b> On approval they get a member number and the whole members’ area opens at once. The site doesn’t message them, so send the WhatsApp or email it prepares for you.</li>
+          <li><b>Record the payment.</b> When the fee arrives, open their record in the list below and add the amount and payment reference. Their receipt is issued automatically.</li>
+        </ol></details>
+        <div class="aq">${queue.map(r => `<article class="aq-card">
+          <div class="aq-main"><h3>${esc(r.full_name)}</h3>
+            <p>${r.applying_as === 'mentor' ? 'Registering as a <b>Mentor</b>' : `${esc(AS[r.applying_as] || r.applying_as)} · applying as <b>${esc(PLAN[r.plan] || r.plan)}</b>`}</p>
+            <p>${esc([r.institution, r.city, r.state].filter(Boolean).join(', '))}</p>
+            <p class="muted">${r.applying_as === 'mentor' ? 'PG completed ' + fmtDate(r.pg_completion) : `${esc(r.course || 'PG')}: ${fmtDate(r.pg_start) || '—'} to ${r.pg_completion ? fmtDate(r.pg_completion) : 'in progress'}`} · applied ${fmtDate(r.created_at)}${age(r) > R.VERIFY_DAYS ? ' <span class="pill blocked">overdue</span>' : ''}${r.appeal ? ' <span class="pill">appeal</span>' : ''}${r.fee_deferral_requested ? ' <span class="pill">asked for fee deferral</span>' : ''}</p>
+            ${docsMissing(r) ? '<p class="aq-miss">A required document is missing, so this can’t be approved yet.</p>' : ''}</div>
+          <div class="aq-side"><div class="aq-row">${docBtns(r)}<button type="button" class="btn btn-glass small" data-decide="open" data-id="${esc(r.id)}">Full application</button></div>
+            <div class="aq-row">${decideBtns(r)}</div></div>
+        </article>`).join('')}</div>` : '<p class="muted" style="margin:0">No applications are waiting.</p>'}
+      </section>`;
+
+      // Ready-written messages: they open in the founder's own WhatsApp or email, to check and send
+      const tell = (r, kind) => {
+        const hi = `Dear ${/^dr\b/i.test(r.full_name) ? r.full_name : 'Dr. ' + r.full_name},`;
+        const site = 'https://roarin.org/portal/';
+        const text = kind === 'approve'
+          ? `${hi}\n\nYour ROAR application has been approved. Welcome!\n\nYour member number is ${r.member_no}. Sign in at ${site} to open your membership card, the Academy and the Community.\n\nThe Treasurer will send you the payment details separately.\n\nRegards,\nFounders' Council, ROAR`
+          : `${hi}\n\nThank you for applying to ROAR. We could not approve your application for this reason:\n\n${r.rejection_reason}\n\nYou can sign in at ${site} to correct it and apply again, or to appeal.\n\nRegards,\nFounders' Council, ROAR`;
+        let ph = String(r.phone || '').replace(/\D/g, '').replace(/^0+/, ''); if (ph.length === 10) ph = '91' + ph;
+        const subject = kind === 'approve' ? 'Your ROAR membership is approved' : 'Your ROAR application';
+        return `<p style="margin:0 0 10px">${kind === 'approve' ? `<b>${esc(r.full_name)}</b> is now a member${r.member_no ? ` (${esc(r.member_no)})` : ''} and can use the whole members’ area.` : `<b>${esc(r.full_name)}</b> can see your reason when they sign in, and can appeal.`} Let them know:</p>
+          <p class="aq-msg">${esc(text)}</p>
+          <div class="aq-row">${ph.length >= 11 ? `<a class="btn btn-primary small" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(text)}">Open in WhatsApp</a>` : ''}
+          <a class="btn btn-glass small" href="mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}">Open in email</a></div>`;
+      };
+      const fresh = async id => (await DB.list('members')).find(x => x.id === id);
+      const decide = async (id, status, reason) => {
+        const r = await fresh(id);   // someone else may have decided since this page was opened
+        if (!r) throw new Error('This application no longer exists.');
+        if (!['submitted', 'under_review'].includes(r.status)) throw new Error(`Already decided: ${R.STATUS_LABEL[r.status] || r.status}. Refresh the page.`);
+        if (status === 'approved' && docsMissing(r)) throw new Error('A required document is missing.');
+        const v = await prep({ status, category: r.category || '', clock_pause_months: r.clock_pause_months, fee_amount: r.fee_amount, ...(reason ? { rejection_reason: reason } : {}) }, r);
+        await DB.update('members', id, v);
+        return fresh(id);
+      };
+      decideHook = async b => {
+        const id = b.dataset.id, what = b.dataset.decide, r = rows.find(x => x.id === id);
+        if (!r) return;
+        if (what === 'open') return document.querySelector(`#crud-body tr[data-id="${CSS.escape(id)}"]`)?.click();
+        if (what === 'approve') {
+          if (!confirm(`Approve ${r.full_name} as a ${PLAN[r.plan] || 'member'}?\n\nThey get a member number and full access to the members' area straight away.`)) return;
+          b.disabled = true;
+          try {
+            const done = await decide(id, 'approved');
+            toast('Approved'); await route();
+            openEditor({ title: 'Approved: ' + done.full_name, fields: [], readOnly: true, info: tell(done, 'approve') });
+          } catch (e) { b.disabled = false; fail(e); }
+          return;
+        }
+        openEditor({ title: 'Refuse: ' + r.full_name, saveLabel: 'Refuse application', savedText: 'Application refused',
+          fields: [{ key: 'reason', label: 'Reason (the applicant sees this)', type: 'textarea', rows: 4, required: true, full: true }],
+          onSave: async v => { if (!(v.reason || '').trim()) throw new Error('A refusal must give a reason (Article 10).'); const done = await decide(id, 'rejected', v.reason.trim());
+            setTimeout(() => openEditor({ title: 'Refused: ' + done.full_name, fields: [], readOnly: true, info: tell(done, 'refuse') }), 400); } });
+      };
+
       await crudView({
         table: 'members', order: ['created_at', false], eyebrow: 'Part III · verification within 30 days', title: 'Members',
-        intro: 'Check each applicant’s PG college ID card and allotment letter or degree certificate, then approve or refuse. Any member of the Founders’ Council can decide. A refusal must give reasons, and the applicant can appeal to the Executive Council. Until general membership opens, new sign-ups can apply only as one of the 20 Founding Members; the Founders’ Council doesn’t use a place. Senior radiation oncologists register separately as Mentors: check their degree certificate or medical council registration, and their answers below.',
-        before: `<div class="grid k4" style="margin-bottom:18px">
+        intro: 'Approve or refuse new applications here, and open anyone in the list to see their record or add a payment. The Founders’ Council doesn’t use any of the 20 Founding Member places.',
+        before: queueHTML + `<div class="grid k4" style="margin-bottom:18px">
           <div class="kpi glass"><div class="n">${pending.length}</div><div class="l">Awaiting verification</div><div class="sub">${overdue.length ? overdue.length + ' past 30 days' : 'none overdue'}</div></div>
           <div class="kpi glass"><div class="n">${rows.filter(r => r.status === 'approved').length}</div><div class="l">Approved members</div><div class="sub">${rows.filter(r => r.status === 'approved' && !isF(r) && !R.isCurrent(r, today)).length} awaiting payment or renewal</div></div>
           <div class="kpi glass"><div class="n">${founding}/20</div><div class="l">Founding Member places</div><div class="sub">${Math.max(0, 20 - founding)} left · ${fopen ? 'registration open' : 'registration closed'}</div></div>
@@ -1065,6 +1163,7 @@
             ${r.fee_deferral_requested ? '<dt>Fee deferral</dt><dd>Requested: stipend unpaid 3+ months (Article 8J)</dd>' : ''}
             ${r.clock_pause_request ? `<dt>Pause request</dt><dd>${esc(r.clock_pause_request)}</dd>` : ''}
             ${r.appeal ? `<dt>Appeal</dt><dd>${esc(r.appeal)}</dd>` : ''}
+            ${['submitted', 'under_review'].includes(r.status) ? `<dt>Decide now</dt><dd>${decideBtns(r)}</dd>` : ''}
             <dt>Applied</dt><dd>${fmtDate(r.created_at, true)} · verify by ${fmtDate(new Date(new Date(r.created_at).getTime() + R.VERIFY_DAYS * 864e5).toISOString())}</dd>
           </dl>`;
         },
@@ -1095,21 +1194,7 @@
           if (v.status === 'approved' && (!r.proof_path || (r.applying_as !== 'mentor' && !r.id_card_path))) return r.applying_as === 'mentor' ? 'A degree certificate or medical council registration is required before approval.' : 'Both documents are required before approval.';
           return null;
         },
-        beforeSave: async (v, r) => {
-          v.clock_pause_months = +v.clock_pause_months || 0;
-          v.fee_amount = +v.fee_amount || null;
-          if (!v.category) v.category = R.category({ applying_as: r.applying_as, pg_completion: v.pg_completion || r.pg_completion });
-          if (!LIVE && v.status === 'approved' && r.status !== 'approved') {   // the database trigger does this when live
-            v.approved_at = new Date().toISOString(); v.reviewed_by = me.email;
-            if (!r.member_no) v.member_no = 'ROAR-' + String((Demo.s.members || []).filter(m => m.member_no).length + 1).padStart(4, '0');
-          }
-          if (!LIVE && v.status === 'approved' && r.status !== 'approved' && r.plan === 'mentor' && (r.mentor_form || {}).mentoring) {   // as public.list_registered_mentor() does when live
-            const f = r.mentor_form, ms = Demo.s.mentors = Demo.s.mentors || [], now = new Date().toISOString();
-            if (!ms.some(x => x.user_id === r.email)) ms.push({ user_id: r.email, display_name: r.full_name, headline: f.designation || 'Senior radiation oncologist', areas: [], offers: ['Career planning', ...(f.observership ? ['Observership'] : []), ...(f.research ? ['Research'] : [])],
-              institution: r.institution, city: r.city, capacity: 2, bio: null, status: 'approved', created_at: now, updated_at: now });
-          }
-          return v;
-        },
+        beforeSave: prep,
         actions: () => [
           ...(me.is_admin ? [{ label: mopen ? 'Close Mentor registration' : 'Open Mentor registration', onClick: async () => {
             if (!confirm(mopen ? 'Stop accepting Mentor registrations?' : 'Let senior radiation oncologists register as Mentors on the website?')) return;
