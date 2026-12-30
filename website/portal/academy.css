@@ -64,6 +64,8 @@ a.ac-note:hover { background: rgba(var(--fg), .04); }
 .ac-body strong { color: var(--text); }
 .ac-body code { font-size: .9em; padding: 1px 6px; border-radius: 6px; background: rgba(var(--fg), .08); }
 .ac-body blockquote, .ac-a blockquote { margin: 14px 0; padding: 10px 16px; border-left: 3px solid var(--beam); background: rgba(91,155,224,.07); border-radius: 0 12px 12px 0; font-size: .94rem; }
+.ac-math { overflow-x: auto; overflow-y: hidden; margin: 16px 0; padding: 6px 0; color: var(--text); font-size: 1.12rem; }
+.ac-math math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Sans Math", math; }
 .ac-table { overflow-x: auto; margin: 14px 0; border-radius: 12px; border: 1px solid rgba(var(--fg), .12); }
 .ac-table table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .ac-table th, .ac-table td { padding: 8px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(var(--fg), .08); }
@@ -128,7 +130,7 @@ mark { background: rgba(242,85,58,.3); color: inherit; border-radius: 3px; paddi
 .cs-src { font-size: .8rem !important; color: var(--muted); font-style: italic; }
 
 @media (max-width: 960px) {
-  .ac-reader { grid-template-columns: 1fr; }
+  .ac-reader { grid-template-columns: minmax(0, 1fr); }
   .ac-side { position: static; order: -1; }
   .ac-side .ac-toc { display: none; }
 }

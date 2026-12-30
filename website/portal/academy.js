@@ -135,10 +135,62 @@
     set(v) { try { localStorage.setItem('roar-academy-last', JSON.stringify(v)); } catch (e) { } } };
 
   // ---------------------------------------------------------------- a small Markdown renderer (headings, lists, tables, quotes, emphasis, links)
+  // Formulas between $$ and $$ (a small part of LaTeX) become MathML, which browsers draw themselves
+  const TEX = { alpha: 'α', beta: 'β', gamma: 'γ', lambda: 'λ', mu: 'μ', pi: 'π', phi: 'ϕ', Delta: 'Δ' };
+  const TEX_OP = { times: '×', cdot: '·', approx: '≈', propto: '∝', dots: '…', Longleftrightarrow: '⟺', leq: '≤', geq: '≥', pm: '±' };
+  const TEX_SPACE = { ',': '.17em', ';': '.28em', ' ': '.28em', quad: '1em', qquad: '2em' };
+  function formula(src) {
+    const tk = src.match(/\\[a-zA-Z]+|\\.|\d+(?:\.\d+)?|[^\s]|\s+/g) || [];
+    let p = 0;
+    const skip = () => { while (p < tk.length && !tk[p].trim()) p++; };
+    const row = a => (a.length === 1 ? a[0] : `<mrow>${a.join('')}</mrow>`);
+    const op = (s, extra = '') => `<mo${extra}>${esc(s)}</mo>`;
+    function words() {                                   // the plain words inside \text{…}
+      skip(); let out = '';
+      if (tk[p] === '{') { p++; while (p < tk.length && tk[p] !== '}') out += tk[p++]; p++; }
+      return `<mtext>${esc(out).replace(/^ | $/g, '\u00a0')}</mtext>`;
+    }
+    const arg = () => { skip(); return tk[p] === '{' ? (p++, list(t => t === '}')) : atom(); };
+    function list(end) {
+      const out = [];
+      for (;;) {
+        skip();
+        if (p >= tk.length) break;
+        if (end && end(tk[p])) { p++; break; }
+        let a = atom(), sub = null, sup = null;
+        for (skip(); tk[p] === '_' || tk[p] === '^'; skip()) { if (tk[p++] === '_') sub = arg(); else sup = arg(); }
+        if (sub && sup) a = `<msubsup>${a}${sub}${sup}</msubsup>`; else if (sub) a = `<msub>${a}${sub}</msub>`; else if (sup) a = `<msup>${a}${sup}</msup>`;
+        out.push(a);
+      }
+      return row(out);
+    }
+    function atom() {
+      skip();
+      const t = tk[p++];
+      if (t === undefined) return '<mrow></mrow>';
+      if (t === '{') return list(x => x === '}');
+      if (/^\d/.test(t)) return `<mn>${t}</mn>`;
+      if (/^[a-zA-Z]$/.test(t)) return `<mi>${t}</mi>`;
+      if (t === '-') return op('−');
+      if (t === "'") return op('′');
+      if (t[0] !== '\\') return op(t, /[()[\]]/.test(t) ? ' stretchy="false"' : '');
+      const c = t.slice(1);
+      if (c === 'text') return words();
+      if (c === 'frac') { const a = arg(), b = arg(); return `<mfrac>${a}${b}</mfrac>`; }
+      if (c === 'sqrt') return `<msqrt>${arg()}</msqrt>`;
+      if (c === 'left') { skip(); const open = tk[p++]; const inner = list(x => x === '\\right'); skip(); const close = tk[p++]; return `<mrow>${op(open)}${inner}${op(close)}</mrow>`; }
+      if (TEX_SPACE[c]) return `<mspace width="${TEX_SPACE[c]}"></mspace>`;
+      if (TEX[c]) return `<mi>${TEX[c]}</mi>`;
+      if (TEX_OP[c]) return op(TEX_OP[c]);
+      return /^[a-z]+$/i.test(c) ? `<mi>${c}</mi>` : op(c);  // \ln, \exp, \%
+    }
+    return `<div class="ac-math"><math display="block">${list(null)}</math></div>`;
+  }
   function inline(t) {
     return esc(t)
+      .replace(/\[\[([a-z0-9/-]+)\]\]/g, (m, k) => { const n = findNote(k); return n ? `<a href="#academy/n/${k}">${esc(n.title)}</a>` : k.split('/').pop().replace(/-/g, ' '); })
       .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*\*(?!\s)(.+?)\*\*(?!\*)/g, '<strong>$1</strong>')
       .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>')
       .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   }
@@ -150,6 +202,7 @@
       const l = lines[i];
       if (!l.trim()) { i++; continue; }
       let m;
+      if ((m = l.match(/^\s*\$\$(.+)\$\$\s*$/))) { html += formula(m[1]); i++; continue; }
       if ((m = l.match(/^(#{1,6})\s+(.*)$/))) {
         const lvl = Math.min(6, Math.max(3, m[1].length + 1)), text = inline(m[2]), id = slugify(m[2]);
         if (m[1].length === 2) toc.push({ id, text: m[2] });
@@ -184,7 +237,7 @@
         html += `<${tag}>` + items.map(it => `<li${it.sub ? ' class="sub"' : ''}>${inline(it.t)}</li>`).join('') + `</${tag}>`; continue;
       }
       const para = [];
-      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|@@fig |\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) { para.push(lines[i].trim()); i++; }
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|\s*\$\$|@@fig |\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) { para.push(lines[i].trim()); i++; }
       html += `<p>${inline(para.join(' '))}</p>`;
     }
     return { html, toc };
