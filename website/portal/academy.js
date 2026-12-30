@@ -399,7 +399,7 @@
         <div><span class="ac-k">Due for review</span><b>${due}</b>${due ? '<a class="btn btn-primary small" href="#academy/quiz/due">Review now</a>' : '<span class="ac-s">Questions come back on a schedule as you answer them</span>'}</div>
         <div><span class="ac-k">${exam !== null && exam >= 0 ? esc(Extra.prefs.exam_name || 'Exam') : 'Exam plan'}</span><b>${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'}` : '—'}</b><a class="ac-s" href="#academy/plan">${exam !== null && exam >= 0 ? 'See your plan →' : 'Set your exam date →'}</a></div>
       </div>
-      <p class="lead ac-lead">${t.notes} in-depth teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy and biostatistics, with ${t.questions.toLocaleString('en-IN')} self-test questions, ${t.constraints} cited dose constraints and site-wise guidelines.</p>
+      <p class="lead ac-lead">${t.notes} in-depth teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics, with ${t.questions.toLocaleString('en-IN')} self-test questions, ${t.constraints} cited dose constraints and site-wise guidelines.</p>
       <div class="hub-tiles">
         <div class="hub-tile glass static"><span class="hub-tile-l">Your progress</span><b>${done} / ${notes.length}</b><span class="hub-tile-s">notes read (${pct(done, notes.length)}%)</span></div>
         <a class="hub-tile glass" href="#academy/quiz"><span class="hub-tile-l">Practice</span><b>${right + wrong ? pct(right, right + wrong) + '%' : 'Start'}</b><span class="hub-tile-s">${right + wrong ? `${right + wrong} answers · ${right} right` : 'Random questions from any subject'}</span><span class="hub-tile-cta">Practice quiz →</span></a>

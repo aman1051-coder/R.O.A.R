@@ -21,7 +21,7 @@
         ['For members', [['My ROAR', 'portal/', 'Your dashboard'], ['Card, certificate and receipts', 'portal/#membership', 'Proof of membership and payments'], ['Invite a colleague', 'portal/#membership', 'Your invite link'], ['Check a certificate', 'certificate.html', 'Confirm one is genuine']]],
       ] },
     { key: 'learn', label: 'Education', href: 'learn.html', pages: ['learn', 'events'],
-      blurb: ['ROAR Academy', '281 study notes and 1,859 practice questions for MD and DNB, for members.', 'learn.html#academy', 'See the Academy'],
+      blurb: ['ROAR Academy', '342 study notes and 2,219 practice questions for MD and DNB, for members.', 'learn.html#academy', 'See the Academy'],
       cols: [
         ['Programmes', [['Education at ROAR', 'learn.html', 'Contour Club, Passport and sessions'], ['Events calendar', 'events.html', 'Conferences, courses and deadlines'], ['Learning between sessions', 'learn.html#members-learning', 'What members can use']]],
         ['For members', [['ROAR Academy', 'portal/#academy', 'Notes, quiz and calculators'], ['Recorded sessions', 'portal/#learning/recordings', 'With chapters and CME'], ['Journal club', 'portal/#learning/journal-club', 'A paper a month'], ['Exam groups', 'portal/#learning/exam-groups', 'Plan and countdown'], ['Image questions', 'portal/#learning/images', 'CT, MRI, contours and DVHs'], ['CME log', 'portal/#learning', 'Certificates and hours']]],

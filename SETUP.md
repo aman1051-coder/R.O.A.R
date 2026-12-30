@@ -147,13 +147,13 @@ Founders see a link to the console on Home.
 ## ROAR Academy (members only)
 
 My ROAR → **Academy** brings together the education parts of the Beacon Oncology project (`IDEAS/constraint-compass`):
-- **Study library:** 281 teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics. Each note has a revision card, the full text, self-test questions, cautions and sources. Members mark notes read, to revise or known, save notes and keep a private memo on each.
+- **Study library:** 342 teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics. Each note has a revision card, the full text, self-test questions, cautions and sources. Members mark notes read, to revise or known, save notes and keep a private memo on each.
 - **Search:** across notes and questions.
-- **Practice:** 1,859 questions: random, the ones you missed, new ones, or those **due for review**. A missed question comes back the next day; one answered correctly comes back after 2, 4, 8 days and so on (at most 60).
+- **Practice:** 2,219 questions: random, the ones you missed, new ones, or those **due for review**. A missed question comes back the next day; one answered correctly comes back after 2, 4, 8 days and so on (at most 60).
 - **Mock theory paper:** 5 or 10 long-answer questions against the clock (30 minutes to 3 hours), like an MD/DNB theory paper. The member marks each answer out of 10 against the model answer. Only the marks are saved; the written answers stay in the browser.
 - **Exam plan:** the member sets the exam and its date and a daily goal. The Academy works out how many notes a day are needed (keeping the last two weeks for revision) and lists what to read next.
 - **Streaks and a 16-week activity calendar** on the Academy home page.
-- **Tools:** the **EQD2/BED and treatment-gap calculator**, the **dose-constraint finder** (637 cited limits) and **site-wise treatment guidelines** (16 sites).
+- **Tools:** the **EQD2/BED and treatment-gap calculator**, the **dose-constraint finder** (637 cited limits) and **site-wise treatment guidelines** (17 sites).
 
 **Who sees it:** approved members and founders only. Schema PART 21 enforces this in the storage rules, not only on the page; signed-in accounts that are not approved can't read any Academy file.
 
