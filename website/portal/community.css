@@ -414,10 +414,10 @@
 .cx-sec .cx-feed .cx-post { box-shadow: none; }
 .cx-sec .cx-grid { margin: 0 12px 8px; border-radius: var(--radius); }
 .cx-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; padding: 0 14px 12px; }
-.cx-topic-card { display: grid; gap: 4px; align-content: end; min-height: 104px; padding: 14px; border-radius: var(--radius); text-decoration: none; color: #fff;
+.cx-topic-card { display: grid; gap: 4px; align-content: start; min-height: 104px; padding: 14px; border-radius: var(--radius); text-decoration: none; color: #fff;
   background: linear-gradient(150deg, hsl(var(--h) 60% 32%), hsl(calc(var(--h) + 35) 65% 40%)); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); transition: box-shadow .18s; }
 .cx-topic-card:hover { box-shadow: 0 10px 26px hsl(var(--h) 70% 40% / .4); }
-.cx-topic-card b { font-size: 1.02rem; }
+.cx-topic-card b { font-size: 1.02rem; color: #fff; }
 .cx-topic-card small { font-size: .76rem; opacity: .85; line-height: 1.35; }
 .cx-hashchip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; text-decoration: none; font-weight: 600; font-size: .9rem; color: var(--beam); background: rgba(91,155,224,.1); border: 1px solid rgba(91,155,224,.3); }
 .cx-hashchip small { color: var(--muted); font-weight: 500; }
@@ -726,7 +726,7 @@
 
 /* Profile photo nudge, pinned tiles, photo message */
 .cx-nudge { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--glass-fill); border: 1px solid var(--accent); }
-.cx-nudge > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-nudge > span:not(.cm-av) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .cx-nudge b { color: var(--text); }
 .cx-nudge small { color: var(--muted); font-size: .84rem; }
 .cx-tpin { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; font-size: .7rem; font-weight: 600; }

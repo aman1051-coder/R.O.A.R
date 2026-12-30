@@ -841,7 +841,7 @@
     if (active !== 'notifications') D.unread().then(n => root().querySelectorAll('[data-unread]').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; })).catch(() => { });
     if (active !== 'messages') rightRail().catch(e => console.warn(e));
     hydrate(root().querySelector('.cx-rail')); hydrate(root().querySelector('.cx-tabbar'));
-    window.scrollTo({ top: Math.min(window.scrollY, (document.getElementById('portal-tabs') || {}).offsetTop || 0) });
+    window.scrollTo({ top: 0 });
     return center_;
   }
   const head = (title, sub, backHref) => `<header class="cx-head">${backHref ? `<a class="cx-back" href="${backHref}" aria-label="Back">${ic('back')}</a>` : ''}<div><h1>${title}</h1>${sub ? `<small>${sub}</small>` : ''}</div></header>`;

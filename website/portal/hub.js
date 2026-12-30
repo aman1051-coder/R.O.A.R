@@ -47,6 +47,8 @@
       contacts: async id => { const { data } = await sb.rpc('mentorship_contacts', { p_request: id }); return data; },
       prefs: () => one(sb.from('alert_prefs').select('*').eq('user_id', uid).maybeSingle()),
       savePrefs: r => one(sb.from('alert_prefs').upsert({ ...r, user_id: uid, updated_at: new Date().toISOString() })),
+      posts: async () => { const [rows, bl] = await Promise.all([get(sb.from('posts').select('id, title, body, kind, created_at, author_id, author:profiles!posts_author_id_fkey(display_name, avatar_path), n:comments!comments_post_id_fkey(count)').eq('hidden', false).order('created_at', { ascending: false }).limit(12)), get(sb.from('user_blocks').select('blocked_id'))]); const no = new Set(bl.map(b => b.blocked_id)); return rows.filter(p => !no.has(p.author_id)).slice(0, 3); },
+      photos: async paths => { const { data } = await sb.storage.from('community').createSignedUrls(paths, 3600); return Object.fromEntries((data || []).filter(d => d.signedUrl).map(d => [d.path, d.signedUrl])); },
       unread: async () => { const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false); return count || 0; },
       setPassword: async pw => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; },
       digests: () => get(sb.from('digests').select('id, send_on, title, intro, body, status, queued_at').order('send_on', { ascending: false }).limit(12)),
@@ -114,6 +116,7 @@
       contacts: async id => { const r = S().mentorship_requests.find(x => x.id === id); return r && r.status === 'accepted' ? { mentee_email: r.mentee_id, mentor_email: r.mentor_id } : null; },
       prefs: async () => S().alert_prefs.find(p => p.user_id === uid) || null,
       savePrefs: async r => { const s = S(); s.alert_prefs = s.alert_prefs.filter(p => p.user_id !== uid); s.alert_prefs.push({ ...r, user_id: uid }); save(); },
+      posts: async () => { const c = S().community || {}; return [...(c.posts || [])].filter(p => !p.hidden).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 3).map(p => ({ ...p, author: (c.profiles || []).find(x => x.id === p.author_id), n: [{ count: (c.comments || []).filter(x => x.post_id === p.id).length }] })); },
       unread: async () => ((S().community || {}).notifications || []).filter(n => n.user_id === uid && !n.read).length,
       setPassword: async () => { throw new Error('Demo mode: passwords are not stored.'); },
       digests: async () => {
@@ -155,9 +158,9 @@
   // ---------------------------------------------------------------- Home
   async function home() {
     root().innerHTML = '<div class="card empty-state">Loading your dashboard…</div>';
-    const [member, events, opps, att, entries, out, inn, mine, unread, st, prefs, digests] = await Promise.all([
+    const [member, events, opps, att, entries, out, inn, mine, unread, st, prefs, digests, posts] = await Promise.all([
       D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(), D.unread().catch(() => 0),
-      D.start().catch(() => ({})), D.prefs().catch(() => null), D.digests().catch(() => [])]);
+      D.start().catch(() => ({})), D.prefs().catch(() => null), D.digests().catch(() => []), D.posts().catch(() => [])]);
     const R = window.ROAR_RULES;
     const name = (member && member.full_name) || (JSON.parse(localStorage.getItem('roar-me') || '{}').name) || '';
     const hours = cmeTotal(att, entries, year());
@@ -201,14 +204,27 @@
         ${sent.slice(1).map(d => `<details><summary>${esc(d.title)}<span class="muted"> · ${ctx.fmt(d.send_on)}</span></summary><div class="hub-digest-text">${digestText(d)}</div></details>`).join('')}
       </div>` : '';
     const digestNote = digestTodo ? `<p class="hub-note">${lateD.length ? `The ${esc(R.digestLabel(lateD[0].send_on))} digest is overdue.` : `The ${esc(R.digestLabel(nextD))} digest goes to members on ${ctx.fmt(nextD)}${curD ? (curD.status === 'ready' ? '; it is ready to send' : '; a draft is started') : '; it has not been started'}.`} <a href="../council/#/digest">Prepare it →</a></p>` : '';
+    const ago = d => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 10080 ? `${Math.round(m / 1440)} d ago` : ctx.fmt(d); };
+    const plain = s => String(s || '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+    const ini = n => String(n || '?').replace(/^dr\.?\s+/i, '').split(/\s+/).slice(0, 2).map(w => (w[0] || '').toUpperCase()).join('');
+    const communityPanel = `<section class="panel glass hub-com" aria-labelledby="hub-com-h">
+        <div class="hub-h"><h2 id="hub-com-h">Community</h2><a class="btn btn-primary small" href="#community">Open Community</a></div>
+        ${posts.length ? `<div class="hub-posts">${posts.map(p => `<a class="hub-post" href="#community/p/${esc(p.id)}">
+            <span class="cm-av sm" aria-hidden="true">${p.author && p.author.avatar_path ? `<img alt="" data-photo="${esc(p.author.avatar_path)}" data-ini="${esc(ini(p.author.display_name))}">` : esc(ini(p.author && p.author.display_name))}</span>
+            <span><small>${esc(p.author ? p.author.display_name : 'ROAR member')} · ${ago(p.created_at)}</small><b>${esc(plain(p.title || p.body).slice(0, 110))}</b>
+            <small>${p.n && p.n[0] && p.n[0].count ? `${p.n[0].count} ${p.n[0].count === 1 ? 'comment' : 'comments'}` : 'Be the first to comment'}</small></span></a>`).join('')}</div>`
+          : '<p style="margin:0 0 12px">Ask a question, share a case or an article, and hear from residents and consultants across India.</p>'}
+        <nav class="hub-links" aria-label="Community"><a href="#community/notifications">Notifications${unread ? ` <b class="tab-badge">${unread > 99 ? '99+' : unread}</b>` : ''}</a><a href="#community/messages">Messages</a><a href="#community/groups">Interest groups</a><a href="#community/ama">Ask an expert</a><a href="#community/directory">Member directory</a></nav>
+      </section>`;
     const tile = (label, value, sub, href, cta) => `<a class="hub-tile glass" href="${href}"><span class="hub-tile-l">${label}</span><b>${value}</b><span class="hub-tile-s">${sub}</span><span class="hub-tile-cta">${cta} →</span></a>`;
     root().innerHTML = `
       ${head('My ROAR', name ? `Welcome, ${esc(name.replace(/^Dr\.?\s+/i, 'Dr. ').split(' ').slice(0, 2).join(' '))}` : 'Welcome to My ROAR')}
+      ${communityPanel}
       <div class="hub-tiles">
         ${tile('Membership', esc(memLine), member && member.paid_until ? `Paid until ${ctx.fmt(member.paid_until)}` : ctx.isFounder ? "Founders' Council" : member ? esc(R && R.PLAN_LABEL ? R.PLAN_LABEL[member.plan] || '' : '') : 'Join to vote and access all programmes', memLink, memCta)}
         ${tile(`CME in ${year()}`, `${num(hours)} h`, `${att.length} certificate${att.length === 1 ? '' : 's'} · ${entries.length} logged`, '#learning', 'Learning record')}
         ${tile('Mentorship', pendingIn ? `${pendingIn} waiting` : openOut ? `${openOut} active` : mine ? (mine.status === 'approved' ? 'Mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'Find a mentor', pendingIn ? 'Requests waiting for your reply' : openOut ? 'Your mentorship requests' : 'One-to-one help from experienced colleagues', '#mentorship', pendingIn ? 'Reply' : 'Open')}
-        ${tile('Community', unread ? `${unread} new` : 'Join in', unread ? 'Notifications waiting' : 'Questions, cases and articles', '#community', 'Open Community')}
+        ${tile('Academy', 'Study library', 'Notes, practice questions and tools', '#academy', 'Open the Academy')}
       </div>
       ${startPanel}
       <div class="dash">
@@ -246,6 +262,8 @@
           <div class="panel glass"><h2>Settings</h2><p style="margin:0 0 12px">Choose which emails you get, including job alerts.</p><a class="btn btn-glass small" href="#settings">Notification settings</a></div>
         </div>
       </div>`;
+    const pics = [...root().querySelectorAll('.hub-com img[data-photo]')];
+    if (pics.length) (D.photos ? D.photos([...new Set(pics.map(i => i.dataset.photo))]) : Promise.resolve({})).catch(() => ({})).then(m => pics.forEach(i => { if (m[i.dataset.photo]) i.src = m[i.dataset.photo]; else i.replaceWith(i.dataset.ini); }));
     const hb = $('#start-hide');
     if (hb) hb.addEventListener('click', () => { localStorage.setItem(hideKey, '1'); const p = hb.closest('.hub-start'); if (p) p.remove(); });
     const tg = $('#hub-tour');
@@ -259,8 +277,8 @@
     const y = year();
     const name = JSON.parse(localStorage.getItem('roar-me') || '{}').name || '';
     const years = [...new Set([y, ...att.map(a => (a.event && a.event.starts_on || '').slice(0, 4)), ...entries.map(e => e.activity_date.slice(0, 4))].filter(Boolean))].sort().reverse();
-    root().innerHTML = `
-      ${head('My ROAR', 'Learning', 'Check in to ROAR sessions for a certificate, keep a record of all your learning, and browse the library.')}
+    root().innerHTML = window.ROAR_EXTRAS.frame('learning', '', `
+      ${head('Learning', 'Certificates and CME', 'Check in to ROAR sessions for a certificate, keep a record of all your learning, and browse the library.')}
       <div class="hub-tiles three">
         ${years.slice(0, 3).map(yy => `<div class="hub-tile glass static"><span class="hub-tile-l">CME in ${yy}</span><b>${num(cmeTotal(att, entries, yy))} h</b><span class="hub-tile-s">${att.filter(a => (a.event && a.event.starts_on || '').startsWith(yy)).length} ROAR · ${entries.filter(e => e.activity_date.startsWith(yy)).length} other</span></div>`).join('')}
       </div>
@@ -296,7 +314,7 @@
           </div>
         </div>
       </div>
-      <div class="panel glass"><div class="hub-h"><h2>Learning library</h2><input type="search" id="lib-q" placeholder="Search the library" aria-label="Search the library" class="hub-search"></div><div id="lib-list" class="hub-lib"></div></div>`;
+      <div class="panel glass"><div class="hub-h"><h2>Learning library</h2><input type="search" id="lib-q" placeholder="Search the library" aria-label="Search the library" class="hub-search"></div><div id="lib-list" class="hub-lib"></div></div>`);
     // check-in
     const ci = $('#hub-checkin');
     if (sessions.length) ci.addEventListener('submit', async e => {

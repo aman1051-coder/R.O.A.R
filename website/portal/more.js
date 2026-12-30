@@ -20,8 +20,8 @@
   const tag = (t, cls) => `<span class="tag${cls ? ' ' + cls : ''}">${esc(t)}</span>`;
   const myName = () => (member && member.full_name) || (ctx.sess && ctx.sess.name) || '';
   const daysTo = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
-  const subnav = (tab, cur) => window.ROAR_EXTRAS && window.ROAR_EXTRAS.subnav ? window.ROAR_EXTRAS.subnav(ctx, tab, cur) : '';
-  function page(tab, cur, html) { ctx.root.innerHTML = subnav(tab, cur) + html; window.scrollTo({ top: 0 }); }
+  const SIDE = ['learning', 'careers', 'welfare', 'community'];   // areas with their own list of pages
+  function page(tab, cur, html) { ctx.root.innerHTML = SIDE.includes(tab) ? window.ROAR_EXTRAS.frame(tab, cur, html) : html; window.scrollTo({ top: 0 }); }
   const STAGES = ['PG year 1', 'PG year 2', 'PG year 3', 'Senior resident', 'Fellow', 'Consultant'];
   const LOOKING = ['Co-authors', 'Partner centres', 'Statistician', 'Senior guide', 'Writing help', 'Data collection'];
   const DESIGNS = ['Retrospective study', 'Prospective study', 'Clinical trial', 'Survey', 'Systematic review or meta-analysis', 'Physics or dosimetry', 'Other'];
@@ -473,18 +473,20 @@
     });
   }
   const TOUR = [
-    ['#portal-tabs a[href="#home"]', 'My ROAR', 'Your home: what\'s new, your next steps, and shortcuts to everything.'],
-    ['#portal-tabs a[href="#academy"]', 'Academy', 'Study notes, practice questions, flashcards, mock papers and clinical tools.'],
-    ['#portal-tabs a[href="#learning"]', 'Learning', 'Recordings, journal club, case of the week, events with tickets, and your CME log.'],
-    ['#portal-tabs a[href="#careers"]', 'Careers', 'Fellowships by country, an application tracker, conference deadlines, research partners and the stipend index.'],
-    ['#portal-tabs a[href="#community"]', 'Community', 'Posts, questions, groups and private messages with other members. Turn on notifications here too.'],
-    ['#portal-tabs a[href="#welfare"]', 'Welfare', 'Raise a concern, the monthly check-in and peer listeners. Help is confidential.'],
+    ['home', 'Home', 'Your home: what\'s new, your next steps, and shortcuts to everything.'],
+    ['community', 'Community', 'Posts, questions, groups, the member directory and private messages. Turn on notifications here too.'],
+    ['academy', 'Academy', 'Study notes, practice questions, flashcards, mock papers and clinical tools.'],
+    ['learning', 'Learning', 'Recordings, journal club, case of the week, events with tickets, and your CME log.'],
+    ['careers', 'Careers', 'Fellowships by country, an application tracker, conference deadlines, research partners and the stipend index.'],
+    ['welfare', 'Welfare', 'Raise a concern, the monthly check-in and peer listeners. Help is confidential.'],
   ];
+  // The menu item for an area: the one in the main bar, or on phones the one in the row under the logo
+  const menuItem = key => [...document.querySelectorAll(`.site-header [data-nav="${key}"]`)].find(a => a.getClientRects().length);
   function tour(c, force) {
     ctx = c;
     const key = 'roar-tour-' + (c.LIVE ? c.sess.id : c.sess.email);
     if (!force && (localStorage.getItem(key) || c.sess.tourSeen)) return;
-    const steps = TOUR.filter(([s]) => document.querySelector(s));
+    const steps = TOUR.filter(([s]) => menuItem(s));
     if (!steps.length) return;
     let i = 0;
     const box = document.createElement('div');
@@ -500,7 +502,7 @@
     const draw = () => {
       document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on'));
       const [sel, title, text] = steps[i];
-      const el = document.querySelector(sel);
+      const el = menuItem(sel); if (!el) return end();
       el.classList.add('tour-on'); el.scrollIntoView({ block: 'nearest', inline: 'center' });
       const r = el.getBoundingClientRect();
       box.innerHTML = `<p class="eyebrow" style="margin:0">Welcome to My ROAR · ${i + 1} of ${steps.length}</p><h3>${esc(title)}</h3><p>${esc(text)}</p>

@@ -17,7 +17,7 @@ if (toggle && nav) {
     nav.addEventListener('animationend', () => { if (nav.classList.contains('closing')) nav.classList.remove('open', 'closing'); }, { once: true });
   };
   toggle.addEventListener('click', () => (isOpen() ? closeNav() : openNav()));
-  nav.querySelectorAll('a').forEach(a => a.addEventListener('click', closeNav));
+  nav.addEventListener('click', e => { if (e.target.closest('a')) closeNav(); });   // the menu is redrawn when someone signs in
   document.addEventListener('click', e => { if (isOpen() && !nav.contains(e.target) && !toggle.contains(e.target)) closeNav(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { closeNav(); toggle.focus(); } });
 }

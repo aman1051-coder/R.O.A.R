@@ -25,22 +25,18 @@
   const canLearn = () => ctx.isFounder || (member && member.status === 'approved');
   const myName = () => (member && member.full_name) || (ctx.sess && ctx.sess.name) || '';
 
-  // ---------------------------------------------------------------- navigation within each tab
-  const SUB = {
-    learning: [['', 'Overview'], ['cases', 'Case of the week'], ['events', 'Events'], ['recordings', 'Recordings'], ['journal-club', 'Journal club'], ['exam-groups', 'Exam groups'], ['images', 'Image questions'], ['calendar', 'Calendar']],
-    careers: [['', 'Help and openings'], ['fellowships', 'Fellowships'], ['applications', 'My applications'], ['templates', 'Templates'], ['conferences', 'Conferences'], ['research', 'Research partners'], ['publications', 'Publications'], ['cv', 'CV builder'], ['pay', 'Stipend index'], ['passport', 'Observerships'], ['reviews', 'Department reviews']],
-    welfare: [['', 'Overview'], ['checkin', 'Monthly check-in'], ['listeners', 'Peer listeners']],
-    community: [['', 'Feed'], ['groups', 'Groups'], ['ama', 'Ask an expert'], ['directory', 'Directory']],
-  };
+  // ---------------------------------------------------------------- navigation within each area
+  const sections = key => ((window.ROAR_SECTIONS || []).find(s => s.key === key) || { items: [] });
   const PARENT = { case: 'cases', recording: 'recordings', 'exam-group': 'exam-groups', fellowship: 'fellowships', group: 'groups' };
-  function subnav(tab, cur) {
-    const on = PARENT[cur] || cur || '';
-    return `<nav class="subnav" aria-label="${esc(tab)} sections">${SUB[tab].map(([k, l]) => `<a href="#${tab}${k ? '/' + k : ''}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
-  }
-  function decorate(c, tab) {
-    ctx = c;
-    if (!SUB[tab] || c.root.querySelector(':scope > .subnav')) return;
-    c.root.insertAdjacentHTML('afterbegin', subnav(tab, ''));
+  // Every page of an area sits beside the list of that area's pages (the same list as in the main menu, js/layout.js)
+  function frame(tab, cur, html) {
+    const on = PARENT[cur] || cur || '', s = sections(tab);
+    const nav = s.items.map(([k, l, g]) => (g ? `<p class="sec-h">${g}</p>` : '') + `<a href="#${tab}${k ? '/' + k : ''}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('');
+    setTimeout(() => {   // on phones, bring the open page's link into view
+      const box = document.querySelector('.sec-nav'), a = box && box.querySelector('.on');
+      if (a && box.scrollWidth > box.clientWidth) box.scrollLeft = a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2;
+    }, 0);
+    return `<div class="sec"><nav class="sec-nav" aria-label="${s.label} pages">${s.items[0] && s.items[0][2] ? '' : `<p class="sec-h">${s.label}</p>`}${nav}</nav><div class="sec-body">${html}</div></div>`;
   }
   const HANDLED = {
     learning: ['recordings', 'recording', 'journal-club', 'exam-groups', 'exam-group', 'images', 'calendar'],
@@ -112,8 +108,9 @@
       ask: r => one(sb.from('ama_questions').insert(r)),
       vote: (qid, on) => on ? one(sb.from('ama_votes').insert({ question_id: qid })) : one(sb.from('ama_votes').delete().eq('question_id', qid).eq('user_id', uid)),
       delQuestion: id => one(sb.from('ama_questions').delete().eq('id', id)),
-      directory: () => get(sb.from('profiles').select('id, username, display_name, institution, stage, city, state, interests').eq('listed', true).order('display_name')),
-      saveListing: p => one(sb.from('profiles').update(p).eq('id', uid)),
+      directory: () => rpc('member_directory'),
+      photos: async paths => { const { data } = await sb.storage.from('community').createSignedUrls(paths, 3600); return Object.fromEntries((data || []).filter(d => d.signedUrl).map(d => [d.path, d.signedUrl])); },
+      saveListing: p => rpc('save_directory_entry', { p_show: p.show, p_city: p.city, p_state: p.state, p_interests: p.interests }),
     };
   }
 
@@ -229,8 +226,19 @@
       ask: async r => { S().ama_questions.push({ id: id(), user_id: uid, created_at: now(), answer: null, hidden: false, ...r }); save(); },
       vote: async (qid, on) => { S().ama_votes = S().ama_votes.filter(v => !(v.question_id === qid && v.user_id === uid)); if (on) S().ama_votes.push({ question_id: qid, user_id: uid }); save(); },
       delQuestion: async qid => { S().ama_questions = S().ama_questions.filter(q => q.id !== qid); save(); },
-      directory: async () => S().community.profiles.filter(p => p.listed),
-      saveListing: async p => { const me = S().community.profiles.find(x => x.id === uid); if (!me) throw new Error('Set up your Community profile first.'); Object.assign(me, p); save(); },
+      directory: async () => {
+        const s = S(), P = s.community.profiles, mine = m => m.email === uid;
+        const rows = s.members.filter(m => m.status === 'approved' && !m.directory_hidden).map(m => { const p = P.find(x => x.id === m.email) || {}; return { id: m.id || m.email, name: m.full_name, kind: m.plan === 'mentor' ? 'mentor' : m.plan === 'founding' ? 'founding' : 'member', category: m.category, stage: p.stage, institution: p.institution || m.institution, city: p.city || m.city, state: p.state || m.state, interests: p.interests || [], username: p.username, is_me: mine(m) }; });
+        P.filter(p => p.listed && !rows.some(r => r.username === p.username)).forEach(p => rows.push({ id: p.id, name: p.display_name, kind: 'member', stage: p.stage, institution: p.institution, city: p.city, state: p.state, interests: p.interests || [], username: p.username }));
+        return rows.sort((a, b) => a.name.localeCompare(b.name));
+      },
+      photos: async () => ({}),
+      saveListing: async p => {
+        const s = S(), m = s.members.find(x => x.email === uid), pr = s.community.profiles.find(x => x.id === uid);
+        if (m) Object.assign(m, { directory_hidden: !p.show, city: p.city, state: p.state });
+        if (pr) Object.assign(pr, { city: p.city, state: p.state, interests: p.interests });
+        save();
+      },
     };
   }
 
@@ -1019,33 +1027,60 @@
     $$('[data-delq]').forEach(b => b.addEventListener('click', async () => { if (!confirm('Delete your question?')) return; try { await D.delQuestion(b.dataset.delq); ama(a); } catch (err) { ctx.fail(err); } }));
   }
 
+  // Every approved member is listed automatically (schema PART 36); a member can take themselves out
+  const KIND = { founder: "Founders' Council", mentor: 'Mentor', founding: 'Founding Member', member: 'Member' };
+  const STAGE = { resident: 'Resident', young_ro: 'Young radiation oncologist', senior: 'Senior radiation oncologist', mentor: 'Senior radiation oncologist', honorary: 'Honorary member' };
+  const dirState = { q: '', kind: '', state: '' };
   async function directory() {
-    const [rows, me] = await Promise.all([D.directory(), D.myProfile()]);
-    page('community', 'directory', head('Community', 'Member directory', 'Find colleagues by city, state or interest. Only people who choose to be listed appear here, and only signed-in ROAR users can see it.') +
-      `<h2 class="sr-only">Members</h2><div class="x-two"><div><div class="toolbar x-toolbar"><input type="search" id="dir-q" placeholder="Search by name, institution, city, state or interest" aria-label="Search the directory"></div><p class="muted" id="dir-n"></p><div id="dir-list" class="x-grid"></div></div>
-      <div class="panel glass">${me ? `<form class="pform" id="dir-me"><h2>Your listing</h2><label class="check"><input type="checkbox" id="dir-listed"${me.listed ? ' checked' : ''}> List me in the directory</label>
-          <div class="row one"><div><label for="dir-city">City</label><input id="dir-city" maxlength="80" value="${esc(me.city || '')}"></div></div>
-          <div class="row one"><div><label for="dir-state">State</label><select id="dir-state"><option value=""></option>${(R.STATES || []).map(s => `<option${me.state === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div></div>
-          <div class="row one"><div><label for="dir-int">Interests (up to 8, separated by commas)</label><input id="dir-int" maxlength="300" value="${esc((me.interests || []).join(', '))}" placeholder="e.g. Brachytherapy, SBRT, Research"></div></div>
-          <p class="hint">Shown: your Community name, photo, institution, stage, city, state and interests. Your email address is never shown.</p><button class="btn btn-primary small">Save</button></form>`
-        : '<h2>Your listing</h2><p>To be listed, first <a href="#community">set up your Community profile</a>.</p>'}</div></div>`);
-    const draw = () => {
-      const q = $('#dir-q').value.toLowerCase();
-      const shown = rows.filter(p => !q || [p.display_name, p.institution, p.city, p.state, p.stage, ...(p.interests || [])].join(' ').toLowerCase().includes(q));
-      $('#dir-n').textContent = `${shown.length} ${shown.length === 1 ? 'person' : 'people'}`;
-      $('#dir-list').innerHTML = shown.map(p => `<a class="panel glass x-card" href="#community/u/${esc(p.username)}"><h3>${esc(p.display_name)}</h3><p class="muted x-small">${esc([p.stage, p.institution].filter(Boolean).join(' · '))}</p><p class="x-small">${esc([p.city, p.state].filter(Boolean).join(', '))}</p>${(p.interests || []).length ? `<p class="x-small">${p.interests.map(i => tag(i)).join(' ')}</p>` : ''}</a>`).join('') || '<div class="card empty-state">Nobody matches yet.</div>';
+    const [rows, prof] = await Promise.all([D.directory(), D.myProfile()]);
+    const states = [...new Set(rows.map(r => r.state).filter(Boolean))].sort(), kinds = Object.keys(KIND).filter(k => rows.some(r => r.kind === k));
+    const ini = n => String(n).replace(/^dr\.?\s+/i, '').split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+    page('community', 'directory', head('Community', 'Member directory', 'Every approved ROAR member, listed automatically. Only signed-in members can see it.') +
+      `<div class="toolbar x-toolbar dir-bar"><input type="search" id="dir-q" placeholder="Search by name, institution, city or interest" aria-label="Search the directory" value="${esc(dirState.q)}">
+        <select id="dir-kind" aria-label="Kind of member"><option value="">All members</option>${kinds.map(k => `<option value="${k}"${dirState.kind === k ? ' selected' : ''}>${esc(KIND[k])}</option>`).join('')}</select>
+        <select id="dir-st" aria-label="State"><option value="">All states</option>${states.map(s => `<option${dirState.state === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+      <p class="muted" id="dir-n" role="status"></p><h2 class="sr-only">Members</h2><div id="dir-list" class="dir-grid"></div>
+      ${member ? `<details class="panel glass dir-mine"${member.directory_hidden ? ' open' : ''}><summary>Your entry in the directory</summary><form class="pform" id="dir-me">
+          <label class="check"><input type="checkbox" id="dir-listed"${member.directory_hidden ? '' : ' checked'}> Show me in the directory</label>
+          <div class="row"><div><label for="dir-city">City</label><input id="dir-city" maxlength="80" value="${esc((prof && prof.city) || member.city || '')}"></div>
+            <div><label for="dir-state">State</label><select id="dir-state"><option value=""></option>${(R.STATES || []).map(s => `<option${((prof && prof.state) || member.state) === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div></div>
+          ${prof ? `<div class="row one"><div><label for="dir-int">Interests (up to 8, separated by commas)</label><input id="dir-int" maxlength="300" value="${esc((prof.interests || []).join(', '))}" placeholder="e.g. Brachytherapy, SBRT, Research"></div></div>` : '<p class="hint"><a href="#community/edit">Set up your Community profile</a> to add a photo and interests.</p>'}
+          <p class="hint">Members see your name, photo, institution, city, state and interests. They never see your email address or phone number here.</p><button class="btn btn-primary small">Save</button></form></details>` : ''}`);
+    const card = p => {
+      const role = p.kind === 'founder' ? [p.cabinet_role || KIND.founder, p.founder_id].filter(Boolean).join(' · ') : p.stage || STAGE[p.category] || '';
+      const inner = `<span class="cm-av lg" aria-hidden="true">${p.avatar_path ? `<img alt="" data-photo="${esc(p.avatar_path)}">` : esc(ini(p.name))}</span>
+        <span class="dir-b"><b>${esc(p.name)}${p.is_me ? ' <small>(you)</small>' : ''}</b><span class="dir-k ${p.kind}">${esc(KIND[p.kind] || 'Member')}</span>
+          ${role ? `<span>${esc(role)}</span>` : ''}${p.institution ? `<span>${esc(p.institution)}</span>` : ''}${p.city || p.state ? `<span class="muted">${esc([p.city, p.state].filter(Boolean).join(', '))}</span>` : ''}
+          ${(p.interests || []).length ? `<span class="dir-i">${p.interests.slice(0, 4).map(i => tag(i)).join('')}</span>` : ''}</span>`;
+      return p.username ? `<a class="dir-card glass" href="#community/u/${esc(p.username)}">${inner}</a>` : `<div class="dir-card glass">${inner}</div>`;
     };
-    $('#dir-q').addEventListener('input', draw); draw();
+    let photos = {};
+    const draw = () => {
+      dirState.q = $('#dir-q').value; dirState.kind = $('#dir-kind').value; dirState.state = $('#dir-st').value;
+      const words = dirState.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const shown = rows.filter(p => (!dirState.kind || p.kind === dirState.kind) && (!dirState.state || p.state === dirState.state)
+        && words.every(w => [p.name, p.institution, p.city, p.state, p.stage, p.cabinet_role, ...(p.interests || [])].join(' ').toLowerCase().includes(w)));
+      $('#dir-n').textContent = `${shown.length} ${shown.length === 1 ? 'member' : 'members'}`;
+      $('#dir-list').innerHTML = shown.map(card).join('') || '<div class="card empty-state">Nobody matches. Try fewer words or another state.</div>';
+      $$('#dir-list img[data-photo]').forEach(i => { const u = photos[i.dataset.photo]; if (u) i.src = u; });
+    };
+    ['input', 'change'].forEach(e => ['#dir-q', '#dir-kind', '#dir-st'].forEach(s => $(s).addEventListener(e, draw)));
+    draw();
+    const paths = rows.map(r => r.avatar_path).filter(Boolean);
+    if (paths.length) D.photos(paths).then(m => { photos = m; if ($('#dir-list')) draw(); }).catch(e => console.warn(e));
     const f = $('#dir-me');
     if (f) f.addEventListener('submit', async e => {
       e.preventDefault();
-      try { await D.saveListing({ listed: $('#dir-listed').checked, city: $('#dir-city').value.trim() || null, state: $('#dir-state').value || null, interests: $('#dir-int').value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8) }); ctx.toast('Saved'); directory(); }
-      catch (err) { ctx.fail(err); }
+      try {
+        const int = $('#dir-int');
+        await D.saveListing({ show: $('#dir-listed').checked, city: $('#dir-city').value.trim() || null, state: $('#dir-state').value || null, interests: int ? int.value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8) : [] });
+        ctx.toast('Saved'); member = await ctx.me().catch(() => member); directory();
+      } catch (err) { ctx.fail(err); }
     });
   }
 
   // ================================================================= router
-  function page(tab, cur, html) { ctx.root.innerHTML = subnav(tab, cur) + html; window.scrollTo({ top: 0 }); }
+  function page(tab, cur, html) { ctx.root.innerHTML = frame(tab, cur, html); window.scrollTo({ top: 0 }); }
 
   async function view(c, tab, parts) {
     ctx = c;
@@ -1063,5 +1098,5 @@
     return map[tab + '/' + sub]();
   }
 
-  window.ROAR_EXTRAS = { view, handles, decorate, subnav: (c, tab, cur) => { if (!ctx) ctx = c; return subnav(tab, cur); } };
+  window.ROAR_EXTRAS = { view, handles, frame };
 })();

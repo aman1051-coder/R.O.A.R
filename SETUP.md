@@ -354,7 +354,7 @@ A members-only social space in the portal (`/portal/#community`) that brings tog
 ## Community groups and experts (schema PART 20)
 - **Interest groups** (console → Interest groups): 10 special interest groups are created by the schema. Each uses a Community topic for its feed. Add the leads' names. (State chapters were withdrawn in PART 23.)
 - **Ask an expert** (console → Ask an expert): create a session with opening and closing times. Members ask and vote while it is open; click "Questions" to enter the expert's answers. The person who asked is emailed when it's answered.
-- **Member directory:** members choose to be listed from the directory page; only listed members appear.
+- **Member directory** (schema PART 36): every approved member is listed automatically with name, photo, institution, city and State; never email or phone. Only approved members can open it. Members edit their entry or take themselves out on the directory page.
 
 ## Founders' Council tools (schema PART 20)
 - **Reports:** members by state, category and month; fees; Academy use; attendance; recordings; Community; mentorship; page views. Pick any date range.

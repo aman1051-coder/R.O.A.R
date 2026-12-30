@@ -1,9 +1,9 @@
 // ROAR Academy (members only): the study library, practice quiz and clinical teaching tools
 // brought over from the Beacon Oncology project (IDEAS/constraint-compass).
-//   #academy                       home: subjects, continue reading, tools
+//   #academy                       the notes index: search, subjects, continue reading, progress
 //   #academy/s/<subject>           chapters and notes of a subject
-//   #academy/n/<subject>/<slug>    a note: revision card, text, self-test, cautions, sources
-//   #academy/search                search titles, summaries, key terms and questions
+//   #academy/n/<subject>/<slug>    a note, on its own reading screen: contents, text, self-test, cautions, sources
+//   #academy/search                older link: the index with the search box ready
 //   #academy/quiz[/due]            practice questions (random, missed, new, or due for review)
 //   #academy/cards                 flashcards from the revision cards, on spaced repetition
 //   #academy/mock                  a timed mock theory paper, marked against the model answers
@@ -16,6 +16,8 @@
 // founders read everything; other signed-in accounts read index.json and preview/ (the first note of each chapter).
 (() => {
   'use strict';
+  let from = { href: '#academy' }, searchQ = '', focusSearch = false, keepSearch = false;   // the list a note was opened from; the search box
+  const trail = [];   // notes opened from links inside other notes, so Back returns to the note you were reading
   let ctx, uid, idx = null, idxAt = 0, full = null, fullFor = null;
   const cache = new Map();
   const esc = v => ctx.esc(v);
@@ -248,15 +250,10 @@
   const findNote = key => allNotes().find(n => n.key === key);
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const statusLabel = { read: 'Read', revise: 'Revise', known: 'Known' };
-  const nav = active => `<nav class="ac-nav" aria-label="Academy">
-      ${[['', 'Library'], ['quiz', 'Practice'], ['cards', 'Flashcards'], ['mock', 'Mock paper'], ['plan', 'Exam plan'], ['search', 'Search'], ['eqd2', 'EQD2 & gaps'], ['constraints', 'Dose constraints'], ['guidelines', 'Guidelines']]
-        .map(([k, l]) => `<a href="#academy${k ? '/' + k : ''}" class="${active === k ? 'on' : ''}"${active === k ? ' aria-current="page"' : ''}>${l}</a>`).join('')}
-    </nav>`;
   const page = (active, crumbs, body) => {
-    root().innerHTML = `<div class="ac">
-      <div class="dash-head"><div><span class="eyebrow">ROAR Academy${full ? '' : ' · free preview'}</span>${crumbs}</div></div>
-      ${full ? '' : `<div class="ac-preview-bar"><span>You're using the free preview: the first note of each chapter and its questions. Members get all ${idx ? idx.totals.notes : ''} notes, ${idx ? idx.totals.questions.toLocaleString('en-IN') : 'all'} questions, mock papers and the clinical tools.</span><a class="btn btn-primary small" href="#academy/members">See membership</a></div>`}
-      ${nav(active)}${body}</div>`;
+    root().innerHTML = window.ROAR_EXTRAS.frame('academy', active, `<div class="ac">
+      <div class="dash-head"><div>${/ac-back/.test(crumbs) ? '' : '<span class="eyebrow">ROAR Academy</span>'}${crumbs}</div></div>
+      ${body}</div>`);
   };
   const loading = active => page(active, '<h1>Academy</h1>', '<div class="card empty-state">Loading…</div>');
   const problem = (active, e) => page(active, '<h1>Academy</h1>', `<div class="panel glass"><h2>The Academy isn't available yet</h2><p style="margin:0">${esc(e.message || e)}</p></div>`);
@@ -355,14 +352,20 @@
     ctx = c;
     uid = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
     const [what, a, b] = route;
-    const active = ['search', 'quiz', 'cards', 'mock', 'plan', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
+    const active = ['quiz', 'cards', 'mock', 'plan', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
     if (fullFor !== uid) {
       full = null; fullFor = uid; idx = null; cache.clear(); Progress.s = null; Extra.act = null;
       try { const m = ctx.isFounder ? null : await ctx.me(); full = ctx.isFounder || !!(m && m.status === 'approved'); }
       catch (e) { full = false; }
     }
     if (what === 'eqd2') return eqd2();
-    loading(active);
+    const reading = what === 'n' && a && b;
+    if (reading) { if (!idx || !Progress.s || !Extra.act) reader('<div class="card empty-state">Loading…</div>'); }
+    else {
+      from = { href: '#academy' + (what && what !== 'search' ? '/' + route.join('/') : ''), key: what && what !== 'search' ? what : 'home' };
+      trail.length = 0;
+      if (!idx || !Progress.s || !Extra.act) loading(active);
+    }
     try {
       // A tab left open looks for new notes when the library is opened again after 10 minutes
       if (idx && (!what || what === 's') && Date.now() - idxAt > 6e5) {
@@ -381,7 +384,7 @@
     if (!full && ['constraints', 'guidelines', 'mock'].includes(what)) return members(what);
     if (what === 's' && a) return subject(a);
     if (what === 'n' && a && b) return note(`${a}/${b}`);
-    if (what === 'search') return search();
+    if (what === 'search') { history.replaceState(history.state, '', '#academy'); focusSearch = true; }
     if (what === 'quiz') return quiz(a);
     if (what === 'cards') return cards();
     if (what === 'mock') return mock();
@@ -402,21 +405,16 @@
     const goal = Extra.prefs.daily_goal || 10, todayN = (Extra.act[today()] || {}).answers || 0, streak = Extra.streak();
     const saved = Object.keys(Extra.saved).map(findNote).filter(Boolean);
     const exam = Extra.prefs.exam_date ? Math.ceil((Date.parse(Extra.prefs.exam_date) - Date.parse(today())) / 864e5) : null;
+    if (!ctx.trail.back && !keepSearch) searchQ = '';   // a fresh visit starts with an empty box; going back keeps the results
+    keepSearch = false;
     page('', `<h1>Study library</h1>`, `
-      <div class="ac-today panel glass">
-        <div><span class="ac-k">Streak</span><b>${streak} ${streak === 1 ? 'day' : 'days'}</b><span class="ac-s">${Extra.active(today()) ? 'Studied today' : streak ? 'Study today to keep it going' : 'Answer a question to start one'}</span></div>
-        <div><span class="ac-k">Today</span><b>${todayN} / ${goal}</b><span class="ac-bar" aria-label="${pct(todayN, goal)}% of today's goal"><i style="width:${Math.min(100, pct(todayN, goal))}%"></i></span><span class="ac-s">questions toward your daily goal</span></div>
-        <div><span class="ac-k">Due for review</span><b>${due}</b>${due ? '<a class="btn btn-primary small" href="#academy/quiz/due">Review now</a>' : '<span class="ac-s">Questions come back on a schedule as you answer them</span>'}</div>
-        <div><span class="ac-k">${exam !== null && exam >= 0 ? esc(Extra.prefs.exam_name || 'Exam') : 'Exam plan'}</span><b>${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'}` : '—'}</b><a class="ac-s" href="#academy/plan">${exam !== null && exam >= 0 ? 'See your plan →' : 'Set your exam date →'}</a></div>
-      </div>
-      <p class="lead ac-lead">${t.notes} in-depth teaching notes in radiobiology, radiophysics, clinical radiation oncology, chemotherapy, cancer biology and biostatistics, with ${t.questions.toLocaleString('en-IN')} self-test questions, ${t.constraints} cited dose constraints and site-wise guidelines.</p>
-      <div class="hub-tiles">
-        <div class="hub-tile glass static"><span class="hub-tile-l">Your progress</span><b>${done} / ${notes.length}</b><span class="hub-tile-s">notes read (${pct(done, notes.length)}%)</span></div>
-        <a class="hub-tile glass" href="#academy/quiz"><span class="hub-tile-l">Practice</span><b>${right + wrong ? pct(right, right + wrong) + '%' : 'Start'}</b><span class="hub-tile-s">${right + wrong ? `${right + wrong} answers · ${right} right` : 'Random questions from any subject'}</span><span class="hub-tile-cta">Practice quiz →</span></a>
-        <a class="hub-tile glass" href="#academy/search"><span class="hub-tile-l">To revise</span><b>${revise.length}</b><span class="hub-tile-s">notes you marked to revise</span><span class="hub-tile-cta">Search →</span></a>
-        ${lastNote ? `<a class="hub-tile glass" href="#academy/n/${esc(lastNote.key)}"><span class="hub-tile-l">Continue</span><b class="ac-tile-title">${esc(lastNote.title)}</b><span class="hub-tile-s">${esc(lastNote.subjectTitle)}</span><span class="hub-tile-cta">Carry on reading →</span></a>`
-          : `<a class="hub-tile glass" href="#academy/eqd2"><span class="hub-tile-l">Tools</span><b>EQD2</b><span class="hub-tile-s">BED, iso-effective schedules, gap correction</span><span class="hub-tile-cta">Open →</span></a>`}
-      </div>
+      <form class="ac-search" role="search" id="ac-sform">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <input type="search" id="ac-q" placeholder="Search all notes and questions" aria-label="Search the notes and questions" value="${esc(searchQ)}" autocomplete="off">
+      </form>
+      <div id="ac-results" aria-live="polite" hidden></div>
+      <div id="ac-index">
+      ${lastNote ? `<a class="ac-continue glass" href="#academy/n/${esc(lastNote.key)}"><span><small>Continue reading</small><b>${esc(lastNote.title)}</b><small>${esc(lastNote.subjectTitle)} · ${esc(lastNote.chapterTitle)}</small></span><span class="ac-go" aria-hidden="true">${CHEV}</span></a>` : ''}
       <div class="ac-subjects">${idx.subjects.map(s => {
         const ns = s.chapters.flatMap(c => c.notes), d = ns.filter(n => Progress.s[n.key]).length, planned = s.chapters.reduce((k, c) => k + c.planned.length, 0);
         return `<a class="ac-subject glass" href="#academy/s/${esc(s.key)}">
@@ -424,23 +422,36 @@
           <span class="ac-subject-m">${ns.length} notes · ${s.chapters.filter(c => c.notes.length).length} chapters${planned ? ` · ${planned} planned` : ''}</span>
           <span class="ac-bar" aria-label="${pct(d, ns.length)}% read"><i style="width:${pct(d, ns.length)}%"></i></span></a>`;
       }).join('')}</div>
-      ${saved.length ? `<div class="panel glass"><h2>Saved notes</h2>${saved.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${Extra.saved[n.key].memo ? esc(Extra.saved[n.key].memo.slice(0, 120)) : esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
+      <h2 class="ac-h">Your study</h2>
+      <div class="ac-today panel glass">
+        <div><span class="ac-k">Notes read</span><b>${done} / ${notes.length}</b><span class="ac-bar" aria-label="${pct(done, notes.length)}% read"><i style="width:${pct(done, notes.length)}%"></i></span><span class="ac-s">${revise.length ? `${revise.length} marked to revise` : 'Mark a note when you finish it'}</span></div>
+        <div><span class="ac-k">Questions today</span><b>${todayN} / ${goal}</b><span class="ac-bar" aria-label="${pct(todayN, goal)}% of today's goal"><i style="width:${Math.min(100, pct(todayN, goal))}%"></i></span><a class="ac-s" href="#academy/quiz">${right + wrong ? `${pct(right, right + wrong)}% right so far · Practise` : 'Start practising'}</a></div>
+        <div><span class="ac-k">Due for review</span><b>${due}</b>${due ? '<a class="btn btn-primary small" href="#academy/quiz/due">Review now</a>' : '<span class="ac-s">Questions come back on a schedule as you answer them</span>'}</div>
+        <div><span class="ac-k">${exam !== null && exam >= 0 ? esc(Extra.prefs.exam_name || 'Exam') : 'Streak'}</span><b>${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'}` : `${streak} ${streak === 1 ? 'day' : 'days'}`}</b><a class="ac-s" href="#academy/plan">${exam !== null && exam >= 0 ? `${streak}-day streak · See your plan` : 'Set your exam date'}</a></div>
+      </div>
+      ${saved.length || revise.length ? `<div class="ac-lists">
+        ${revise.length ? `<div class="panel glass"><h2>Marked to revise</h2>${revise.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
+        ${saved.length ? `<div class="panel glass"><h2>Saved notes</h2>${saved.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${Extra.saved[n.key].memo ? esc(Extra.saved[n.key].memo.slice(0, 120)) : esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
+      </div>` : ''}
       ${heatmap()}
-      ${revise.length ? `<div class="panel glass"><h2>Marked to revise</h2>${revise.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
-      <p class="ac-disclaimer">${DISCLAIMER} Content from the Beacon Oncology study library, updated ${esc(idx.generated)}.</p>`);
+      <p class="ac-disclaimer">${DISCLAIMER} Library updated ${esc(idx.generated)}.</p>
+      </div>`);
+    return wireSearch();
   }
 
   // ---------------------------------------------------------------- subject
   function subject(key) {
     const s = idx.subjects.find(x => x.key === key);
     if (!s) return home();
-    page('', `<p class="ac-crumb"><a href="#academy">Library</a></p><h1>${esc(s.title)}</h1>`, `
+    const last = lastRead.get();
+    from.label = s.title;
+    page('', `<a class="ac-back" href="#academy">${BACK}Study library</a><h1>${esc(s.title)}</h1>`, `
       <p class="lead ac-lead">${esc(s.blurb)}</p>
       ${s.chapters.filter(c => c.notes.length || c.planned.length).map((c, i) => `<section class="panel glass ac-chapter">
         <div class="ac-ch-head"><span class="ac-ch-n">${String(i + 1).padStart(2, '0')}</span><div><h2>${esc(c.title)}</h2>${c.blurb ? `<p>${esc(c.blurb)}</p>` : ''}</div></div>
         ${c.notes.map(n => !full && !n.p ? `<a class="ac-note locked" href="#academy/members"><span class="ac-lock" aria-hidden="true">${LOCK}</span><span><b>${esc(n.title)}</b><span class="ac-sum">${esc(n.summary)}</span></span><span class="ac-meta"><small>Members</small></span></a>` : `<a class="ac-note" href="#academy/n/${esc(n.key)}">
             <span class="ac-dot ${esc(Progress.s[n.key] || '')}" aria-hidden="true"></span>
-            <span><b>${esc(n.title)}</b><span class="ac-sum">${esc(n.summary)}</span></span>
+            <span><b>${esc(n.title)}${last && last.key === n.key ? ' <span class="ac-lastread">Last read</span>' : ''}</b><span class="ac-sum">${esc(n.summary)}</span></span>
             <span class="ac-meta">${Progress.s[n.key] ? `<span class="pill ${esc(Progress.s[n.key])}">${statusLabel[Progress.s[n.key]]}</span>` : ''}${n.nq ? `<small>${n.nq} Q</small>` : ''}</span></a>`).join('')}
         ${c.planned.map(p => `<div class="ac-note planned"><span class="ac-dot" aria-hidden="true"></span><span><b>${esc(p.title)}</b><span class="ac-sum">Planned: being written</span></span></div>`).join('')}
       </section>`).join('')}`);
@@ -479,11 +490,44 @@
     });
   }
 
+  // The reading screen. The site's header scrolls away here, so the only bar on screen is the reader's own.
+  const SIZES = ['s', 'm', 'l'];
+  function reader(html) { root().innerHTML = `<div class="rd" data-size="${esc(localStorage.getItem('roar-read-size') || 'm')}">${html}</div>`; }
+  function wireReader(key, title) {
+    const box = root().querySelector('.rd'), art = box.querySelector('.rd-art'), bar = box.querySelector('.rd-bar'), prog = box.querySelector('.rd-prog'), h1 = art.querySelector('h1');
+    const drawer = $('#rd-drawer');
+    box.querySelector('[data-back]').addEventListener('click', e => { e.preventDefault(); keepSearch = true; ctx.trail.go(e.currentTarget.getAttribute('href')); });
+    $('#rd-size').addEventListener('click', () => {
+      const s = SIZES[(SIZES.indexOf(box.dataset.size) + 1) % SIZES.length];
+      box.dataset.size = s; try { localStorage.setItem('roar-read-size', s); } catch (e) { }
+      ctx.toast({ s: 'Small text', m: 'Normal text', l: 'Large text' }[s]);
+    });
+    $('#rd-open').addEventListener('click', () => drawer.showModal());
+    drawer.addEventListener('click', e => { if (e.target === drawer || e.target.closest('[data-close], a')) drawer.close(); });
+    // a link to another note inside this one: remember it, so Back there returns here
+    box.querySelectorAll('.ac-body a[href^="#academy/n/"], .ac-card a[href^="#academy/n/"], .ac-selftest a[href^="#academy/n/"], a[data-link]').forEach(a => a.addEventListener('click', () => trail.push({ key, title, to: a.getAttribute('href').slice('#academy/n/'.length) })));
+    const on = box.querySelector('.rd-left .on'), left = box.querySelector('.rd-left');
+    if (on && left.scrollHeight > left.clientHeight) left.scrollTop = on.offsetTop - left.clientHeight / 3;
+    const heads = [...art.querySelectorAll('.ac-body h3[id], #ac-self-test')], links = [...box.querySelectorAll('.rd-right [data-jump]')];
+    let tick = false;
+    const draw = () => {
+      tick = false;
+      if (!box.isConnected) return removeEventListener('scroll', onScroll);
+      const r = art.getBoundingClientRect(), len = r.height - innerHeight * .8;
+      prog.style.transform = `scaleX(${Math.min(1, Math.max(0, len > 0 ? -r.top / len : 1))})`;
+      bar.classList.toggle('titled', h1.getBoundingClientRect().bottom < 56);
+      let cur = null; heads.forEach(h => { if (h.getBoundingClientRect().top < 140) cur = h.id; });
+      links.forEach(a => a.classList.toggle('on', a.dataset.jump === cur));
+    };
+    const onScroll = () => { if (!tick) { tick = true; requestAnimationFrame(draw); } };
+    addEventListener('scroll', onScroll, { passive: true }); draw();
+  }
+
   async function note(key) {
     const meta = findNote(key);
     if (!meta) return home();
     if (!full && !meta.p) return members('note');
-    loading('');
+    if (!cache.has(meta.file)) reader('<div class="card empty-state">Loading…</div>');
     let n;
     try { n = (await get(meta.file)).notes.find(x => x.key === key); } catch (e) { return problem('', e); }
     if (!n) return home();
@@ -492,41 +536,71 @@
     const st = Progress.s[key];
     const siblings = allNotes().filter(x => x.subject === meta.subject);
     const pos = siblings.findIndex(x => x.key === key), prev = siblings[pos - 1], next = siblings[pos + 1];
-    page('', `<p class="ac-crumb"><a href="#academy">Library</a> › <a href="#academy/s/${esc(meta.subject)}">${esc(meta.subjectTitle)}</a> › ${esc(meta.chapterTitle)}</p><h1 class="ac-title">${esc(n.title)}</h1>`, `
-      <div class="ac-reader">
-        <article class="ac-article panel glass">
+    // Where Back goes: the note this one was opened from by a link, or else the list it was opened from
+    while (trail.length && trail[trail.length - 1].to !== key) trail.pop();
+    const src = trail[trail.length - 1];
+    if (!from.key || (from.key === 's' && from.href !== '#academy/s/' + meta.subject)) from = { href: '#academy/s/' + meta.subject, key: 's', label: meta.subjectTitle };
+    const back = src ? { href: '#academy/n/' + src.key, label: src.title }
+      : { href: from.href, label: from.label || (searchQ && from.key === 'home' ? 'Search results' : { quiz: 'Practice questions', cards: 'Flashcards', mock: 'Mock paper', plan: 'Exam plan', guidelines: 'Guidelines', constraints: 'Dose constraints' }[from.key] || 'Study library') };
+    const mins = Math.max(1, Math.round(n.body.split(/\s+/).length / 190));
+    const status = `<div class="ac-status" role="group" aria-label="Mark this note">${['read', 'revise', 'known'].map(s => `<button type="button" data-st="${s}" class="${st === s ? 'on' : ''}" aria-pressed="${st === s}">${statusLabel[s]}</button>`).join('')}</div>`;
+    const chapters = idx.subjects.find(s => s.key === meta.subject).chapters.filter(c => c.notes.length);
+    const tocHtml = toc.length ? `<div class="rd-toc"><h2>On this page</h2>${toc.map(t => `<a href="#" data-jump="ac-${esc(t.id)}">${inline(t.text).replace(/<\/?a[^>]*>/g, '')}</a>`).join('')}${n.questions.length ? '<a href="#" data-jump="ac-self-test">Self-test</a>' : ''}</div>` : '';
+    const treeHtml = `<div class="rd-tree"><h2><a href="#academy/s/${esc(meta.subject)}">${esc(meta.subjectTitle)}</a></h2>${chapters.map(c => `<details${c.key === meta.chapter ? ' open' : ''}><summary>${esc(c.title)}</summary>${c.notes.map(x => `<a href="#academy/n/${esc(x.key)}"${x.key === key ? ' class="on" aria-current="page"' : ''}><i class="ac-dot ${esc(Progress.s[x.key] || '')}" aria-hidden="true"></i>${esc(x.title)}</a>`).join('')}</details>`).join('')}</div>`;
+    const step = (x, dir) => x ? `<a class="rd-ic" href="#academy/n/${esc(x.key)}" aria-label="${dir} note: ${esc(x.title)}" title="${dir}: ${esc(x.title)}">${dir === 'Next' ? CHEV : BACK}</a>` : `<span class="rd-ic off" aria-hidden="true">${dir === 'Next' ? CHEV : BACK}</span>`;
+    reader(`
+      <div class="rd-bar">
+        <a class="rd-back" href="${esc(back.href)}" data-back>${BACK}<span>${esc(back.label)}</span></a>
+        <b class="rd-now" aria-hidden="true">${esc(n.title)}</b>
+        <div class="rd-tools">
+          <button type="button" class="rd-ic rd-menu" id="rd-open" aria-label="Contents" title="Contents">${LIST}</button>
+          <button type="button" class="rd-ic" id="rd-size" aria-label="Text size" title="Text size"><span aria-hidden="true">A<small>A</small></span></button>
+          <button type="button" class="rd-ic" id="ac-save" aria-pressed="false" aria-label="Save this note" title="Save this note">${SAVE}</button>
+          <span class="rd-pos">${pos + 1} of ${siblings.length}</span>${step(prev, 'Previous')}${step(next, 'Next')}
+        </div>
+        <i class="rd-prog" aria-hidden="true"></i>
+      </div>
+      <div class="rd-grid">
+        <nav class="rd-left" aria-label="Notes in ${esc(meta.subjectTitle)}">${treeHtml}</nav>
+        <article class="rd-art">
+          <p class="rd-kick">${esc(meta.chapterTitle)}</p>
+          <h1>${esc(n.title)}</h1>
+          <p class="rd-meta">${mins} min read${n.questions.length ? ` · ${n.questions.length} self-test ${n.questions.length === 1 ? 'question' : 'questions'}` : ''}</p>
           <p class="ac-summary">${esc(n.summary)}</p>
-          ${n.key_points.length ? `<div class="ac-card"><h2>Revision card</h2><ul>${n.key_points.map(k => `<li>${inline(k)}</li>`).join('')}</ul></div>` : ''}
+          ${n.key_points.length ? `<section class="ac-card"><h2>Key points</h2><ul>${n.key_points.map(k => `<li>${inline(k)}</li>`).join('')}</ul></section>` : ''}
           <div class="ac-body">${html}</div>
-          ${n.questions.length ? `<section class="ac-selftest"><h2 id="ac-self-test">Self-test</h2>${n.questions.map((q, i) => `<details class="ac-q"><summary><span class="ac-qn">Q${i + 1}</span>${inline(q.q)}</summary><div class="ac-a">${md(q.a).html}</div></details>`).join('')}</section>` : ''}
+          ${n.questions.length ? `<section class="ac-selftest"><h2 id="ac-self-test">Self-test</h2>${n.questions.map((q, i) => `<details class="ac-q"><summary><span class="ac-qn">Q${i + 1}</span><span>${inline(q.q)}</span></summary><div class="ac-a">${md(q.a).html}</div></details>`).join('')}</section>` : ''}
           ${n.cautions.length ? `<section class="ac-cautions"><h2>Cautions</h2><ul>${n.cautions.map(c => `<li>${inline(c)}</li>`).join('')}</ul></section>` : ''}
-          ${n.sources.length ? `<section class="ac-sources"><h2>Sources</h2><ul>${n.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></section>` : ''}
+          ${n.sources.length ? `<details class="ac-sources"><summary>Sources (${n.sources.length})</summary><ul>${n.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
+          <div class="rd-end">
+            <div><b>How well do you know this note?</b>${status}</div>
+            ${n.questions.length ? `<a class="btn btn-glass small" href="#academy/quiz" data-quiz-note="${esc(key)}">Quiz me on this note</a>` : ''}
+          </div>
+          <nav class="rd-next" aria-label="More notes">
+            ${prev ? `<a href="#academy/n/${esc(prev.key)}"><small>Previous</small><b>${esc(prev.title)}</b></a>` : ''}
+            ${next ? `<a class="fwd" href="#academy/n/${esc(next.key)}"><small>Next</small><b>${esc(next.title)}</b></a>` : ''}
+          </nav>
           <p class="ac-disclaimer">${DISCLAIMER}</p>
-          <div class="ac-prevnext">${prev ? `<a href="#academy/n/${esc(prev.key)}">← ${esc(prev.title)}</a>` : '<span></span>'}${next ? `<a href="#academy/n/${esc(next.key)}">${esc(next.title)} →</a>` : ''}</div>
         </article>
-        <aside class="ac-side">
-          <div class="panel glass"><h2>Your progress</h2>
-            <div class="ac-status" role="group" aria-label="Mark this note">${['read', 'revise', 'known'].map(s => `<button type="button" data-st="${s}" class="${st === s ? 'on' : ''}" aria-pressed="${st === s}">${statusLabel[s]}</button>`).join('')}</div>
-            ${n.questions.length ? `<a class="btn btn-glass small" href="#academy/quiz" data-quiz-note="${esc(key)}" style="margin-top:12px">Quiz me on this note</a>` : ''}
-          </div>
-          <div class="panel glass"><h2>Your notes</h2>
-            <button type="button" class="btn btn-glass small" id="ac-save" aria-pressed="${!!Extra.saved[key]}">${Extra.saved[key] ? 'Saved ✓' : 'Save this note'}</button>
-            <label for="ac-memo" class="ac-memo-l">Private memo (only you see it)</label>
-            <textarea id="ac-memo" rows="4" maxlength="4000" placeholder="Mnemonics, your unit's practice, exam tips…">${esc((Extra.saved[key] || {}).memo || '')}</textarea>
-            <span class="ac-s" id="ac-memo-st"></span>
-          </div>
-          ${toc.length ? `<div class="panel glass ac-toc"><h2>On this page</h2>${toc.map(t => `<a href="#" data-jump="ac-${esc(t.id)}">${inline(t.text)}</a>`).join('')}${n.questions.length ? '<a href="#" data-jump="ac-self-test">Self-test</a>' : ''}</div>` : ''}
-          ${n.related.length ? `<div class="panel glass"><h2>Related</h2>${n.related.map(r => { const x = findNote(r); return x ? `<a class="ac-row" href="#academy/n/${esc(x.key)}"><b>${esc(x.title)}</b><span>${esc(x.subjectTitle)}</span></a>` : ''; }).join('')}</div>` : ''}
+        <aside class="rd-right">
+          ${tocHtml}
+          <div class="rd-box"><h2><label for="ac-memo">Your notes</label></h2>
+            <textarea id="ac-memo" rows="4" maxlength="4000" placeholder="Mnemonics, exam tips…">${esc((Extra.saved[key] || {}).memo || '')}</textarea>
+            <span class="ac-s" id="ac-memo-st">Only you can see this.</span></div>
+          ${n.related.length ? `<div class="rd-box"><h2>Related</h2>${n.related.map(r => { const x = findNote(r); return x ? `<a href="#academy/n/${esc(x.key)}" data-link>${esc(x.title)}</a>` : ''; }).join('')}</div>` : ''}
         </aside>
-      </div>`);
+      </div>
+      <dialog class="rd-drawer" id="rd-drawer" aria-label="Contents"><div class="rd-dhead"><b>Contents</b><button type="button" class="rd-ic" data-close aria-label="Close">✕</button></div>${tocHtml}${treeHtml}</dialog>`);
+    wireReader(key, n.title);
     root().querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', async () => {
       const s = b.dataset.st === Progress.s[key] ? null : b.dataset.st;
       try { await Progress.mark(key, s); root().querySelectorAll('[data-st]').forEach(x => { const on = x.dataset.st === s; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); ctx.toast(s ? `Marked ${statusLabel[s].toLowerCase()}` : 'Mark removed'); }
       catch (e) { ctx.fail(e); }
     }));
-    root().querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById(a.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    root().querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById(a.dataset.jump); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }));
     const saveBtn = $('#ac-save'), memo = $('#ac-memo'), memoSt = $('#ac-memo-st');
-    const drawSave = () => { const on = !!Extra.saved[key]; saveBtn.textContent = on ? 'Saved ✓' : 'Save this note'; saveBtn.setAttribute('aria-pressed', on); };
+    const drawSave = () => { const on = !!Extra.saved[key]; const l = on ? 'Saved. Remove from saved notes' : 'Save this note'; saveBtn.setAttribute('aria-pressed', on); saveBtn.setAttribute('aria-label', l); saveBtn.title = l; };
+    drawSave();
     saveBtn.addEventListener('click', async () => {
       try { await Extra.save(key, Extra.saved[key] ? null : memo.value.trim()); if (!Extra.saved[key]) memo.value = ''; drawSave(); ctx.toast(Extra.saved[key] ? 'Saved to your library' : 'Removed from saved notes'); }
       catch (e) { ctx.fail(e); }
@@ -539,28 +613,26 @@
     const qn = root().querySelector('[data-quiz-note]');
     if (qn) qn.addEventListener('click', () => { quizState.only = key; });
     showFigures(root().querySelector('.ac-body'));
-    window.scrollTo({ top: 0 });
   }
 
   // ---------------------------------------------------------------- search
-  let searchQ = '';
-  function search() {
-    page('search', '<h1>Search the library</h1>', `
-      <form class="ac-search" role="search" id="ac-sform"><input type="search" id="ac-q" placeholder="e.g. oxygen enhancement ratio, Stupp, hazard ratio, cord tolerance" aria-label="Search the library" value="${esc(searchQ)}" autocomplete="off"></form>
-      <div id="ac-results" aria-live="polite"></div>`);
+  function wireSearch() {
     const input = $('#ac-q');
     let t;
     const run = async () => {
       searchQ = input.value.trim();
       const box = $('#ac-results');
       const terms = searchQ.toLowerCase().split(/\s+/).filter(w => w.length > 1);
-      if (!terms.length) { box.innerHTML = '<p class="muted">Search note titles, summaries, key terms and self-test questions.</p>'; return; }
+      box.hidden = !terms.length; $('#ac-index').hidden = !!terms.length;
+      if (!terms.length) { box.innerHTML = ''; return; }
       const score = (text, w) => { const s = String(text || '').toLowerCase(); return terms.reduce((n, term) => n + (s.includes(term) ? w : 0), 0); };
       const notes = allNotes().map(n => ({ n, s: score(n.title, 6) + score(n.aliases.join(' '), 4) + score(n.summary, 2) }))
         .filter(x => terms.every(term => (x.n.title + ' ' + x.n.aliases.join(' ') + ' ' + x.n.summary).toLowerCase().includes(term)) || x.s >= 6 * terms.length)
         .sort((a, b) => b.s - a.s).slice(0, 30);
       let qs = [];
+      const asked = searchQ;
       try { const all = await get('quiz.json'); qs = all.filter(q => terms.every(term => (q.q + ' ' + q.a).toLowerCase().includes(term))).slice(0, 12); } catch (e) { }
+      if (searchQ !== asked || !box.isConnected) return;   // typed on while the questions were loading
       const hl = s => esc(s).replace(new RegExp('(' + terms.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi'), '<mark>$1</mark>');
       box.innerHTML = `${notes.length ? `<div class="panel glass"><h2>Notes (${notes.length})</h2>${notes.map(({ n }) => `<a class="ac-note" href="#academy/n/${esc(n.key)}"><span class="ac-dot ${esc(Progress.s[n.key] || '')}" aria-hidden="true"></span><span><b>${hl(n.title)}</b><span class="ac-sum">${hl(n.summary)}</span></span><span class="ac-meta"><small>${esc(n.subjectTitle)}</small></span></a>`).join('')}</div>` : ''}
         ${qs.length ? `<div class="panel glass"><h2>Self-test questions (${qs.length})</h2>${qs.map(q => `<details class="ac-q"><summary>${hl(q.q)}</summary><div class="ac-a">${md(q.a).html}<p><a href="#academy/n/${esc(q.note)}">From: ${esc(q.title)} →</a></p></div></details>`).join('')}</div>` : ''}
@@ -568,7 +640,8 @@
     };
     input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
     $('#ac-sform').addEventListener('submit', e => { e.preventDefault(); run(); });
-    input.focus(); run();
+    if (focusSearch) { focusSearch = false; input.focus(); }
+    return run();
   }
 
   // ---------------------------------------------------------------- practice quiz
@@ -646,6 +719,10 @@
   }
 
   // ---------------------------------------------------------------- activity calendar (last 16 weeks)
+  const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  const BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  const LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h16"/></svg>';
+  const SAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4.5L6 20z"/></svg>';
   const LOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   function heatmap() {
     const end = today(), dow = (new Date(end + 'T00:00:00Z').getUTCDay() + 6) % 7;   // Monday = 0
@@ -909,7 +986,7 @@
         <div class="ac-subjects">${gs.map(x => `<a class="ac-subject glass" href="#academy/guidelines/${esc(x.site)}"><span class="ac-subject-t">${esc(x.site_label)}</span><span class="ac-subject-b">${esc(String(x.intro).slice(0, 160))}${String(x.intro).length > 160 ? '…' : ''}</span><span class="ac-subject-m">${x.sections.length} sections</span></a>`).join('')}</div>`);
       return;
     }
-    page('guidelines', `<p class="ac-crumb"><a href="#academy/guidelines">Guidelines</a></p><h1>${esc(g.site_label)}</h1>`, `
+    page('guidelines', `<a class="ac-back" href="#academy/guidelines">${BACK}All sites</a><h1>${esc(g.site_label)}</h1>`, `
       <div class="ac-reader">
         <article class="ac-article panel glass">
           ${g.intro ? `<p class="ac-summary">${inline(g.intro)}</p>` : ''}

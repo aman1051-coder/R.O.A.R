@@ -25,7 +25,7 @@
   function paint() {
     const n = last.notifs + last.chats + last.requests;
     document.title = (n ? `(${n > 99 ? '99+' : n}) ` : '') + baseTitle;
-    document.querySelectorAll('#portal-tabs a[href="#community"]').forEach(a => {
+    document.querySelectorAll('.site-header [data-nav="community"]').forEach(a => {
       let b = a.querySelector('.tab-badge');
       if (!n) { if (b) b.remove(); a.removeAttribute('aria-label'); return; }
       if (!b) { b = document.createElement('b'); b.className = 'tab-badge'; a.appendChild(b); }
@@ -33,6 +33,7 @@
       a.setAttribute('aria-label', `Community, ${n} new`);
     });
   }
+  document.addEventListener('roar:nav', paint);   // the menu was redrawn
   async function refresh() {
     if (!ctx || !window.ROAR_COMMUNITY || !window.ROAR_COMMUNITY.unread) return;
     try {

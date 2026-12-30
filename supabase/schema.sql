@@ -5490,3 +5490,48 @@ do $$ begin
   end if;
 exception when others then raise notice 'Could not schedule session reminders: %', sqlerrm;
 end $$;
+
+-- =====================================================================
+-- PART 36: Member directory filled automatically (2026-12-30)
+-- Every approved member is in the directory from the day of approval (applicants are not). It used to be opt-in from the
+-- Community profile (profiles.listed, no longer used). A member can take themselves out, or change what it says.
+-- Shown: name, photo, kind of member, stage, institution, city, state, interests. Never the email address or phone numbers.
+-- Safe to run again.
+-- =====================================================================
+alter table public.members add column if not exists directory_hidden boolean not null default false;
+
+create or replace function public.member_directory()
+returns table (id uuid, name text, kind text, founder_id text, cabinet_role text, category text, stage text, institution text,
+  city text, state text, interests text[], username text, avatar_path text, is_me boolean)
+language sql stable security definer set search_path = public as $$
+  select m.id, coalesce(f.name, m.full_name),
+    case when f.email is not null then 'founder' when m.plan = 'mentor' then 'mentor' when m.plan = 'founding' then 'founding' else 'member' end,
+    f.founder_id, f.cabinet_role, m.category, nullif(trim(p.stage), ''),
+    coalesce(nullif(trim(p.institution), ''), nullif(trim(m.institution), '')),
+    coalesce(nullif(trim(p.city), ''), nullif(trim(m.city), '')),
+    coalesce(nullif(trim(p.state), ''), nullif(trim(m.state), '')),
+    coalesce(p.interests, '{}'), p.username, coalesce(p.avatar_path, f.photo_path), m.user_id = auth.uid()
+  from public.members m
+  left join auth.users u on u.id = m.user_id
+  left join public.founders f on f.email = lower(u.email)
+  left join public.profiles p on p.id = m.user_id
+  where public.can_learn() and m.status = 'approved' and not m.directory_hidden
+  order by lower(regexp_replace(coalesce(f.name, m.full_name), '^dr\.?\s+', '', 'i'))
+$$;
+revoke execute on function public.member_directory() from public, anon;
+grant execute on function public.member_directory() to authenticated;
+
+-- A member changes their own entry (city and state are kept in both places, so the profile and the directory agree)
+create or replace function public.save_directory_entry(p_show boolean, p_city text, p_state text, p_interests text[])
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_learn() then raise exception 'Members only'; end if;
+  if cardinality(coalesce(p_interests, '{}')) > 8 then raise exception 'Up to 8 interests, please'; end if;
+  update public.members set directory_hidden = not coalesce(p_show, true), city = left(nullif(trim(p_city), ''), 80), state = left(nullif(trim(p_state), ''), 60)
+    where user_id = auth.uid();
+  if not found then raise exception 'No membership is linked to this account.'; end if;
+  update public.profiles set city = left(nullif(trim(p_city), ''), 80), state = left(nullif(trim(p_state), ''), 60), interests = coalesce(p_interests, '{}'), updated_at = now()
+    where id = auth.uid();
+end $$;
+revoke execute on function public.save_directory_entry(boolean, text, text, text[]) from public, anon;
+grant execute on function public.save_directory_entry(boolean, text, text, text[]) to authenticated;

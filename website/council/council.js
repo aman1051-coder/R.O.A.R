@@ -814,7 +814,7 @@
           const ts = tasks.filter(t => t.phase === k).sort((a, b) => order[a.status] - order[b.status] || a.sort - b.sort);
           const d = ts.filter(t => t.status === 'done').length;
           return `<div class="col glass"><div class="col-head"><h2>${label}</h2><span>${d}/${ts.length}</span></div>
-            <div class="progress" style="margin:0 4px 14px"><i style="width:${ts.length ? d / ts.length * 100 : 0}%"></i></div>
+            <div class="progress" style="margin:0 0 14px"><i style="width:${ts.length ? d / ts.length * 100 : 0}%"></i></div>
             ${ts.map(t => `<div class="task ${t.status}" data-id="${esc(t.id)}">
               <button class="task-check" aria-label="Change status (now ${t.status})"></button>
               <div><div class="task-title">${esc(t.title)}</div>

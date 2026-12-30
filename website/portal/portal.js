@@ -264,23 +264,46 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   const TABS = [['home', 'Home'], ['academy', 'Academy'], ['membership', 'Membership'], ['community', 'Community'], ['learning', 'Learning'], ['careers', 'Careers'],
     ['mentorship', 'Mentorship'], ['welfare', 'Welfare'], ['settings', 'Settings']];
   const ALIAS = { education: 'learning', '': 'home' };   // older links
-  const tabsEl = document.getElementById('portal-tabs');
   const route = () => location.hash.replace('#', '').split('/');
   const currentTab = () => { let t = route()[0]; t = ALIAS[t] !== undefined ? ALIAS[t] : t; return TABS.some(x => x[0] === t) ? t : 'home'; };
   const FOUNDER_DOMAIN = '@' + (cfg.founderLoginDomain || 'founders.roar.invalid');
   const shownName = s => s.email.endsWith(FOUNDER_DOMAIN) ? s.email.slice(0, -FOUNDER_DOMAIN.length) : s.email;
-  function drawTabs() {
-    if (!sess || !full) { tabsEl.hidden = true; return; }   // applicants see only their application
-    tabsEl.hidden = false;
-    const t = currentTab();
-    // Sign out and the Founders' console are in the account menu at the top right of every page
-    tabsEl.innerHTML = `<div class="wrap area-bar">
-      <nav class="area-tabs" aria-label="My ROAR">${TABS.map(([k, l]) => `<a href="#${k}"${k === t ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
-    </div>`;
-    const strip = tabsEl.querySelector('.area-tabs'), on = strip && strip.querySelector('.on');   // keep the current tab in view on phones
-    if (on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+  // Back and forward: remember how far down each page was, so going back returns to the same place (not to the top).
+  // Every page opened gets a number in the browser's history; opened again with that number, it was reached by going back.
+  const Trail = {
+    list: [], at: -1, back: false,
+    load() { try { const s = JSON.parse(sessionStorage.getItem('roar-trail') || 'null'); if (s) Object.assign(this, s); } catch (e) { } },
+    save() { try { sessionStorage.setItem('roar-trail', JSON.stringify({ list: this.list, at: this.at })); } catch (e) { } },
+    stamp() {
+      const n = history.state && history.state.roar;
+      if (Number.isInteger(n) && this.list[n] && this.list[n].h === (location.hash || '#home')) { this.back = n !== this.at || !this.started; this.at = n; }   // a reload counts as going back: same place
+      else { this.back = false; this.at++; this.list.length = this.at; }
+      this.list[this.at] = { ...(this.back ? this.list[this.at] : {}), h: location.hash || '#home' };
+      this.started = true;
+      history.replaceState({ ...(history.state || {}), roar: this.at }, '');
+      this.save();
+      return this.back ? this.list[this.at].y || 0 : null;
+    },
+    // Follow a "back" link: step back to that page if it was opened from there, otherwise open it
+    go(hash) {
+      for (let i = this.at - 1; i >= Math.max(0, this.at - 60); i--) if (this.list[i] && this.list[i].h === hash) { history.go(i - this.at); return; }
+      location.hash = hash;
+    },
+  };
+  Trail.load();
+  if (!(history.state && Number.isInteger(history.state.roar))) { Trail.list = []; Trail.at = -1; }   // opened afresh from outside
+  history.scrollRestoration = 'manual';
+  let scrollT = null;
+  addEventListener('scroll', () => { if (scrollT) return; scrollT = setTimeout(() => { scrollT = null; const p = Trail.list[Trail.at]; if (p && p.h === (location.hash || '#home') && !Trail.busy) { p.y = scrollY; Trail.save(); } }, 150); }, { passive: true });
+  document.addEventListener('click', () => { const p = Trail.list[Trail.at]; if (p && !Trail.busy) { p.y = scrollY; Trail.save(); } }, true);   // the exact place, at the moment a link is followed
+  async function openPage() {
+    const y = Trail.stamp();
+    Trail.busy = true;
+    const jump = top => window.scrollTo({ top, behavior: 'instant' });
+    if (y === null) jump(0);
+    try { await render(); } finally { if (y !== null) jump(y); setTimeout(() => { Trail.busy = false; }, 200); }
   }
-  window.addEventListener('hashchange', () => { if (sess) render(); });
+  window.addEventListener('hashchange', () => { if (sess) openPage(); });
   // Everyone lands on the My ROAR home page after signing in
   // (a founder who opened a console link first goes back to it; the console itself never shows a sign-in page)
   async function afterSignIn() {
@@ -290,7 +313,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       const s = await API.session();
       if (s && await API.amFounder(s).catch(() => false)) return location.replace('../council/' + next);
     }
-    history.replaceState(null, '', location.pathname + location.search + '#home');
+    history.replaceState(history.state, '', location.pathname + location.search + '#home');
     return render();
   }
 
@@ -299,9 +322,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (LIVE && /type=recovery/.test(initialHash) && !render.recovered) { render.recovered = true; return authView('newpass'); }
       sess = await API.session();
       isFounder = sess ? await API.amFounder(sess) : false;
-      if (sess) shareAccount();
       if (sess) { member = await API.me(sess); full = isFounder || !!(member && member.status === 'approved'); } else full = false;
-      drawTabs();
+      if (sess) shareAccount();
       if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
       const M = window.ROAR_MORE;
       if (full && M && !render.termsOk) { render.termsOk = await M.ensureTerms(portalCtx); }
@@ -309,7 +331,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
       if (!full) {   // no free accounts: until an application is approved, only the application itself is open
-        if (tab !== 'membership') history.replaceState(null, '', '#membership');
+        if (tab !== 'membership') history.replaceState(history.state, '', '#membership');
         if (!member) return (await canRegister()) ? wizard() : closedView();
         return dashboard();
       }
@@ -324,11 +346,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (!window.ROAR_HUB) throw new Error('My ROAR failed to load. Refresh the page.');
         await window.ROAR_HUB.view(portalCtx, tab, route().slice(1));
         if (tab === 'home' && M && !route()[1]) M.tour(portalCtx);
-        if (X && tab === 'learning') X.decorate(portalCtx, tab);
         return;
       }
-      if (tab === 'careers') { await careersView(); if (X) X.decorate(portalCtx, tab); return; }
-      if (tab === 'welfare') { welfareView(); if (X) X.decorate(portalCtx, tab); return; }
+      if (tab === 'careers') return careersView();
+      if (tab === 'welfare') return welfareView();
       if (tab === 'community') {
         if (!window.ROAR_COMMUNITY) throw new Error('Community failed to load. Refresh the page.');
         await window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));   // its own left menu links to groups, experts and the directory
@@ -347,7 +368,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   if (qs.get('join') === 'mentor') {
     store.set(JOIN_KEY, 'mentor');
     qs.delete('join');
-    history.replaceState(null, '', location.pathname + (qs.size ? '?' + qs : '') + location.hash);
+    history.replaceState(history.state, '', location.pathname + (qs.size ? '?' + qs : '') + location.hash);
     render.join = true;
   }
   const joinMentor = () => store.get(JOIN_KEY) === 'mentor' || !!(sess && sess.join === 'mentor');
@@ -357,6 +378,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     let prev = store.get('roar-me') || {};
     if (prev.email !== sess.email) prev = { email: sess.email };
     if (isFounder) prev.founder = true;
+    prev.full = full;   // approved members and founders get the members' menu on every page (js/layout.js)
     if (!prev.name && sess.name) prev.name = sess.name;
     store.set('roar-me', prev);
     if (window.ROAR_ACCOUNT) window.ROAR_ACCOUNT.refresh();
@@ -366,7 +388,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
 
   // Shared with community.js
   const portalCtx = {
-    LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(), qrMatrix, qrSvg,
+    LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(), qrMatrix, qrSvg, trail: Trail,
     get sess() { return sess; }, get isFounder() { return isFounder; }, me: () => API.me(sess),
   };
 
@@ -421,8 +443,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       ['Grievance cell', 'Duty hours, unpaid or delayed stipends, senior-resident pay, contracts and bonds, leave, and radiation safety. ROAR advises you, helps you prepare a representation, and links you with legal and contract advisers.'],
       ['Dignity at work desk', 'Bullying, humiliation, harassment or discrimination, including on grounds of gender, caste, religion, region, language or where you trained. ROAR listens, keeps it confidential, and explains your options, including POSH and anti-ragging routes.'],
     ];
-    root.innerHTML = `
-      <div class="dash-head"><div><span class="eyebrow">Members' area</span><h1>Welfare</h1></div></div>
+    root.innerHTML = window.ROAR_EXTRAS.frame('welfare', '', `
+      <div class="dash-head"><div><span class="eyebrow">Welfare</span><h1>Welfare</h1></div></div>
       <p class="lead" style="margin-top:-8px">Confidential support on training, working conditions and wellbeing. ROAR never names you or your institution without your written consent.</p>
       <div class="notice warn">The support desks open once ROAR is registered. Until then, you can tell us about a general concern through <a href="#careers">Careers help</a> (choose "Other"), and we'll reply in confidence.</div>
       <div class="dash">
@@ -445,7 +467,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
             <p style="margin:0">Call <b>Tele-MANAS on 14416</b> (or 1-800-891-4416), India's free 24-hour mental health helpline. For harassment, you can go directly to your institution's Internal Committee under the POSH Act or its anti-ragging committee.</p>
           </div>
         </div>
-      </div>`;
+      </div>`);
   }
 
   // ===================================================================
@@ -459,8 +481,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const today = R.todayIST();
     const open = opps.filter(o => !o.deadline || o.deadline >= today).sort((a, b) => (b.members_only ? 1 : 0) - (a.members_only ? 1 : 0) || (a.deadline || '9999').localeCompare(b.deadline || '9999'));
     const ST = { new: 'Received', assigned: 'Assigned to a mentor', in_progress: 'In progress', closed: 'Closed' };
-    root.innerHTML = `
-      <div class="dash-head"><div><span class="eyebrow">Members' area</span><h1>Careers help</h1></div></div>
+    root.innerHTML = window.ROAR_EXTRAS.frame('careers', '', `
+      <div class="dash-head"><div><span class="eyebrow">Careers</span><h1>Careers help</h1></div></div>
       <p class="lead" style="margin-top:-8px">One-to-one guidance from ROAR founders and mentors on jobs, fellowships, exams and research. Tell us what you need and we'll match you with someone who can help.</p>
       <div class="dash">
         <div>
@@ -489,7 +511,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
             <p style="margin:12px 0 0"><a class="more" href="../opportunities.html">All careers listings →</a></p>
           </div>
         </div>
-      </div>`;
+      </div>`);
     $('#help-form').addEventListener('submit', async e => {
       e.preventDefault();
       if (!e.target.reportValidity()) return;
@@ -734,7 +756,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         <div class="notice">You don't pay now. After verification, the Treasurer will send payment details. ${isMentor ? 'Your registration' : 'Your membership'} is complete once payment is received.</div>
         <div class="check"><input type="checkbox" id="w-d1" required><label for="w-d1">The information and documents I've given are true. I understand that a false declaration is misconduct and can lead to removal (Article 11).</label></div>
         <div class="check"><input type="checkbox" id="w-d2" required><label for="w-d2">I will follow ROAR's <a href="../terms.html" target="_blank">terms of use, community guidelines and code of conduct</a> (Article 39).</label></div>
-        <div class="check"><input type="checkbox" id="w-d3" required><label for="w-d3">ROAR may store and verify these details and documents to process my membership. See the <a href="../privacy.html" target="_blank">privacy note</a>.</label></div>`,
+        <div class="check"><input type="checkbox" id="w-d3" required><label for="w-d3">ROAR may store and verify these details and documents to process my membership. Once approved, I am listed in the member directory, which only members can see; I can take myself out at any time. See the <a href="../privacy.html" target="_blank">privacy note</a>.</label></div>`,
     };
 
     root.innerHTML = `<div class="wizard">
@@ -1143,5 +1165,5 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     });
   }
 
-  render();
+  openPage();
 })();
