@@ -135,7 +135,7 @@
             <!-- TODO: replace with ROAR's social links once created -->
             <li><a href="#" data-todo>Instagram</a></li>
             <li><a href="#" data-todo>LinkedIn</a></li>
-            <li data-founder-only hidden><a href="${root}council/">Founders' console</a></li>
+            <li data-founder-slot hidden></li>
           </ul>
         </div>
         <div class="footer-base">ROAR is in the process of registration as a Society. An independent, non-profit professional body. · <a href="${root}privacy.html">Privacy</a> · <a href="${root}terms.html">Terms and conduct</a> · <a href="${root}status.html">Service status</a> · © ${new Date().getFullYear()} ROAR</div>
@@ -248,7 +248,7 @@
     const box = document.getElementById('acct'); if (!box) return;
     const me = siteAccount();
     document.querySelectorAll('[data-guest]').forEach(a => { a.hidden = !!me; });
-    document.querySelectorAll('[data-founder-only]').forEach(a => { a.hidden = !(me && me.founder); });   // the console link is for signed-in founders only
+    document.querySelectorAll('[data-founder-slot]').forEach(li => { li.hidden = !(me && me.founder); li.innerHTML = me && me.founder ? `<a href="${root}council/">Founders' console</a>` : ''; });   // the console link is for signed-in founders only
     if (!me) { box.hidden = true; box.innerHTML = ''; return; }
     if (!me.avatar) loadAvatar(me);
     const name = me.name || me.login || me.email.split('@')[0];

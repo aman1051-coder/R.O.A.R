@@ -281,7 +281,17 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   }
   window.addEventListener('hashchange', () => { if (sess) render(); });
   // Everyone lands on the My ROAR home page after signing in
-  function afterSignIn() { history.replaceState(null, '', location.pathname + location.search + '#home'); return render(); }
+  // (a founder who opened a console link first goes back to it; the console itself never shows a sign-in page)
+  async function afterSignIn() {
+    let next = null;
+    try { next = sessionStorage.getItem('roar-next'); sessionStorage.removeItem('roar-next'); } catch (e) { }
+    if (LIVE && next && /^#\/[\w\/-]*$/.test(next)) {
+      const s = await API.session();
+      if (s && await API.amFounder(s).catch(() => false)) return location.replace('../council/' + next);
+    }
+    history.replaceState(null, '', location.pathname + location.search + '#home');
+    return render();
+  }
 
   async function render() {
     try {
@@ -518,15 +528,13 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         ${mode === 'signup' ? '<p class="muted" style="margin:0 0 14px">ROAR accounts are member accounts. Set your login here, then fill in the application. My ROAR opens once a founder has verified it.</p>' : ''}
         ${mode === 'mentor' ? `<p class="muted" style="margin:0 0 14px">For radiation oncologists who completed PG at least 6 years ago. Set your login here, then tell us how you would like to help. Once a founder has verified your registration, the same login opens the whole members' area. ${R.MENTOR_FEE_TEXT}; you pay only after approval.</p>` : ''}
       ${isSignup ? '<div class="row one"><div><label for="a-name">Full name</label><input id="a-name" required autocomplete="name"></div></div>' : ''}
-        ${mode !== 'newpass' ? `<div class="row one"><div><label for="a-email">${mode === 'signin' ? 'Email, or Founder username / ID' : 'Email'}</label><input id="a-email" type="${mode === 'signin' ? 'text' : 'email'}" required autocomplete="${mode === 'signin' ? 'username' : 'email'}" autocapitalize="none" spellcheck="false"></div></div>` : ''}
+        ${mode !== 'newpass' ? `<div class="row one"><div><label for="a-email">${mode === 'signin' ? 'Email or username' : 'Email'}</label><input id="a-email" type="${mode === 'signin' ? 'text' : 'email'}" required autocomplete="${mode === 'signin' ? 'username' : 'email'}" autocapitalize="none" spellcheck="false"></div></div>` : ''}
         ${mode !== 'reset' ? `<div class="row one"><div><label for="a-pass">${mode === 'signin' ? 'Password' : 'Password (at least 10 characters)'}</label><input id="a-pass" type="password"${mode === 'signin' ? '' : ' required minlength="10"'} autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}"></div></div>` : ''}
         <button class="btn btn-primary wide" type="submit">${{ signin: 'Sign in', signup: 'Continue to the application', mentor: 'Continue to registration', reset: 'Send reset link', newpass: 'Save password' }[mode]}</button>
         <p class="msg" id="a-msg" role="status"></p>
       </form>
       ${mode === 'signin' ? '<p style="margin:6px 0 0;font-size:.9rem"><button class="linklike" data-mode="reset">Forgot your password?</button></p>' : ''}
       ${mode === 'reset' ? '<p style="margin:6px 0 0;font-size:.9rem"><button class="linklike" data-mode="signin">Back to sign in</button></p>' : ''}
-      <div class="divider">Founders' Council</div>
-      <p class="muted" style="font-size:.88rem;margin:0">Founders use one login for the whole site: type your username or Founder ID (for example FC-02) above. The first time, you'll choose your own password. Once signed in, you can open the members' area, Community and the <a href="../council/">Founders' console</a> without signing in again.</p>
     </div>`;
     root.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => authView(b.dataset.mode)));
     const msg = (t, k) => { const el = $('#a-msg'); el.textContent = t; el.className = 'msg ' + (k || ''); };
@@ -567,7 +575,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const { data: known } = await sb.rpc('founder_username', { p_login: id });   // the database knows about renames
     const username = known || (m && list[+m[1] - 1] ? list[+m[1] - 1] : id);
     const st = await API.founderStatus(username);
-    if (st === 'unknown') return msg("That isn't a Founders' Council username. Members sign in with their email address.", 'err');
+    if (st === 'unknown') return msg("We don't recognise that username. Check the spelling, or sign in with your email address.", 'err');
     if (st === 'choose_password') return founderChooseView(username);
     if (!pass) return msg('Enter your password.', 'err');
     try { await API.signIn(username + FOUNDER_DOMAIN, pass); }

@@ -55,7 +55,7 @@ Nothing to do here: running `schema.sql` in step 2 creates a login for each of t
 | FC-08 | Dr. Honey Sharma | `honey.sharma` |
 | FC-09 | Dr. Abhishek Bhadri | `abhishek.bhadri` |
 
-**First sign-in:** each founder opens `/council/`, enters their username, chooses a password of at least 10 characters, and is signed in. From then on that username asks for their password. All nine founders have chosen theirs.
+**First sign-in:** each founder opens the normal sign-in page (`/portal/`), enters their username, chooses a password of at least 10 characters, and is signed in. From then on that username asks for their password. All nine founders have chosen theirs.
 
 **Forgotten or compromised passwords:** only the **Chairman** can help. On the console's **Founders** page, open the founder and choose either:
 - **Reset:** the old password stops working and the console shows an 8-character **setup code** (for example `K7QM-3XPA`). Send it to the founder privately (phone or WhatsApp). At their next sign-in they enter the code and choose a new password. The code works once, lasts 3 days and stops after 5 wrong tries (schema PART 25). Without the code nobody can choose the password, so knowing a username is no longer enough; or
@@ -84,7 +84,7 @@ The portal accepts sign-ups from day one, but applications stay **closed** until
 
 ## One login for the whole site
 
-Everyone has a single account for the whole website. A founder can sign in on the Founders' console or the member portal with their **username or Founder ID** (for example `FC-02`). The first time, they choose their own password there. After that they stay signed in everywhere:
+Everyone has a single account for the whole website. A founder signs in on the same page as members (`/portal/`) with their **username or Founder ID** (for example `FC-02`). The Founders' console has no sign-in page of its own: visitors and members who open `/council/` are sent to the normal sign-in page or My ROAR, and the links to it appear only once a founder has signed in. The first time, they choose their own password there. After that they stay signed in everywhere:
 - the console;
 - the members' area (Education, Careers, Welfare and their membership);
 - ROAR Community.

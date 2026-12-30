@@ -202,6 +202,13 @@
   }
   const msg = (el, text, kind) => { el.textContent = text; el.className = 'form-msg ' + (kind || ''); };
 
+  // The console is for signed-in founders only. Everyone else goes to the normal sign-in page (or, if they are
+  // signed in as a member, to My ROAR). A founder who followed a console link comes back to it after signing in.
+  function leave(signIn) {
+    try { if (signIn) sessionStorage.setItem('roar-next', /^#\/[\w\/-]*$/.test(location.hash) ? location.hash : '#/'); } catch (e) { }
+    location.replace('../portal/');
+  }
+
   async function init() {
     if (!LIVE && !window.ROAR_DEMO_OK) return showLogin('#not-connected');
     if (!LIVE) {
@@ -213,23 +220,23 @@
       lfShow('user');
       return showLogin('#login-form');
     }
-    if (!sb) { showLogin('#login-form'); msg($('#login-msg'), 'Could not load the sign-in library. Check your connection and reload.', 'err'); return; }
+    if (!sb) return showLogin('#not-connected');
 
     const needsPassword = /type=(invite|recovery)/.test(initialHash);
     sb.auth.onAuthStateChange(evt => { if (evt === 'PASSWORD_RECOVERY') showLogin('#password-form'); });
     const { data } = await sb.auth.getSession();
-    if (!data.session) { lfShow('user'); return showLogin('#login-form'); }
+    if (!data.session) return leave(true);
     await afterSignIn(needsPassword);
   }
 
   async function afterSignIn(needsPassword) {
     try {
       founders = await DB.list('founders', ['sort']);
-    } catch (e) { founders = []; }
+    } catch (e) { return showLogin('#not-connected'); }
     const { data } = await sb.auth.getUser();
     const email = (data.user && data.user.email || '').toLowerCase();
     me = founders.find(f => f.email === email) || null;
-    if (!me) return showLogin('#not-founder');
+    if (!me) return data.user ? leave(false) : showLogin('#not-connected');
     if (needsPassword) return showLogin('#password-form');
     startApp();
   }
@@ -388,6 +395,7 @@
     if (LIVE) await sb.auth.signOut();
     else { try { localStorage.removeItem('roar-council-demo-user'); localStorage.removeItem('roar-portal-demo-user'); } catch (e) { } }
     try { localStorage.removeItem('roar-me'); } catch (e) { }
+    if (LIVE) return location.replace('../index.html');
     me = null; lfUsername = null; lfShow('user');
     location.hash = '';
     init();
@@ -470,6 +478,7 @@
   function startApp() {
     $('#login-screen').hidden = true;
     $('#app').hidden = false;
+    document.title = "Founders' Council – ROAR";
     $('#demo-bar').hidden = LIVE;
     $('#me-name').textContent = me.name;
     $('#me-role').textContent = [me.founder_id, me.cabinet_role].filter(Boolean).join(' · ');
