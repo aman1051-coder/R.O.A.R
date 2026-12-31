@@ -1,6 +1,6 @@
 // Founders' console: Teaching tools (#/tools, schema PART 40).
 //   * Case library: locked cases (.roarcase) kept in ROAR's Google Drive, listed here after a check that no patient detail is left
-//   * Who can open what: activities (dates, everyone or a group) and cases given to named members
+//   * Who can open what: activities (dates, everyone or a group) and cases given to named members, stored here or sent as a file (PART 42)
 //   * Faculty with access to every tool and case
 //   * The tool files themselves (from the private roar-tools repository; never put them in the website's public files)
 (() => {
@@ -21,18 +21,18 @@
       DB.list('members', ['full_name']), DB.list('exam_groups', ['exam_date']), LIVE ? C.sb.storage.from('teaching-tools').list('', { limit: 100 }) : { data: [] }]);
     all = cases;
     const people = members.filter(m => m.status === 'approved' && m.user_id), name = id => (people.find(m => m.user_id === id) || {}).full_name || 'A former member';
-    const title = id => (cases.find(c => c.id === id) || {}).title, group = id => { const g = groups.find(x => x.id === id); return g ? `${g.exam} · ${g.sitting}` : 'A group'; };
+    const title = id => (cases.find(c => c.id === id) || {}).title, holds = s => [...s.case_ids.map(title), ...(s.files || []).map(t => `Files you send (${TOOL[t]})`)].filter(Boolean).map(esc).join(', '), group = id => { const g = groups.find(x => x.id === id); return g ? `${g.exam} · ${g.sitting}` : 'A group'; };
     const who = s => s.audience === 'members' ? 'All members' : s.audience === 'group' ? group(s.group_id) : s.user_ids.length > 3 ? `${s.user_ids.slice(0, 2).map(name).join(', ')} and ${s.user_ids.length - 2} more` : s.user_ids.map(name).join(', ');
     const now = Date.now(), state = s => Date.parse(s.closes_at) <= now ? 'closed' : Date.parse(s.opens_at) > now ? 'upcoming' : 'open';
     const have = new Map((store.data || []).filter(f => f.id).map(f => [f.name, f])), missing = FILES.filter(f => !have.has(f));
     view().innerHTML = `
-      <p class="lead" style="margin-top:-6px">Members see a case only when you give it to them or run an activity. The Founders' Council and faculty with access see every tool and case. For education only, not for clinical use.</p>
+      <p class="lead" style="margin-top:-6px">Members see a case, or open a case file you send them, only when you give them access or run an activity. The Founders' Council and faculty with access see every tool and case. For education only, not for clinical use.</p>
       ${missing.length && LIVE ? `<div class="panel glass"><b>${missing.length === FILES.length ? 'The tools are not uploaded yet.' : `Still to upload: ${missing.map(esc).join(', ')}.`}</b> <span class="muted">Use "Tool files" at the end of this page.</span></div>` : ''}
       <h2>Cases</h2>
       ${table(['Case', 'Opens in', 'Size', 'Checked by', ''], cases.map(c => `<tr><td class="strong">${esc(c.title)}</td><td>${TOOL[c.tool]}</td><td>${(c.size_bytes / 1048576).toFixed(1)} MB</td><td>${esc(c.checked_by)}</td><td><button class="btn btn-glass small" data-give="${esc(c.id)}">Give access</button> <button class="btn btn-glass small" data-drop="${esc(c.id)}">Remove</button></td></tr>`), 'No cases yet. Lock one in the Case Locker, put it in the Google Drive folder, then choose "Add a case".')}
       <h2 style="margin-top:28px">Activities and cases given to members</h2>
-      ${table(['Cases', 'For', 'Opens', 'Closes', 'Status'], shares.map(s => `<tr class="clickable" data-share="${esc(s.id)}" tabindex="0"><td class="strong">${s.title ? esc(s.title) + '<br>' : ''}<span class="${s.title ? 'note' : ''}">${s.case_ids.map(title).filter(Boolean).map(esc).join(', ')}</span></td><td>${esc(who(s))}</td><td>${when(s.opens_at)}</td><td>${when(s.closes_at)}</td><td>${C.pill(state(s))}</td></tr>`), 'Nothing given yet.')}
-      <p style="margin-top:12px"><button class="btn btn-glass" id="tl-share"${cases.length ? '' : ' disabled'}>Plan an activity</button></p>
+      ${table(['Cases', 'For', 'Opens', 'Closes', 'Status'], shares.map(s => `<tr class="clickable" data-share="${esc(s.id)}" tabindex="0"><td class="strong">${s.title ? esc(s.title) + '<br>' : ''}<span class="${s.title ? 'note' : ''}">${holds(s)}</span></td><td>${esc(who(s))}</td><td>${when(s.opens_at)}</td><td>${when(s.closes_at)}</td><td>${C.pill(state(s))}</td></tr>`), 'Nothing given yet.')}
+      <p style="margin-top:12px"><button class="btn btn-glass" id="tl-share">Plan an activity or give access</button></p>
       <h2 style="margin-top:28px">Faculty with access</h2>
       ${table(['Name', 'Access until', ''], faculty.map(f => `<tr><td class="strong">${esc(f.name)}</td><td>${f.until ? C.fmtDate(f.until) : 'No end date'}</td><td><button class="btn btn-glass small" data-fac="${esc(f.user_id)}">Remove</button></td></tr>`), 'No faculty yet.')}
       <p style="margin-top:12px"><button class="btn btn-glass" id="tl-fac">Give a faculty member access</button></p>
@@ -75,7 +75,8 @@
       const box = 'max-height:190px;overflow:auto;margin-bottom:12px';
       C.openEditor({
         title: s ? 'Change access' : ids.length ? 'Give access to a case' : 'Plan an activity', saveLabel: s ? 'Save' : 'Give access', savedText: 'Saved. Members see it under Learn, Teaching tools.',
-        info: `<b>Cases</b><div style="${box}">${cases.map(c => tick('tl-case', c.id, `${c.title} (${TOOL[c.tool]})`, ids.includes(c.id))).join('')}</div>
+        info: `${cases.length ? `<b>Stored cases</b><div style="${box}">${cases.map(c => tick('tl-case', c.id, `${c.title} (${TOOL[c.tool]})`, ids.includes(c.id))).join('')}</div>` : ''}
+          <b>Case files you send them yourself</b><div style="margin-bottom:12px">${Object.keys(TOOL).map(t => tick('tl-file', t, `Can open a .roarcase file in ${TOOL[t]}`, s && (s.files || []).includes(t))).join('')}<span class="note">You send the file and its password. They open it on the website until the closing time.</span></div>
           <label for="tl-aud">Who is it for?</label><select id="tl-aud"><option value="people">Members I choose</option><option value="group"${groups.length ? '' : ' disabled'}>An exam group</option><option value="members">All members</option></select>
           <div id="tl-people" style="margin-top:10px"><input type="search" id="tl-find" placeholder="Find a member" aria-label="Find a member"><div style="${box};margin-top:8px">${people.map(p => tick('tl-who', p.user_id, `${p.full_name}${p.member_no ? ' · ' + p.member_no : ''}`, s && s.user_ids.includes(p.user_id), ` data-n="${esc((p.full_name + ' ' + (p.member_no || '')).toLowerCase())}"`)).join('') || 'No approved members yet.'}</div></div>
           <div id="tl-groups" style="margin-top:10px" hidden><label for="tl-group">Group</label><select id="tl-group">${groups.map(g => `<option value="${esc(g.id)}"${s && s.group_id === g.id ? ' selected' : ''}>${esc(group(g.id))}</option>`).join('')}</select></div>`,
@@ -84,7 +85,8 @@
         onSave: async v => {
           const got = n => [...document.querySelectorAll(`[name="${n}"]:checked`)].map(x => x.value), audience = $('#tl-aud').value;
           const row = { ...v, case_ids: got('tl-case'), audience, group_id: audience === 'group' ? $('#tl-group').value : null, user_ids: audience === 'people' ? got('tl-who') : [] };
-          if (!row.case_ids.length) throw new Error('Tick at least one case.');
+          const files = got('tl-file'); if (files.length || (s && s.files)) row.files = files;
+          if (!row.case_ids.length && !files.length) throw new Error(cases.length ? 'Tick at least one case, or a tool for files you send.' : 'Tick Contour or Review.');
           if (audience === 'people' && !row.user_ids.length) throw new Error('Tick at least one member.');
           if (v.title && v.title.length < 3) throw new Error('The name of the activity is too short.');
           if (!(Date.parse(v.closes_at) > Date.parse(v.opens_at))) throw new Error('The closing time must be after the opening time.');
