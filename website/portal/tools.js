@@ -57,7 +57,14 @@
   const mineList = () => `<section class="tt-sec"><h2>My cases</h2><div class="tt-list">${my.mine.map(c => `<div class="tt-row"><div><b>${esc(c.title)}</b>${c.activity ? `<small>${esc(c.activity)}</small>` : ''}</div><span class="tag">${T[c.tool][0]}</span><span>${status(c)}</span>${!isOpen(c) ? '<span class="muted">Not open yet</span>'
     : wide() ? `<button class="btn btn-primary small" data-case="${esc(c.id)}">Open case</button>` : '<span class="muted">Open on a computer</span>'}</div>`).join('')}</div></section>`;
   const fileCard = () => `<div class="tt-opt"><h3>A case file you were sent</h3><p>Open a .roarcase file with its password. It opens from this computer.</p><button class="btn btn-glass" data-pick="case">Choose a case file</button></div>`;
-  const toolCard = k => `<article class="tt-card"><img src="../assets/tools/${T[k][3]}.webp" alt="" width="1000" height="530" loading="lazy"><div><h3>${T[k][0]}</h3><p>${T[k][2]}</p><button class="btn btn-primary" data-tool="${k}">Open ${T[k][0]}</button></div></article>`;
+  const ICON = {
+    contour: '<ellipse cx="12" cy="12" rx="9.5" ry="7"/><path d="M8.2 9.2c2-1.6 4-.2 5.6.3 1.8.6 2.4 2 1.4 3.7-1 1.7-3.4 2.2-5.2 1.4-2-.9-3.2-3.9-1.8-5.4z" stroke-dasharray="2 2"/>',
+    review: '<path d="M3 3v18h18"/><path d="M6 6h5c3 0 2.5 11 9 11"/><path d="M6 10c4 0 3 7 8 7"/>',
+    locker: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/>',
+    evaluator: '<circle cx="9" cy="12" r="6.5"/><circle cx="15" cy="12" r="6.5"/>',
+    scorer: '<path d="M4 6.5l1.5 1.5L8 5M4 13l1.5 1.5L8 11.5M4 19.5L5.5 21 8 18M12 6.5h8M12 13h8M12 19.5h5"/>',
+  };
+  const toolRow = k => `<li><span class="tt-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg></span><div><h3>${T[k][0]}</h3><p>${T[k][2]}</p></div><button class="btn btn-glass small" data-tool="${k}">Open<span class="sr-only"> ${T[k][0]}</span></button></li>`;
   function draw() {
     const staff = my.role !== 'member', any = my.mine.some(isOpen);
     let body;
@@ -67,7 +74,7 @@
     else body = (my.role === 'council' ? `<section class="tt-own"><div><h2>Open your own scan</h2><p>Choose a DICOM folder on this computer: the CT, with MRI, PET, structures, dose or plan if you have them. It opens in the tool and is never uploaded.</p><div class="tt-btns"><button class="btn btn-primary" data-pick="contour">Contour</button><button class="btn btn-glass" data-pick="review">Plan</button></div><p class="tt-small">Contour saves your structures to this computer as a DICOM structure set, not for clinical use. The file keeps the name and ID in your scan.</p></div><img src="../assets/tools/contour.webp" alt="" width="1000" height="530"></section>` : '')
       + (my.mine.length ? mineList() : '')
       + `<section class="tt-sec"><h2>Open a case</h2><div class="tt-two"><div class="tt-opt"><h3>From the ROAR case library</h3>${my.library.length ? `<p>Cases stored for teaching. No password to type.</p><div class="tt-lib">${my.library.map(c => `<button class="btn btn-glass" data-case="${esc(c.id)}">${esc(c.title)} <small>${T[c.tool][0]}</small></button>`).join('')}</div>` : `<p>No cases are stored yet.${my.role === 'council' ? ' Add them in the Founders\' Council, under Teaching tools.' : ''}</p>`}${my.role === 'council' ? '<a href="../council/#/tools">Cases and access</a>' : ''}</div>${fileCard()}</div></section>
-        <section class="tt-sec"><h2>All tools</h2><div class="tt-two">${['contour', 'review'].map(toolCard).join('')}</div><div class="tt-three">${['locker', 'evaluator', 'scorer'].map(toolCard).join('')}</div></section>`;
+        <section class="tt-sec"><h2>All tools</h2><ul class="tt-tools">${Object.keys(T).map(toolRow).join('')}</ul></section>`;
     ctx.root.innerHTML = window.ROAR_EXTRAS.frame('learning', 'tools', `<div class="tt"><header><h1>Teaching tools</h1><p class="lead">Contouring and plan review for teaching. ${EDU}</p></header>${body}</div>`, ctx);
   }
   let wasWide = null;
@@ -118,7 +125,7 @@
     const el = document.createElement('div'); el.className = 'tw'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', T[o.tool][0]);
     el.innerHTML = `<div class="tw-bar"><button type="button">← Back to ROAR</button><span>${esc(o.strip || `${T[o.tool][0]}. ${EDU}`)}</span></div><div class="tw-in"><iframe title="${T[o.tool][0]}" sandbox="allow-scripts allow-downloads allow-modals allow-forms"></iframe>
       <div class="tw-small"><h2>A little more room is needed</h2><p>Turn your tablet sideways, or make this window wider. Your work is still here.</p></div></div>`;
-    const f = el.querySelector('iframe'), w = { el, dirty: false }, waits = {};
+    const f = el.querySelector('iframe'), w = { el, dirty: false }, waits = {}, go = new Promise(r => { w.go = r; });   // go: the page is covered, so starting the tool can't be seen as a stutter
     const wait = (k, ms) => new Promise((yes, no) => { waits[k] = yes; waits.no = no; if (ms) setTimeout(() => no(new Error('The tool did not start. Refresh the page and try again.')), ms); });
     const send = m => f.contentWindow.postMessage(m, '*');   // the sandbox has no address of its own to name
     w.hear = e => {
@@ -134,7 +141,7 @@
     w.start = async () => {
       const frame = wait('frame', 20000); f.src = 'tool-frame.html'; document.body.append(el);
       const [html, first] = await Promise.all([D.tool(o.tool), o.prep ? o.prep() : null, frame]);
-      const ready = wait('ready', 20000); send({ roar: 'tool', html, store: readStore() }); await ready;
+      await go; const ready = wait('ready', 20000); send({ roar: 'tool', html, store: readStore() }); await ready;
       if (first) { const opened = wait('opened'); send({ ...first, code: (await ctx.me().catch(() => null) || {}).member_no || '' }); await opened; }
     };
     w.focus = () => f.focus();
@@ -156,7 +163,7 @@
     busy = true; const w = makeWindow(o); let bad = null;
     const start = w.start().catch(e => { bad = e; });
     try {
-      await cross(true, at, o, () => { document.documentElement.classList.add('tw-on'); }, start, () => bad);
+      await cross(true, at, o, () => { document.documentElement.classList.add('tw-on'); w.go(); }, start, () => bad);
       if (bad) { w.close(); ctx.toast(bad.message, true); return; }
       win = w; location.hash = OPEN; w.focus();
     } catch (e) { w.close(); ctx.fail(e); } finally { setTimeout(() => { busy = false; }, 50); }
@@ -168,49 +175,30 @@
   }
 
   // ====================================================================== the hand-over: navy to the tools' maroon, with a line spiral
-  // ROAR's own drawing: 15 logarithmic arms wound round the isocentre, on a plain 2D canvas (no library, no outside code)
-  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-  const SITE = [[236, 241, 255], [104, 132, 232], [242, 85, 58]], TOOL = [[246, 226, 198], [210, 180, 140], [214, 58, 58]];
-  const LEVEL = [1.5, 1, .7, .5]; let lv = 0;   // sharpness steps down by itself on a slow computer, and is remembered for the next opening
+  // The spiral is drawn by spiral.js in a worker, so it keeps moving while the page fetches and starts the tool
+  let lv = 0;   // sharpness steps down by itself on a slow computer, and is remembered for the next opening
+  const SPIRAL = document.currentScript.src.replace('tools.js', 'spiral.js');
   function spiral(cv, cx, cy, into) {
-    const W = innerWidth, H = innerHeight, x = cv.getContext('2d'); let d, last = 0, sum = 0, cnt = 0, rushAt = 0;
-    const fit = () => { d = Math.min(devicePixelRatio || 1, LEVEL[lv], 2400 / Math.max(W, H)); cv.width = W * d; cv.height = H * d; }; fit();
-    const R = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) * 1.05, r0 = 70, L = Math.log(R / r0), N = 110, h = n => { const v = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return v - Math.floor(v); };
-    const t0 = performance.now();
-    (function frame(now) {
-      if (!cv.isConnected) return; const t = Math.max(0, (now - t0) / 1000);
-      if (last) { sum += now - last; if (++cnt === 6) { if (sum / 6 > 28 && lv < LEVEL.length - 1) { lv += sum / 6 > 60 ? Math.min(2, LEVEL.length - 1 - lv) : 1; fit(); } sum = cnt = 0; } } last = now;
-      const m = into ? sm(.95, 1.85, t) : 1 - sm(.4, .95, t), front = into ? 1.15 - 1.35 * sm(.1, 1.25, t) : -1, rush = rushAt ? (now - rushAt) / 1000 : 0;
-      x.setTransform(d, 0, 0, d, 0, 0); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); x.translate(cx, cy); x.globalCompositeOperation = 'lighter'; x.lineCap = 'butt';
-      for (let l = 0; l < 3; l++) for (let k = 0; k < 5; k++) {
-        const id = l * 13 + k, a = h(id), b = h(id + 41), rgb = mix(SITE[(k + l) % 3], TOOL[(k + l) % 3], m).map(Math.round), turn = (into ? 1 : -1) * (t * (.55 - l * .12) + rush * rush * 2.2), base = k * 6.2832 / 5 + a * .5 + l * .8 + turn;
-        let px = 0, py = 0; for (let i = 0; i <= N; i++) {
-          const u = i / N, q = r0 * Math.exp(u * L), th = base + 2.5 * (1 + l * .12) * u * L * .8 + .16 * Math.sin(u * L * 1.9 + t * .8), X = q * Math.cos(th), Y = q * Math.sin(th);
-          if (i) {
-            const band = Math.pow(.5 + .5 * Math.sin(u * L * 1.7 - t * (into ? 3.4 : -3.4) + a * 6.28), 5), rev = sm(front + a * .25 - .2, front + a * .25, u), hd = into && t < 1.5 ? Math.exp(-Math.pow((u - front - a * .25) / .05, 2)) : 0;
-            const al = Math.min(1, ((.12 + .2 * b + .75 * band) * rev + hd * .7) * sm(.04, .3, u) * (l ? .6 : 1) * (1 - .88 * sm(1.4, .75, Math.hypot(X / 250, (Y - 130) / 85))));
-            if (al > .015) { const w = Math.max(.6, q * .0062 * (.5 + b) * (l ? .6 : 1)); x.beginPath(); x.moveTo(px, py); x.lineTo(X, Y); x.strokeStyle = `rgba(${rgb},${(al * .1).toFixed(3)})`; x.lineWidth = w * 7; x.stroke(); x.strokeStyle = `rgba(${rgb},${al.toFixed(3)})`; x.lineWidth = w; x.stroke(); }
-          }
-          px = X; py = Y;
-        }
-      }
-      requestAnimationFrame(frame);
-    })(t0);
-    return () => { rushAt = performance.now(); };
+    if (!cv.transferControlToOffscreen || !window.Worker) return () => { };   // an old browser: the colours still cross, without the spiral
+    const w = new Worker(SPIRAL), off = cv.transferControlToOffscreen(); w.onmessage = e => { lv = e.data; };
+    w.postMessage({ cv: off, W: innerWidth, H: innerHeight, cx, cy, into, lv, dpr: devicePixelRatio || 1 }, [off]);
+    return what => { if (what === 'stop') w.terminate(); else w.postMessage(what); };
   }
   const EZ = 'cubic-bezier(.6,0,.2,1)', nap = ms => new Promise(r => setTimeout(r, ms));
   const an = (el, k, ms, delay = 0, easing = EZ) => el.animate(k, { duration: ms, delay, easing, fill: 'both' }).finished;
   async function cross(into, at, o, swap, ready = Promise.resolve(), bad = () => null) {
-    const g = document.createElement('div'), R = Math.hypot(innerWidth, innerHeight), logo0 = document.querySelector('.logo-svg');
+    const g = document.createElement('div'), R = Math.hypot(innerWidth, innerHeight), logo0 = document.querySelector('.logo-svg'); let say = null;
     g.className = 'tw-go'; g.setAttribute('role', 'status');
     g.innerHTML = `<div class="nv"></div><div class="mr"></div><canvas></canvas><div class="in">${logo0 ? logo0.outerHTML : ''}<h2>${into ? 'Opening ' + T[o.tool][0] : 'Back to ROAR'}</h2>${into ? `<p><span class="ld">${esc(o.load || 'You are leaving the website for the teaching workspace.')}</span><br>${EDU}</p>` : ''}</div>`;
     document.body.append(g);
     const q = s => g.querySelector(s), mr = q('.mr'), logo = q('svg'), c = ((logo && logo.querySelector('circle')) || q('h2')).getBoundingClientRect(), cx = c.x + c.width / 2, cy = c.y + c.height / 2;
     g.style.setProperty('--cx', cx + 'px'); g.style.setProperty('--cy', cy + 'px');
     const slow = into && setTimeout(() => { const l = q('.ld'); if (l && !/%/.test(l.textContent)) l.textContent = 'Still working. A large scan can take a minute.'; }, 7000);
+    // a round hole in this layer shows the tool behind it (cut out, not masked: a mask repaints the whole screen every frame; the tool itself must not be clipped, or Chrome stops drawing it)
+    const hole = (a, b, ms, delay = 0) => an(g, [a, b].map(r => ({ clipPath: `path(evenodd, "M 0 0 H ${innerWidth} V ${innerHeight} H 0 Z M ${cx - r} ${cy} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z")` })), ms, delay);
     try {
       if (calm.matches) { mr.style.opacity = into ? 1 : 0; swap(); await Promise.all([ready, nap(into ? 1200 : 400)]); return; }
-      const rush = spiral(q('canvas'), cx, cy, into);
+      say = spiral(q('canvas'), cx, cy, into);
       if (into) {
         mr.style.opacity = 0;
         if (logo) [...logo.querySelectorAll('path[fill="#F2553A"]')].forEach((p, i) => { const b = p.getBBox(), x = b.x + b.width / 2 - 313, y = b.y + b.height / 2 - 100; an(p, [{ transform: `translate(${x * 1.6}px,${y * 1.6}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 700, 250 + i * 35); });
@@ -219,12 +207,12 @@
         swap(); await an(mr, [{ opacity: 0 }, { opacity: 1 }], 900, 350, 'ease-in-out');
         await Promise.all([ready, nap(450)]);
         if (bad()) { document.documentElement.classList.remove('tw-on'); await an(g, [{ opacity: 1 }, { opacity: 0 }], 350); return; }
-        rush(); an(q('.in'), [{ opacity: 1 }, { opacity: 0 }], 300); await an(g, [{ '--r': '0px' }, { '--r': R + 'px' }], 800, 80);
+        say('rush'); an(q('.in'), [{ opacity: 1 }, { opacity: 0 }], 300); await hole(0, R, 800, 80);
       } else {
-        mr.style.opacity = 1; await an(g, [{ '--r': R + 'px' }, { '--r': '0px' }], 500); swap();
+        mr.style.opacity = 1; await hole(R, 0, 500); swap();
         await an(mr, [{ opacity: 1 }, { opacity: 0 }], 450, 0, 'ease-in-out'); await an(g, [{ opacity: 1 }, { opacity: 0 }], 350);
       }
-    } finally { clearTimeout(slow); g.remove(); }
+    } finally { clearTimeout(slow); if (say) say('stop'); g.remove(); }
   }
 
   async function view(c, tab, parts) {
