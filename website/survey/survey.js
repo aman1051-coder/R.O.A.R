@@ -40,7 +40,7 @@ const ROAR_VENDOR_survey_survey_js = new URL('../vendor/', (document.currentScri
     return new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = ROAR_VENDOR_survey_survey_js + 'supabase-2.45.4.min.js';
-      s.onload = () => { sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); res(sb); };   // shares the portal's sign-in
+      s.onload = () => { sb = window.ROAR_CLIENT(); res(sb); };   // shares the portal's sign-in
       s.onerror = rej; document.head.appendChild(s);
     });
   }

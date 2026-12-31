@@ -33,7 +33,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   // Data layer
   // ===================================================================
   const initialHash = location.hash;
-  const sb = LIVE && window.supabase ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+  const sb = LIVE && window.supabase ? window.ROAR_CLIENT() : null;
   const Demo = {
     s: null,
     load() {
@@ -317,13 +317,20 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     return render();
   }
 
+  // The sign-in was refused and couldn't be renewed (js/config.js): show the sign-in page, not an error
+  async function ended() {
+    if (!LIVE || !sess || await API.session().catch(() => sess)) return false;
+    toast('Your sign-in has expired. Please sign in again.', true);
+    return true;
+  }
   async function render() {
     try {
       if (LIVE && /type=recovery/.test(initialHash) && !render.recovered) { render.recovered = true; return authView('newpass'); }
       sess = await API.session();
       isFounder = sess ? await API.amFounder(sess) : false;
       if (sess) { member = await API.me(sess); full = isFounder || !!(member && member.status === 'approved'); } else full = false;
-      if (sess) shareAccount();
+      if (await ended()) return render();
+      if (sess) shareAccount(); else if (window.ROAR_ACCOUNT) window.ROAR_ACCOUNT.refresh();   // the sign-in may just have ended
       if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
       const M = window.ROAR_MORE;
       if (full && M && !render.termsOk) { render.termsOk = await M.ensureTerms(portalCtx); }
@@ -358,7 +365,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       member = await API.me(sess);
       if (!member) return (await canRegister()) ? wizard() : closedView();
       return dashboard();
-    } catch (e) { fail(e); root.innerHTML = `<div class="card empty-state">Couldn't load the portal: ${esc(e.message || e)}</div>`; }
+    } catch (e) {
+      if (await ended()) return render();
+      fail(e); root.innerHTML = `<div class="card empty-state">Couldn't load the portal: ${esc(e.message || e)}</div>`;
+    }
   }
 
   const canRegister = async () => (await API.regMode()) !== 'closed' || (await API.mentorOpen());

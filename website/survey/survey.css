@@ -1,6 +1,6 @@
 /* National survey. Builds on ../styles.css and ../portal/portal.css. */
-.survey-wrap { max-width: 860px; margin: 0 auto; }
-.survey-wrap.wide { max-width: 980px; }
+.survey-wrap { max-width: 53.75rem; margin: 0 auto; }
+.survey-wrap.wide { max-width: 61.25rem; }
 .survey-title { font-size: clamp(1.9rem, 4.4vw, 2.8rem); margin: 4px 0 14px; }
 .step-card h2 { font-size: 1.7rem; margin-bottom: 6px; }
 

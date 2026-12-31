@@ -161,8 +161,8 @@ h1, h2, h3 { text-wrap: balance; }
 .sec-sheet a.on { background: var(--pale); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .sec-sheet[open] { animation: none; } }
 @media (min-width: 1100px) {
-  .has-rail { padding-left: 252px; }
-  .has-rail .rail { position: fixed; inset: 0 auto 0 0; z-index: 60; width: 252px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px; padding: 22px 16px; overflow-y: auto; background: var(--rail); border-right: 1px solid var(--glass-line); }
+  .has-rail { padding-left: 15.75rem; }
+  .has-rail .rail { position: fixed; inset: 0 auto 0 0; z-index: 60; width: 15.75rem; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px; padding: 22px 16px; overflow-y: auto; background: var(--rail); border-right: 1px solid var(--glass-line); }
   .rail .brand { padding: 4px 12px; }
   .rail .brand .logo-svg { height: 34px; width: 106px; }
   .rail-nav { display: grid; gap: 3px; }
@@ -194,9 +194,26 @@ h1, h2, h3 { text-wrap: balance; }
 :root { --page: 1760px; }   /* the members' area, beside its menu */
 @media (min-width: 1500px) { :root { --max: 1320px; } }
 @media (min-width: 1880px) { :root { --max: 1480px; } }
+/* Bigger than a full-HD monitor: text and page width grow together, so the page keeps its proportions */
+@media (min-width: 1921px) {
+  html { font-size: min(calc(100% + (100vw - 1920px) * .0055), 125%); }
+  :root { --max: min(77vw, 2200px); --page: max(1760px, min(80vw, 2300px)); }
+  .site-header .bar, .has-rail .site-header .bar { height: 4.5rem; }
+  .bar .brand .logo-svg { height: 1.9rem; width: 5.95rem; }
+  .brand-full .logo-svg { width: 16.75rem; }
+  .rail .brand .logo-svg { height: 2.1rem; width: 6.6rem; }
+  .hdr-btn, .theme-toggle, .acct-btn { width: 2.75rem; height: 2.75rem; }
+  .theme-toggle { flex-basis: 2.75rem; }
+  .hdr-btn svg, .theme-toggle svg, .rail-top svg { width: 1.35rem; height: 1.35rem; }
+  .acct-av { width: 2.4rem; height: 2.4rem; }
+}
+@media (min-width: 2800px) and (min-height: 1500px) {   /* a 4K monitor without scaling */
+  html { font-size: 150%; }
+  :root { --max: min(77vw, 2960px); --page: min(80vw, 3000px); }
+}
 .cx-rcol { display: contents; }
 @media (min-width: 1800px) {   /* Community: the side column becomes two, so the feed stays easy to read */
-  .has-rail .cx:not(.cx-wide) { grid-template-columns: minmax(0, 1fr) 640px; }
+  .has-rail .cx:not(.cx-wide) { grid-template-columns: minmax(0, 1fr) 40rem; }
   .has-rail .cx-right { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .has-rail .cx-rcol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
@@ -335,7 +352,7 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* ---------- Founders' Council console ---------- */
 .council { background: var(--bg); }
-.council .app { grid-template-columns: 272px minmax(0, 1fr); }
+.council .app { grid-template-columns: 17rem minmax(0, 1fr); }
 .council .sidebar { padding: 20px 14px 14px; gap: 4px; border-radius: 0; border: 0; border-right: 1px solid var(--glass-line); background: var(--rail); box-shadow: none; }
 .council .sidebar .brand .logo-svg { height: 32px; width: 100px; }
 .side-title { padding: 4px 10px 12px; font-weight: 600; color: var(--text); }
@@ -432,10 +449,10 @@ h1, h2, h3 { text-wrap: balance; }
 .vision-quote figcaption { letter-spacing: 0; text-transform: none; font-size: .95rem; }
 .acct-av, .hub-av { background-color: #2a64a6; }
 .eyebrow, .tick, .page-nav .eyebrow { font-size: max(.82rem, 13px); }
-.tick { font-size: 12px; }
+.tick { font-size: .75rem; }
 
 /* ---------- Smallest text is 12px, and topic names stay readable ---------- */
-.cm-badge, .cx-dot, .dm-badge, #dm-nreq, .cx-op { font-size: 12px; }
+.cm-badge, .cx-dot, .dm-badge, #dm-nreq, .cx-op { font-size: .75rem; }
 #dm-nreq { background: #B9361F; color: #fff; }
 .cx-dot, .dm-badge { min-width: 19px; line-height: 19px; height: 19px; padding: 0 5px; text-align: center; }
 .cx-tabbar .cm-av.xs { font-size: 12px; letter-spacing: -.02em; }
@@ -443,13 +460,13 @@ sub, sup { font-size: max(.75em, 12px); }
 small.muted, .hint small { font-size: max(.86em, 12px); }
 :root[data-theme="light"] .cx-topic { color: hsl(var(--h) 65% 25%); }
 .cx-topic { font-size: .82rem; }
-.dm-row-side small, .dm-reacts small { font-size: 12px; }
+.dm-row-side small, .dm-reacts small { font-size: .75rem; }
 .cm-av, .ib-av, .acct-av, .hub-av { background-color: #2a64a6; }
 :root:not([data-theme="light"]) .hm-inbox.has-new small { color: #ffb3a4; }
 /* the phone bar in Community stays exactly as it was (user's choice, 2026-12-30) */
 .cx-tabbar { border-radius: 10px; }
 .cx-tabbar .cx-tab-post { background: #C63D24 !important; border-radius: 10px; }
-.explore-card .eyebrow { font-size: 13px; }
+.explore-card .eyebrow { font-size: .8125rem; }
 
 /* ---------- Community on phones ---------- */
 .cx-filter, .cx-showing, .cx-doors, .cx-gear, .cx-backline { display: none; }

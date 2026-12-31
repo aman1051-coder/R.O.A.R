@@ -38,7 +38,7 @@
   // =====================================================================
   const initialHash = location.hash; // read before Supabase consumes auth tokens in the URL
   let sb = null;
-  if (LIVE && window.supabase) sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  if (LIVE && window.supabase) sb = window.ROAR_CLIENT();
 
   const Demo = {
     KEY: 'roar-council-demo-v3',
@@ -232,7 +232,7 @@
   async function afterSignIn(needsPassword) {
     try {
       founders = await DB.list('founders', ['sort']);
-    } catch (e) { return showLogin('#not-connected'); }
+    } catch (e) { return (await sb.auth.getSession()).data.session ? showLogin('#not-connected') : leave(true); }   // the sign-in may have ended
     const { data } = await sb.auth.getUser();
     const email = (data.user && data.user.email || '').toLowerCase();
     me = founders.find(f => f.email === email) || null;

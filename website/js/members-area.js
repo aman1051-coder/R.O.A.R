@@ -25,7 +25,7 @@ const ROAR_VENDOR_js_members_area_js = new URL('../vendor/', (document.currentSc
     if (!me) return null;
     if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
       await loadScript(SB_URL);
-      const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      const sb = window.ROAR_CLIENT();
       const { data } = await sb.auth.getSession();
       if (!data.session) return null;
       const { data: ok } = await sb.rpc('can_learn');   // approved members and founders only; applicants keep the invitation
