@@ -54,9 +54,9 @@
   NAV.forEach(n => { n.items = n.cols.flatMap(c => c[1]); });
 
   // Signed-in members get these five places instead, on every page. Inside My ROAR they stand in the menu on the left
-  // (a wide screen), in the row beside the logo (a tablet) or behind the menu button (a phone); founders get a sixth, the Founders' Council.
+  // (a wide screen), in the row beside the logo (a tablet on its side) or behind the menu button (a phone or an upright tablet); founders get a sixth, the Founders' Council.
   // This is the only list of the members' pages. Each item is [address after #, label, tabs]: "tabs" are the pages
-  // that share the item, shown as a row at the top of each of them.
+  // that share the item, shown as a row at the top of each of them (on phones, in the list behind the "All pages" button).
   const MEMBER_NAV = [
     { key: 'home', label: 'Home', items: [] },
     { key: 'community', label: 'Community', items: [['community', 'Feed'], ['community/explore', 'Explore'],
@@ -88,7 +88,7 @@
     if (area === 'community' && /^(messages|notifications)$/.test(p[1] || '')) return { sec: MEMBER_NAV[1] };
     return (p[1] && find(area + '/' + (ONE_OF[p[1]] || p[1]))) || find(area) || {};
   }
-  window.ROAR_MENU = { sections: MEMBER_NAV, place };
+  window.ROAR_MENU = { sections: MEMBER_NAV, place, icon: k => navIcon(k) };
   const isCur = n => (n.pages || [n.key]).includes(page);
   const root = document.body.dataset.root || '';   // '../' for pages inside a subfolder, e.g. /portal/
 

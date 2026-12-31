@@ -726,11 +726,13 @@ a.ne-item:hover .ne-title { color: var(--accent); text-decoration: underline; te
   .quick-links a.active { color: var(--text); background: rgba(var(--fg),.1); }
   .quick-links a:last-child { margin-right: 24px; }
 }
-/* Phones: one row. The menu button has the same links */
-@media (max-width: 720px) {
-  .site-header .bar { height: auto; min-height: 58px; padding: 6px 10px 6px 16px; border-radius: var(--radius); }
+/* The links don't fit beside the logo on phones and upright tablets. The menu button has the same ones */
+@media (max-width: 959px) {
   .site-header .bar .brand { flex: 1 1 auto; }
   .quick-links { display: none; }
+}
+@media (max-width: 720px) {
+  .site-header .bar { height: auto; min-height: 58px; padding: 6px 10px 6px 16px; border-radius: var(--radius); }
   .nav { top: calc(100% + 8px); }
 }
 
