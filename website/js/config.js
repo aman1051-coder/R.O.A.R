@@ -43,3 +43,33 @@ window.ROAR_DEMO_OK = (function () {
 if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && /[?&]offline\b/.test(location.search)) {
   window.ROAR_CONFIG.supabaseUrl = ''; window.ROAR_CONFIG.supabaseAnonKey = '';
 }
+
+// The one connection to the database for signed-in people (My ROAR, the Founders' console, the survey and the pages
+// that show members' content). Pages call this instead of supabase.createClient, because a sign-in lasts an hour and
+// is then renewed by the device's own clock: on a computer whose clock is a few minutes slow, the database refused
+// the sign-in ("JWT expired") before the computer thought it was time to renew it. So:
+//   1. a new sign-in is timed from the moment it arrives, on the device's clock, not by the server's time of day;
+//   2. if the database still says it has expired, it is renewed and the request is sent once more.
+window.ROAR_CLIENT = () => {
+  const cfg = window.ROAR_CONFIG;
+  if (window.ROAR_CLIENT.sb) return window.ROAR_CLIENT.sb;
+  const EXPIRED = /jwt expired|invalid jwt|token is expired|exp\W+claim/i;
+  const say = (res, message) => new Response(JSON.stringify({ message, code: 'signed_out' }), { status: res.status, headers: { 'content-type': 'application/json' } });
+  async function send(url, init) {
+    const res = await fetch(url, init), at = String(url);
+    if (at.includes('/auth/v1/token') && res.ok) {
+      const { expires_at, ...session } = await res.json();   // left out, so the library works it out from expires_in
+      return new Response(JSON.stringify(session), { status: res.status, headers: res.headers });
+    }
+    if (at.includes('/auth/v1/') || ![400, 401, 403].includes(res.status) || !EXPIRED.test(await res.clone().text())) return res;
+    const headers = new Headers(init.headers), used = headers.get('Authorization');
+    if (used === 'Bearer ' + cfg.supabaseAnonKey) return res;   // nobody is signed in, so there is nothing to renew
+    let { data: { session }, error } = await sb.auth.getSession();
+    if (session && used === 'Bearer ' + session.access_token) ({ data: { session }, error } = await sb.auth.refreshSession());   // not already renewed by another request
+    if (!session) return say(res, error && error.name === 'AuthRetryableFetchError' ? "We couldn't renew your sign-in. Check your connection and try again." : 'Your sign-in has expired. Please sign in again.');
+    headers.set('Authorization', 'Bearer ' + session.access_token);
+    return fetch(url, { ...init, headers });
+  }
+  const sb = window.ROAR_CLIENT.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { global: { fetch: send } });
+  return sb;
+};

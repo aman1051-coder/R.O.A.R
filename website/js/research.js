@@ -19,7 +19,7 @@ const ROAR_VENDOR_js_research_js = new URL('../vendor/', (document.currentScript
       projects = r.ok ? await r.json() : [];
       if (window.ROAR_ACCOUNT && window.ROAR_ACCOUNT.current()) {
         await loadScript(SB_URL);
-        sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+        sb = window.ROAR_CLIENT();
         const { data } = await sb.auth.getSession();
         if (data.session) {
           uid = data.session.user.id;
