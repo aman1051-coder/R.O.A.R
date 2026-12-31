@@ -1,7 +1,7 @@
 // Teaching tools (#learning/tools): Contour, Review, Case Locker, Evaluator and Scorer, opened inside a sealed window.
 //   * Founders' Council: their own scans (from this computer, never uploaded), the case library, case files, all five tools.
 //   * Faculty with access: the case library, case files, all five tools.
-//   * Members: the cases given to them, while they are open.
+//   * Members: the cases given to them, and a case file sent to them where they were given that (PART 42), while they are open.
 // The tools are in a private store (schema.sql PART 40) and the locked cases in ROAR's Google Drive (Edge Function teaching-case).
 // They are never in the public website files.
 // The tool runs in portal/tool-frame.html, sandboxed: no network, no sign-in, no storage. It talks to this page by messages only.
@@ -25,7 +25,7 @@
   function live(sb) {
     const get = async q => { const { data, error } = await q; if (error) throw error; return data; };
     return {
-      my: async () => await get(sb.rpc('my_tools')).catch(e => { if (e.code === 'PGRST202') return null; throw e; }) || { role: 'member', mine: [], library: [] },   // PGRST202: schema PART 40 not run yet
+      my: async () => await get(sb.rpc('my_tools')).catch(e => { if (e.code === 'PGRST202') return null; throw e; }) || { role: 'member', mine: [], files: [], library: [] },   // PGRST202: schema PART 40 not run yet
       async open(id, onPart) { const c = await get(sb.rpc('tool_case_open', { p_id: id })); return { ...c, file: await window.ROAR_CASE_FETCH(sb, { id }, c.size, c.md5, onPart) }; },
       async tool(k) {
         if (files[k]) return files[k];
@@ -44,7 +44,8 @@
         const role = ctx.isFounder ? 'council' : (s.tool_faculty || []).some(f => f.user_id === uid) ? 'faculty' : 'member';
         const mine = shares.filter(x => Date.parse(x.closes_at) > now && (x.audience === 'members' || (x.user_ids || []).includes(uid)))
           .flatMap(x => x.case_ids.map(i => all.find(c => c.id === i)).filter(Boolean).map(c => ({ ...c, activity: x.title, opens_at: x.opens_at, closes_at: x.closes_at })));
-        return { role, mine, library: role === 'member' ? [] : all };
+        const files = shares.filter(x => (x.files || []).length && Date.parse(x.closes_at) > now && (x.audience === 'members' || (x.user_ids || []).includes(uid))).map(x => ({ tools: x.files, activity: x.title, opens_at: x.opens_at, closes_at: x.closes_at }));
+        return { role, mine, files, library: role === 'member' ? [] : all };
       },
       async open() { throw new Error('The demo has no real cases. Sign in to the live site to open one.'); },
       async tool() { throw new Error('The demo does not include the tools. Sign in to the live site to open them.'); },
@@ -54,8 +55,11 @@
   // ====================================================================== the page
   const isOpen = c => Date.parse(c.opens_at) <= Date.now() && Date.parse(c.closes_at) > Date.now();
   const status = c => isOpen(c) ? `Due ${when(c.closes_at)}` : `Opens ${when(c.opens_at)}`;
+  const sent = () => my.role === 'member' && my.files || [];   // where a member may open a case file they were sent (staff always can)
+  const fileRow = c => `<div class="tt-row"><div><b>A case file you were sent</b><small>${c.activity ? esc(c.activity) + '. ' : ''}You need the .roarcase file and its password.</small></div><span class="tag">${c.tools.map(t => T[t][0]).join(', ')}</span><span>${status(c)}</span>${!isOpen(c) ? '<span class="muted">Not open yet</span>'
+    : wide() ? '<button class="btn btn-primary small" data-pick="case">Choose the file</button>' : '<span class="muted">Open on a computer</span>'}</div>`;
   const mineList = () => `<section class="tt-sec"><h2>My cases</h2><div class="tt-list">${my.mine.map(c => `<div class="tt-row"><div><b>${esc(c.title)}</b>${c.activity ? `<small>${esc(c.activity)}</small>` : ''}</div><span class="tag">${T[c.tool][0]}</span><span>${status(c)}</span>${!isOpen(c) ? '<span class="muted">Not open yet</span>'
-    : wide() ? `<button class="btn btn-primary small" data-case="${esc(c.id)}">Open case</button>` : '<span class="muted">Open on a computer</span>'}</div>`).join('')}</div></section>`;
+    : wide() ? `<button class="btn btn-primary small" data-case="${esc(c.id)}">Open case</button>` : '<span class="muted">Open on a computer</span>'}</div>`).join('')}${sent().map(fileRow).join('')}</div></section>`;
   const fileCard = () => `<div class="tt-opt"><h3>A case file you were sent</h3><p>Open a .roarcase file with its password. It opens from this computer.</p><button class="btn btn-glass" data-pick="case">Choose a case file</button></div>`;
   const ICON = {
     contour: '<ellipse cx="12" cy="12" rx="9.5" ry="7"/><path d="M8.2 9.2c2-1.6 4-.2 5.6.3 1.8.6 2.4 2 1.4 3.7-1 1.7-3.4 2.2-5.2 1.4-2-.9-3.2-3.9-1.8-5.4z" stroke-dasharray="2 2"/>',
@@ -66,10 +70,10 @@
   };
   const toolRow = k => `<li><span class="tt-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg></span><div><h3>${T[k][0]}</h3><p>${T[k][2]}</p></div><button class="btn btn-glass small" data-tool="${k}">Open<span class="sr-only"> ${T[k][0]}</span></button></li>`;
   function draw() {
-    const staff = my.role !== 'member', any = my.mine.some(isOpen);
+    const staff = my.role !== 'member', any = my.mine.some(isOpen) && !sent().some(isOpen), has = my.mine.length || sent().length;
     let body;
-    if (!wide()) body = `<div class="tt-big"><svg viewBox="0 0 48 36" width="56" height="42" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="38" height="24" rx="3"/><path d="M1 33h46"/></svg><h2>Open this on a computer or large tablet</h2><p>Contouring needs a bigger screen. Sign in to roarin.org there${my.mine.length ? ' and your cases will be waiting' : ''}. On a tablet, hold it sideways. On a computer, make the window wider.</p></div>${my.mine.length ? mineList() : staff ? '' : '<p>You have no cases at the moment. They appear here when ROAR gives you one or an activity opens.</p>'}`;
-    else if (!staff && !my.mine.length) body = `<div class="tt-none"><h2>Nothing is open for you right now</h2><p>Cases appear here when ROAR gives you one, or when an activity opens.</p><a class="btn btn-glass" href="#learning/events">See events</a></div>`;
+    if (!wide()) body = `<div class="tt-big"><svg viewBox="0 0 48 36" width="56" height="42" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="38" height="24" rx="3"/><path d="M1 33h46"/></svg><h2>Open this on a computer or large tablet</h2><p>Contouring needs a bigger screen. Sign in to roarin.org there${has ? ' and your cases will be waiting' : ''}. On a tablet, hold it sideways. On a computer, make the window wider.</p></div>${has ? mineList() : staff ? '' : '<p>You have no cases at the moment. They appear here when ROAR gives you one or an activity opens.</p>'}`;
+    else if (!staff && !has) body = `<div class="tt-none"><h2>Nothing is open for you right now</h2><p>Cases appear here when ROAR gives you one, or when an activity opens.</p><a class="btn btn-glass" href="#learning/events">See events</a></div>`;
     else if (!staff) body = mineList() + (any ? `<section class="tt-sec"><h2>Or use a file</h2><div class="tt-two">${fileCard()}</div></section>` : '');
     else body = (my.role === 'council' ? `<section class="tt-own"><div><h2>Open your own scan</h2><p>Choose a DICOM folder on this computer: the CT, with MRI, PET, structures, dose or plan if you have them. It opens in the tool and is never uploaded.</p><div class="tt-btns"><button class="btn btn-primary" data-pick="contour">Contour</button><button class="btn btn-glass" data-pick="review">Plan</button></div><p class="tt-small">Contour saves your structures to this computer as a DICOM structure set, not for clinical use. The file keeps the name and ID in your scan.</p></div><img src="../assets/tools/contour.webp" alt="" width="1000" height="530"></section>` : '')
       + (my.mine.length ? mineList() : '')
@@ -106,7 +110,7 @@
       try {
         const c = await window.ROAR_CASE_FILE(file, password);
         if (c.expires && Date.now() > Date.parse(c.expires + 'T23:59:59')) throw new Error('This exercise has closed.');
-        if (my.role === 'member' && !my.mine.some(x => isOpen(x) && x.tool === c.tool)) throw new Error(`This file is for ${T[c.tool][0]}, which is not open for you at the moment.`);
+        if (my.role === 'member' && !my.mine.some(x => isOpen(x) && x.tool === c.tool) && !sent().some(x => isOpen(x) && x.tools.includes(c.tool))) throw new Error(`This file is for ${T[c.tool][0]}, which is not open for you at the moment.`);
         d.close(); openTool({ tool: c.tool, load: 'Unlocking your case file.', prep: async () => ({ roar: 'case', file, password }) }, at);
       } catch (err) { msg.textContent = err.message; msg.hidden = false; go.disabled = false; }
     });

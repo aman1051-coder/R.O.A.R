@@ -6824,3 +6824,52 @@ begin
   end loop;
 end $$;
 revoke all on function public.hall_reminders() from public, anon, authenticated;
+
+-- =====================================================================================================
+-- PART 42: Teaching tools: case files ROAR sends itself (2026-12-31)
+--   * An activity, or a member, can also be given Contour or Review for a locked case file (.roarcase) that ROAR sends them,
+--     without a stored case ("files" on tool_shares). The same opening and closing times hold.
+--   * Members with neither a case nor this still can't fetch a tool. Needs PART 40. Safe to run again.
+-- =====================================================================================================
+alter table public.tool_shares add column if not exists files text[] not null default '{}';
+alter table public.tool_shares drop constraint if exists tool_shares_files_check;
+alter table public.tool_shares add constraint tool_shares_files_check check (files <@ array['contour', 'review'] and cardinality(files) <= 2);
+alter table public.tool_shares drop constraint if exists tool_shares_case_ids_check;
+alter table public.tool_shares add constraint tool_shares_case_ids_check check (cardinality(case_ids) <= 40 and cardinality(case_ids) + cardinality(files) >= 1);
+
+-- A removed case leaves every share; a share with nothing left goes too
+create or replace function public.tool_case_gone() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.tool_shares where case_ids = array[old.id] and cardinality(files) = 0;
+  update public.tool_shares set case_ids = array_remove(case_ids, old.id) where old.id = any (case_ids);
+  return old;
+end $$;
+
+create or replace function public.tool_file_ok(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.tools_full() or (p_name in ('Contour.html', 'Review.html') and exists (select 1 from public.my_tool_shares() s
+    where now() >= s.opens_at and now() < s.closes_at and (replace(lower(p_name), '.html', '') = any (s.files)
+      or exists (select 1 from public.tool_cases c where c.id = any (s.case_ids) and c.tool = replace(lower(p_name), '.html', '')))))
+$$;
+
+-- What the Teaching tools page shows this person: "files" is where they may open a case file they were sent
+create or replace function public.my_tools() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'role', case when public.is_founder() then 'council' when public.tools_full() then 'faculty' else 'member' end,
+    'mine', coalesce((select jsonb_agg(x order by x.closes_at) from (
+        select c.id, c.title, c.tool, s.title activity, s.opens_at, s.closes_at
+        from public.my_tool_shares() s join public.tool_cases c on c.id = any (s.case_ids) where s.closes_at > now()) x), '[]'),
+    'files', coalesce((select jsonb_agg(x order by x.closes_at) from (
+        select s.files tools, s.title activity, s.opens_at, s.closes_at
+        from public.my_tool_shares() s where cardinality(s.files) > 0 and s.closes_at > now()) x), '[]'),
+    'library', case when public.tools_full() then coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'tool', c.tool) order by c.title) from public.tool_cases c), '[]') else '[]' end)
+  where public.can_learn()
+$$;
+revoke all on function public.tool_case_gone(), public.tool_file_ok(text), public.my_tools() from public, anon;
+revoke all on function public.tool_case_gone() from authenticated;
+grant execute on function public.tool_file_ok(text), public.my_tools() to authenticated;
+
+drop trigger if exists audit_tool_shares on public.tool_shares;
+create trigger audit_tool_shares after insert or update or delete on public.tool_shares for each row execute function public.audit_row('title,opens_at,closes_at,audience,files', 'title');

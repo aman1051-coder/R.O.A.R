@@ -488,11 +488,11 @@ A new case or question also makes a post in the feed (the author can untick this
 
 Scheduled jobs: `roar-tea` (Mondays 08:00 IST), `roar-parts` (daily 08:02 IST), `roar-hall` (every 5 minutes, reminders for planned sittings in the hall and on the timer). After changing notification kinds, redeploy the `send-push` function with Verify JWT off.
 
-## Teaching tools (schema PART 40)
+## Teaching tools (schema PARTS 40 and 42)
 
 Contour, Review, Case Locker, Evaluator and Scorer open inside the members' area (Learn → Teaching tools). For education only, not for clinical use.
 
-**Who sees what.** The Founders' Council and faculty with access: all five tools and every case. Other members: only the cases given to them or in an activity, between its opening and closing times. Only the Founders' Council can open their own DICOM folder; it is read in the browser and never uploaded.
+**Who sees what.** The Founders' Council and faculty with access: all five tools and every case. Other members: only the cases given to them or in an activity, between its opening and closing times. You can also let members, or everyone in an activity, open a case file you send them yourself in Contour or Review, between the same times (schema PART 42). That works before the Google Drive set-up is done. Only the Founders' Council can open their own DICOM folder; it is read in the browser and never uploaded.
 
 **Where things are kept.** The five tool files are in a private Supabase store. The locked cases stay in one folder of ROAR's Google Drive. When someone opens a case, the Edge Function `teaching-case` asks the database whether they may, then passes the locked file on. **Never put tool files, cases or the Google key in this repository: it is public.**
 
@@ -517,7 +517,9 @@ Contour, Review, Case Locker, Evaluator and Scorer open inside the members' area
 *D. Tools and cases (in the Founders' Council, Programmes → Teaching tools)*
 1. **Upload tool files**: choose the five website copies together. They are built in the private roar-tools repository with `python tools/website.py`.
 2. Lock a case with the Case Locker on the website, put the `.roarcase` file in the Drive folder, then press **Add a case**. Cases locked before 31 December 2026 are refused, because the older Case Locker left dates and other details in.
-3. **Give access** to a member, or **Plan an activity**.
+3. **Give access** to a stored case, or choose **Plan an activity or give access**. To send the file yourself, tick Contour or Review under "Case files you send them yourself", then email the `.roarcase` file and, separately, its password.
+
+When an activity closes, members can't open the tool again. Anyone already in it can finish and save their work, and they keep the files you sent, so give each file a closing date in the Case Locker too.
 
 **If something is wrong.** "The link to Google Drive is not set up yet" means a secret is missing or wrong, the Drive API is off, or the folder is not shared with the service account; the function's log in Supabase says which. "This file was changed in Google Drive" means it was replaced after its check: add it again.
 
