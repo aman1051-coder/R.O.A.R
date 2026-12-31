@@ -342,7 +342,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (!member) return (await canRegister()) ? wizard() : closedView();
         return dashboard();
       }
-      const X = window.ROAR_EXTRAS, T = window.ROAR_TOGETHER;
+      const X = window.ROAR_EXTRAS, T = window.ROAR_TOGETHER, K = window.ROAR_TOOLS;
+      if (K && K.handles(tab, route()[1])) return await K.view(portalCtx, tab, route().slice(1));
       if (T && T.handles(tab, route()[1])) return await T.view(portalCtx, tab, route().slice(1));
       if (M && M.handles(tab, route()[1])) return M.view(portalCtx, tab, route().slice(1));
       if (X && X.handles(tab, route()[1])) return X.view(portalCtx, tab, route().slice(1));

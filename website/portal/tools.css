@@ -1,0 +1,76 @@
+/* Teaching tools (tools.js): the page, the sealed window a tool opens in, and the hand-over between the two.
+   The page uses the website's colours; the hand-over and the bar above the tool use the tools' own maroon. */
+.tt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+.tt section { padding: 0; }
+.tt header h1 { margin: 0; }
+.tt header .lead { margin: 8px 0 0; max-width: 64ch; }
+.tt h2 { font-size: 1.35rem; line-height: 1.3; margin: 0; }
+.tt h3 { font-size: 1.1rem; margin: 0; }
+.tt p { margin: 0; }
+.tt-sec { display: grid; gap: 14px; }
+.tt-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.tt-small { font-size: .9rem; }
+.tt-two, .tt-three { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tt-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tt-opt, .tt-card > div { display: grid; gap: 10px; justify-items: start; align-content: start; }
+.tt-opt { border: 1px solid var(--edge); border-radius: 14px; padding: 20px; }
+.tt-lib { display: flex; flex-wrap: wrap; gap: 8px; }
+.tt-lib .btn { text-align: left; }
+.tt-lib small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.tt-card { border: 1px solid var(--edge); border-radius: 14px; overflow: hidden; background: var(--surface); display: grid; grid-template-rows: auto 1fr; }
+.tt-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 7.4; object-fit: cover; object-position: top left; background: #0E1116; }
+.tt-card > div { padding: 18px 20px 20px; grid-template-rows: auto 1fr auto; align-content: stretch; }
+.tt-own { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); border-radius: 14px; overflow: hidden; background: #0A1230; color: #C3CDDC; }
+.tt-own > div { padding: 28px; display: grid; gap: 16px; align-content: center; }
+.tt-own h2, .tt-big h2 { color: #fff; }
+.tt-own h2 { font-size: 1.6rem; }
+.tt-own .tt-small { color: #9AA8BD; }
+.tt-own img { width: 100%; height: 100%; min-height: 240px; object-fit: cover; object-position: left; }
+.tt-own .btn, :root[data-theme="light"] .tt-own .btn { background: #fff; color: #0B1437; border-color: #fff; }
+.tt-own .btn-glass, :root[data-theme="light"] .tt-own .btn-glass { background: none; color: #fff; border-color: #5468B8; }
+.tt-list { border: 1px solid var(--edge); border-radius: 14px; }
+.tt-row { display: grid; grid-template-columns: minmax(0, 2fr) auto minmax(0, 1.4fr) 150px; gap: 6px 20px; align-items: center; padding: 14px 20px; }
+.tt-row + .tt-row { border-top: 1px solid var(--edge); }
+.tt-row small { display: block; color: var(--muted); }
+.tt-row > :last-child { justify-self: end; }
+.tt .tag { margin: 0; }
+.tt-big { background: #0A1230; color: #C3CDDC; border-radius: 14px; padding: 24px; display: grid; gap: 12px; justify-items: start; max-width: 620px; }
+.tt-none { border: 1px solid var(--edge); border-radius: 14px; padding: 28px; display: grid; gap: 14px; justify-items: start; max-width: 680px; }
+.tt-file { position: fixed; left: -99px; width: 1px; opacity: 0; }
+.tt-dialog { width: min(440px, calc(100vw - 32px)); border: 1px solid var(--edge); border-radius: 14px; padding: 24px; background: var(--bg); color: var(--body); }
+.tt-dialog::backdrop { background: rgba(5, 9, 26, .6); }
+.tt-dialog h2 { font-size: 1.3rem; margin: 0 0 6px; }
+.tt-dialog p { margin: 0 0 14px; overflow-wrap: anywhere; }
+.tt-dialog input { width: 100%; margin-bottom: 14px; }
+@media (max-width: 760px) {
+  .tt-two, .tt-three, .tt-own { grid-template-columns: minmax(0, 1fr); }
+  .tt-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .tt-row > :last-child { justify-self: start; }
+}
+
+/* ---------- The open tool ---------- */
+html.tw-on { overflow: hidden; }
+.tw { position: fixed; inset: 0; z-index: 900; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #0E1116; visibility: hidden; }
+html.tw-on .tw { visibility: visible; }
+.tw-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px 18px; padding: 6px 16px; background: #24151A; border-bottom: 1px solid #6E1A22; color: #D2B48C; font-size: .9rem; }
+.tw-bar button { min-height: 36px; padding: 4px 16px; border: 1px solid #8A6A52; border-radius: 999px; background: none; color: #fff; font: inherit; cursor: pointer; }
+.tw-bar button:hover { background: rgba(255, 255, 255, .08); }
+.tw-in { position: relative; min-height: 0; }
+.tw iframe { display: block; width: 100%; height: 100%; border: 0; }
+.tw-small { position: absolute; inset: 0; display: none; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: #0E1116; color: #E4DAD6; }
+.tw-small h2 { margin: 0; color: #fff; }
+.tw-small p { margin: 0; max-width: 44ch; }
+@media (max-width: 1099px) { .tw-small { display: grid; } }   /* a little below the 1180 needed to open, so a scroll bar or a small nudge doesn't hide the work */
+
+/* ---------- The hand-over ---------- */
+@property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.tw-go { position: fixed; inset: 0; z-index: 950; color: #fff; text-align: center; overflow: hidden; --r: 0px;
+  -webkit-mask: radial-gradient(circle at var(--cx, 50%) var(--cy, 42%), #0000 var(--r), #000 calc(var(--r) + 2px)); mask: radial-gradient(circle at var(--cx, 50%) var(--cy, 42%), #0000 var(--r), #000 calc(var(--r) + 2px)); }
+.tw-go .nv, .tw-go .mr, .tw-go canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tw-go .nv { background: #0A1230; }
+.tw-go .mr { background: radial-gradient(60% 70% at 50% 42%, #7A1C24 0, #3B1A20 45%, #24151A 80%); }
+.tw-go canvas { pointer-events: none; }
+.tw-go .in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px 24px 12vh; }
+.tw-go svg { width: min(420px, 72vw); height: auto; color: #fff; overflow: visible; }
+.tw-go h2 { color: #fff; font-size: 1.9rem; margin: 0; }
+.tw-go p { color: #E4DAD6; margin: 0; }

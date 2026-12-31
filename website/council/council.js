@@ -427,6 +427,7 @@
     cme: '<path d="M4 4h16v13H4z"/><path d="M8 21h8M12 17v4"/><path d="M8 10l2.5 2.5L16 7"/>',
     research: '<path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5-10V3"/><path d="M7 15h10"/>',
     academy: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/><path d="M22 9v6"/>',
+    tools: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/>',
     outbox: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
     digest: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
     community: '<circle cx="12" cy="8" r="3.2"/><circle cx="5.5" cy="10" r="2.3"/><circle cx="18.5" cy="10" r="2.3"/><path d="M6.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M1.5 19c.3-2 1.6-3.3 3.6-3.5M22.5 19c-.3-2-1.6-3.3-3.6-3.5"/>',
@@ -465,7 +466,7 @@
     ['Needs you', [['overview', 'Overview'], ['inbox', 'Inbox'], ['help', 'Career help']]],
     ['Members', [['members', 'Members & approvals'], ['mentors', 'Mentors'], ['registrations', 'Interest list'], ['ambassadors', 'Ambassadors'], ['bulk', 'Email members'], ['outbox', 'Email outbox'], ['digest', 'Quarterly digest']]],
     ['Votes and meetings', [['motions', 'Motions & votes'], ['meetings', 'Meetings & minutes'], ['signing', 'Signed minutes'], ['elections', 'Elections & ballots'], ['surveys', 'Surveys & polls']]],
-    ['Programmes', [['cme', 'Sessions & CME'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'], ['cases', 'Case of the week'], ['ama', 'Ask an expert'], ['groups', 'Interest groups'], ['community', 'Community'], ['academy', 'ROAR Academy'], ['research', 'Research projects'], ['ideas', 'Research ideas'], ['conferences', 'Conferences'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['rsvps', 'RSVPs & check-in'], ['listeners', 'Peer listeners'], ['wellbeing', 'Wellbeing check-in']]],
+    ['Programmes', [['cme', 'Sessions & CME'], ['tools', 'Teaching tools'], ['recordings', 'Recordings'], ['journalclub', 'Journal club'], ['examgroups', 'Exam groups'], ['imageq', 'Image questions'], ['cases', 'Case of the week'], ['ama', 'Ask an expert'], ['groups', 'Interest groups'], ['community', 'Community'], ['academy', 'ROAR Academy'], ['research', 'Research projects'], ['ideas', 'Research ideas'], ['conferences', 'Conferences'], ['passport', 'Observerships'], ['reviews', 'Department reviews'], ['rsvps', 'RSVPs & check-in'], ['listeners', 'Peer listeners'], ['wellbeing', 'Wellbeing check-in']]],
     ['Website', [['announcements', 'News'], ['events', 'Events'], ['opportunities', 'Opportunities'], ['resources', 'Learning resources'], ['spotlight', 'Member spotlight']]],
     ['Records', [['reports', 'Reports'], ['annual', 'Annual report'], ['audit', 'Activity log'], ['site', 'Site health'], ['library', 'Library'], ['founders', 'Founders'], ['tracker', 'Launch tracker']]],
   ];

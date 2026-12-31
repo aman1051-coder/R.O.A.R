@@ -6364,3 +6364,136 @@ do $$ begin
   end if;
 exception when others then raise notice 'Could not schedule the Community jobs: %', sqlerrm;
 end $$;
+
+-- =====================================================================================================
+-- PART 40: Teaching tools: Contour, Review, Case Locker, Evaluator and Scorer (2026-12-31)
+--   * The tools live in a private store here. The locked cases stay in one folder of ROAR's Google Drive, and the Edge
+--     Function teaching-case hands one over only after tool_case_open() below agrees. None of it is in the public website files.
+--   * Founders and faculty with access open every tool and every stored case.
+--   * Members open only the cases given to them, between the opening and closing times. "tool_shares" holds these: a
+--     share with a title is an activity (a workshop, say), one without is a case given directly.
+--   * A person's own scan opened from their computer never reaches the database or the stores.
+--   Safe to run again.
+-- =====================================================================================================
+create table if not exists public.tool_cases (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null check (char_length(title) between 3 and 120),
+  tool         text not null check (tool in ('contour', 'review')),
+  drive_id     text not null unique check (drive_id ~ '^[A-Za-z0-9_-]{10,200}$'),   -- the file in ROAR's Google Drive
+  md5          text not null check (md5 ~ '^[0-9a-f]{32}$'),                       -- so a file changed after the check is refused
+  password     text not null check (char_length(password) between 6 and 80),
+  size_bytes   bigint not null check (size_bytes > 0),
+  checked_by   text not null check (char_length(checked_by) between 2 and 200),   -- who confirmed that no patient detail is left
+  created_by   uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now()
+);
+create table if not exists public.tool_faculty (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  name       text not null check (char_length(name) between 2 and 200),
+  until      date,                                                                  -- last day of access; empty = no end date
+  created_at timestamptz not null default now()
+);
+create table if not exists public.tool_shares (
+  id         uuid primary key default gen_random_uuid(),
+  title      text check (char_length(title) between 3 and 120),
+  case_ids   uuid[] not null check (cardinality(case_ids) between 1 and 40),
+  audience   text not null check (audience in ('members', 'group', 'people')),
+  group_id   uuid references public.exam_groups(id) on delete cascade,
+  user_ids   uuid[] not null default '{}' check (cardinality(user_ids) <= 400),
+  opens_at   timestamptz not null default now(),
+  closes_at  timestamptz not null,
+  created_at timestamptz not null default now(),
+  check (closes_at > opens_at),
+  check ((audience = 'group') = (group_id is not null)),
+  check ((audience = 'people') = (cardinality(user_ids) > 0))
+);
+alter table public.tool_cases   enable row level security;
+alter table public.tool_faculty enable row level security;
+alter table public.tool_shares  enable row level security;
+revoke all on public.tool_cases, public.tool_faculty, public.tool_shares from anon;
+grant select, insert, update, delete on public.tool_cases, public.tool_faculty, public.tool_shares to authenticated;
+do $$
+declare t text;
+begin
+  foreach t in array array['tool_cases', 'tool_faculty', 'tool_shares'] loop   -- members read these only through my_tools() and tool_case_open()
+    execute format('drop policy if exists %1$s_founders on public.%1$s', t);
+    execute format('create policy %1$s_founders on public.%1$s for all to authenticated using (public.is_founder()) with check (public.is_founder())', t);
+  end loop;
+end $$;
+
+-- A removed case leaves every share; a share with no case left goes too
+create or replace function public.tool_case_gone() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.tool_shares where case_ids = array[old.id];
+  update public.tool_shares set case_ids = array_remove(case_ids, old.id) where old.id = any (case_ids);
+  return old;
+end $$;
+drop trigger if exists tool_case_gone on public.tool_cases;
+create trigger tool_case_gone after delete on public.tool_cases for each row execute function public.tool_case_gone();
+
+-- Every tool and every stored case: founders, and faculty until their last day
+create or replace function public.tools_full() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_founder() or (public.is_member() and exists (select 1 from public.tool_faculty f where f.user_id = auth.uid()
+    and (f.until is null or f.until >= (now() at time zone 'Asia/Kolkata')::date)))
+$$;
+-- The shares meant for the signed-in member, open or not
+create or replace function public.my_tool_shares() returns setof public.tool_shares
+language sql stable security definer set search_path = public as $$
+  select s.* from public.tool_shares s where public.can_learn() and (s.audience = 'members'
+    or (s.audience = 'people' and auth.uid() = any (s.user_ids))
+    or (s.audience = 'group' and exists (select 1 from public.exam_group_members g where g.group_id = s.group_id and g.user_id = auth.uid())))
+$$;
+create or replace function public.tool_case_ok(p_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.tools_full() or exists (select 1 from public.my_tool_shares() s join public.tool_cases c on c.id = any (s.case_ids)
+    where c.id = p_id and now() >= s.opens_at and now() < s.closes_at)
+$$;
+create or replace function public.tool_file_ok(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.tools_full() or (p_name in ('Contour.html', 'Review.html') and exists (select 1 from public.my_tool_shares() s join public.tool_cases c on c.id = any (s.case_ids)
+    where lower(c.tool) || '.html' = lower(p_name) and now() >= s.opens_at and now() < s.closes_at))
+$$;
+
+-- What the Teaching tools page shows this person
+create or replace function public.my_tools() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'role', case when public.is_founder() then 'council' when public.tools_full() then 'faculty' else 'member' end,
+    'mine', coalesce((select jsonb_agg(x order by x.closes_at) from (
+        select c.id, c.title, c.tool, s.title activity, s.opens_at, s.closes_at
+        from public.my_tool_shares() s join public.tool_cases c on c.id = any (s.case_ids) where s.closes_at > now()) x), '[]'),
+    'library', case when public.tools_full() then coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'tool', c.tool) order by c.title) from public.tool_cases c), '[]') else '[]' end)
+  where public.can_learn()
+$$;
+-- Where one stored case is, and its password, only for someone who may open it now (the Drive folder itself is shared with nobody)
+create or replace function public.tool_case_open(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c public.tool_cases;
+begin
+  select * into c from public.tool_cases where id = p_id;
+  if c.id is null or not public.tool_case_ok(c.id) then raise exception 'This case is not open for you at the moment.'; end if;
+  return jsonb_build_object('drive_id', c.drive_id, 'md5', c.md5, 'size', c.size_bytes, 'password', c.password, 'title', c.title, 'tool', c.tool);
+end $$;
+revoke all on function public.tool_case_gone(), public.tools_full(), public.my_tool_shares(), public.tool_case_ok(uuid), public.tool_file_ok(text), public.my_tools(), public.tool_case_open(uuid) from public, anon;
+grant execute on function public.tools_full(), public.tool_file_ok(text), public.my_tools(), public.tool_case_open(uuid) to authenticated;
+revoke all on function public.my_tool_shares(), public.tool_case_gone(), public.tool_case_ok(uuid) from authenticated;
+
+-- The private store for the five tool files
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('teaching-tools', 'teaching-tools', false, 10485760, array['text/html'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists tools_read      on storage.objects;
+drop policy if exists tools_founders  on storage.objects;
+create policy tools_read on storage.objects for select to authenticated using (bucket_id = 'teaching-tools' and public.tool_file_ok(name));
+create policy tools_founders on storage.objects for all to authenticated
+  using (bucket_id = 'teaching-tools' and public.is_founder()) with check (bucket_id = 'teaching-tools' and public.is_founder());
+
+-- Who added, changed or removed cases and access, in the Council's activity log (never the password)
+drop trigger if exists audit_tool_cases on public.tool_cases;
+drop trigger if exists audit_tool_faculty on public.tool_faculty;
+drop trigger if exists audit_tool_shares on public.tool_shares;
+create trigger audit_tool_cases after insert or update or delete on public.tool_cases for each row execute function public.audit_row('title', 'title');
+create trigger audit_tool_faculty after insert or update or delete on public.tool_faculty for each row execute function public.audit_row('until', 'name');
+create trigger audit_tool_shares after insert or update or delete on public.tool_shares for each row execute function public.audit_row('title,opens_at,closes_at,audience', 'title');
