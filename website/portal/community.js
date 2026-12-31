@@ -1025,6 +1025,7 @@
       <div id="cx-feed" class="cx-feed"></div><div id="cx-more"></div>`);
     const nx = $('#cx-nudge-x'); if (nx) nx.addEventListener('click', () => { setPref('nophoto', '1'); $('#cx-nudge').remove(); });
     drawStories();
+    hydrate(c);   // your own photo in the "Ask a question" row
     const ABOUT = { all: 'Every post', question: 'Posts asking something', open: 'Questions with no accepted answer yet', case: 'Case discussions' };
     $('#cx-filter').addEventListener('click', () => sheet('Show', SHOW.map(([k, l]) => ({ label: l, sub: ABOUT[k], on: state.show === k, run: () => { state.show = k; homeView(); } }))));
     c.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => { state.show = b.dataset.show; homeView(); }));
