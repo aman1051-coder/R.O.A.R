@@ -42,7 +42,7 @@
         const m = await d.json();
         return { notifs: +(n.headers.get('content-range') || '/0').split('/')[1] || 0, chats: (m && m.chats) || 0, requests: (m && m.requests) || 0 };
       },
-      markRead: () => get('notifications?read=eq.false', { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, body: '{"read":true}' }),
+      markRead: (id = '') => get('notifications?read=eq.false' + (id && '&id=eq.' + id), { method: 'PATCH', keepalive: true, headers: { ...h, Prefer: 'return=minimal' }, body: '{"read":true}' }),
       photos: async () => ({}),
     };
   }
@@ -93,12 +93,12 @@
     el.style.left = left + 'px'; el.style.top = Math.min(r.bottom + 10, innerHeight - 200) + 'px';
     el.style.setProperty('--from', Math.round(r.left + r.width / 2 - left) + 'px');   // it grows out of the button
   }
-  const row = r => `<a class="ib-row${r.unread ? ' unread' : ''}" href="${esc(r.href)}">
+  const row = r => `<a class="ib-row${r.unread ? ' unread' : ''}"${r.note ? ` data-note="${esc(r.note)}"` : ''} href="${esc(r.href)}">
       <span class="ib-av" aria-hidden="true">${r.avatar ? `<img alt="" data-photo="${esc(r.avatar)}" data-ini="${esc(ini(r.name))}">` : r.own ? svg('M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 8v4l3 2') : esc(ini(r.name))}</span>
       <span class="ib-t"><span>${r.html}</span>${r.snip ? `<small>${esc(r.snip)}</small>` : ''}</span>
       <time>${esc(ago(r.at))}</time>${r.unread ? '<i class="ib-dot"><span class="sr-only">New</span></i>' : ''}</a>`;
   function noteRows(list) {
-    return list.slice(0, 8).map(n => { const d = describe(n); return { href: d.href, name: d.name, avatar: d.avatar, own: d.own, unread: !n.read, at: n.created_at, html: d.own ? esc(d.note) : `<b>${esc(d.name)}</b> ${esc(d.verb)}`, snip: cut(d.snip, 90) }; });
+    return list.slice(0, 8).map(n => { const d = describe(n); return { note: n.id, href: d.href, name: d.name, avatar: d.avatar, own: d.own, unread: !n.read, at: n.created_at, html: d.own ? esc(d.note) : `<b>${esc(d.name)}</b> ${esc(d.verb)}`, snip: cut(d.snip, 90) }; });
   }
   function chatRows(list, myId) {
     return list.slice(0, 8).map(c => {
@@ -132,6 +132,12 @@
         try { await src.markRead(); el.querySelectorAll('.unread').forEach(x => x.classList.remove('unread')); el.querySelectorAll('.ib-dot').forEach(x => x.remove()); rd.hidden = true; sessionStorage.removeItem('roar-inbox'); counts({ ...last, notifs: 0 }); if (window.ROAR_PUSH) window.ROAR_PUSH.refresh(); }
         catch (err) { rd.disabled = false; }
         return;
+      }
+      const one = e.target.closest('.ib-row.unread[data-note]');
+      if (one) {   // opening a notification marks that one as read
+        one.classList.remove('unread'); one.querySelectorAll('.ib-dot').forEach(x => x.remove());
+        sessionStorage.removeItem('roar-inbox'); counts({ ...last, notifs: Math.max(0, last.notifs - 1) });
+        Promise.resolve(src.markRead(one.dataset.note)).catch(() => { }).then(() => window.ROAR_PUSH && window.ROAR_PUSH.refresh());   // if it failed, the true count comes back
       }
       if (e.target.closest('a')) close();
     });

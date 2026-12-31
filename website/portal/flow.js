@@ -184,7 +184,7 @@
     const later = ms => { clearTimeout(timer); timer = setTimeout(() => { const i = d.querySelector('input'); if (d.matches(':hover') || d.contains(document.activeElement) || (i && i.value.trim())) later(4000); else close(); }, ms); };
     later(o.onReply ? 14000 : 9000);
     d.querySelector('.land-x').addEventListener('click', close);
-    d.querySelector('.land-in').addEventListener('click', close);
+    d.querySelector('.land-in').addEventListener('click', () => { close(); if (o.onOpen) o.onOpen(); });
     const f = d.querySelector('form');
     if (f) f.addEventListener('submit', async e => {
       e.preventDefault(); const i = f.querySelector('input'), t = i.value.trim(); if (!t) return i.focus();
