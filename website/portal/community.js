@@ -854,12 +854,12 @@
     const sugg = people.filter(p => p.id !== myId && !cache.following.has(p.id)).slice(0, 3);
     const nb = sugg.filter(p => !cache.badges[p.id]).map(p => p.id);
     if (nb.length) Object.assign(cache.badges, await D.badges(nb));
-    box.innerHTML = `
+    box.innerHTML = `<div class="cx-rcol">
       <button type="button" class="btn btn-primary cx-new" id="cx-new">${ic('plus')}New post</button>
       <form class="cx-search" role="search" id="cx-rsearch">${ic('search')}<input type="search" placeholder="Search Community" aria-label="Search Community" value="${esc(state.q)}"></form>
       <section class="cx-card"><h2>Trending</h2>
         ${tr.length ? tr.slice(0, 6).map((t, i) => `<a class="cx-trend" href="#community/tag/${esc(t.tag)}"><small>${i + 1} · Trending in ROAR</small><b>#${esc(t.tag)}</b><small>${plural(Number(t.n), 'post')}</small></a>`).join('') : '<p class="muted cx-pad">Hashtags you use in posts show up here. Try #contouring.</p>'}
-      </section>
+      </section></div><div class="cx-rcol">
       ${sugg.length ? `<section class="cx-card"><h2>Who to follow</h2>${sugg.map(personRow).join('')}<a class="cx-more" href="#community/explore">Show more</a></section>` : ''}
       <section class="cx-card"><h2>Topics</h2><div class="cx-topic-cloud">${TOPICS.slice(1, 11).map(t => topicChip(t[0])).join('')}</div><a class="cx-more" href="#community/explore">All topics</a></section>
       <details class="cx-card cx-rules"><summary>${ic('shield')} Community guidelines</summary>
@@ -867,7 +867,7 @@
         <li><b>Respect everyone:</b> seniors, peers and other specialties. Disagree with ideas, not people.</li>
         <li><b>Cite sources.</b> Link the trial or guideline you're quoting.</li>
         <li><b>No advertising</b> without the Founders' Council's approval.</li></ul>
-        <p class="muted">Only signed-in ROAR accounts can see Community. The Founders' Council reviews reports.</p></details>`;
+        <p class="muted">Only signed-in ROAR accounts can see Community. The Founders' Council reviews reports.</p></details></div>`;
     box.querySelector('#cx-new').addEventListener('click', () => compose({ topic: shell.topic }));
     box.querySelector('#cx-rsearch').addEventListener('submit', e => { e.preventDefault(); state.q = e.target.querySelector('input').value.trim(); go('#community/explore'); });
     wireFollow(box);
@@ -985,12 +985,13 @@
   // ------------------------------------------------------------------ home
   async function homeView() {
     shell.topic = null;
-    const TABS = [['foryou', 'For you', 'flame'], ['following', 'Following', 'users'], ['latest', 'Latest', 'clock'], ['top', 'Top this week', 'trophy']];
+    const TABS = [['foryou', 'For you', 'flame'], ['following', 'Following', 'users'], ['latest', 'Latest', 'clock'], ['top', 'Top<i> this week</i>', 'trophy']];
     const SHOW = [['all', 'Everything'], ['question', 'Questions'], ['open', 'Needs an answer'], ['case', 'Cases']];
     if (!SHOW.some(s => s[0] === state.show)) state.show = 'all';
     const only = state.show === 'all' ? {} : state.show === 'open' ? { kind: 'question', open: true } : { kind: state.show };
     const c = shell('home', `
       <header class="cx-head cx-head-tabs"><h1>Community</h1>
+        <nav class="sec-nav cx-places" aria-label="Community pages">${window.ROAR_MENU.place('community').sec.items.map((it, i) => `<a href="#${it[0]}"${i ? '' : ' class="on" aria-current="page"'}>${it[1]}</a>`).join('')}</nav>
         <div class="cx-tabs" role="tablist">${TABS.map(([k, l, i]) => `<button type="button" role="tab" data-home="${k}" aria-selected="${state.home === k}" class="${state.home === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div></header>
       <div class="cx-stories" id="cx-stories" aria-label="Stories"></div>
       <div class="cx-quick" data-act="compose">${avatar(me, 'md', false)}<span class="cx-qtext">Ask a question or share a case</span>
