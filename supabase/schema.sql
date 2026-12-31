@@ -6364,3 +6364,331 @@ do $$ begin
   end if;
 exception when others then raise notice 'Could not schedule the Community jobs: %', sqlerrm;
 end $$;
+
+-- =====================================================================================================
+-- PART 40: Sit together: a timer for study partners, and the study atlas (2026-12-31)
+--   * A member sets how long to study (5 minutes to 3 hours) and the subject, alone or with a study partner, now or later.
+--   * Each finished sitting adds its minutes to that subject in the member's atlas. Sittings that both partners finished also
+--     count in the atlas the two of them share.
+--   * Someone who leaves early can make up the missing minutes within 7 days. Nothing is taken away.
+--   * A member may ask for their own time to stop counting while they are away from My ROAR (held, held_from).
+--   * While they sit, members also show in the study hall, and the minutes count in the partners' week.
+-- Safe to run again.
+-- =====================================================================================================
+
+create table if not exists public.study_sits (
+  id         uuid primary key default gen_random_uuid(),
+  pair_id    uuid references public.study_pairs(id) on delete set null,
+  host_id    uuid references public.profiles(id) on delete set null,
+  subject    text not null check (subject in ('Head and neck', 'Breast', 'Gynae', 'CNS', 'Thoracic', 'GI', 'GU', 'Lymphoma and haematology', 'Paediatrics',
+               'Palliative', 'Brachytherapy', 'SBRT and SRS', 'Physics', 'Radiobiology', 'Statistics and trials')),
+  topic      text check (char_length(topic) <= 60),
+  minutes    int not null check (minutes between 5 and 180),
+  starts_at  timestamptz not null default now(),
+  ends_at    timestamptz not null,
+  base       int not null default 0,      -- minutes already in this subject when it was set up, which decide how the plan is drawn
+  makes_up   uuid references public.study_sits(id) on delete set null,
+  reminded   boolean not null default false,
+  cancelled  boolean not null default false,
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create index if not exists study_sits_pair on public.study_sits (pair_id);
+create index if not exists study_sits_host on public.study_sits (host_id);
+create index if not exists study_sits_makes_up on public.study_sits (makes_up);
+create index if not exists study_sits_remind on public.study_sits (starts_at) where not reminded and not cancelled;
+
+create table if not exists public.study_sit_people (
+  sit_id    uuid not null references public.study_sits(id) on delete cascade,
+  user_id   uuid not null references public.profiles(id) on delete cascade,
+  joined_at timestamptz,                    -- empty until they sit down
+  left_at   timestamptz,                    -- set only when they leave early
+  hold      boolean not null default false, -- they asked for their time to stop while they are away
+  held      int not null default 0 check (held >= 0),   -- seconds that did not count
+  held_from timestamptz,                    -- away since
+  declined  boolean not null default false,
+  primary key (sit_id, user_id)
+);
+create index if not exists study_sit_people_user on public.study_sit_people (user_id);
+alter table public.study_sits enable row level security;
+alter table public.study_sit_people enable row level security;
+revoke all on public.study_sits, public.study_sit_people from anon, authenticated;   -- only through the functions below
+
+-- The study hall takes any length now, and knows when somebody there is in a sitting
+alter table public.hall_sessions drop constraint if exists hall_sessions_minutes_check;
+alter table public.hall_sessions add constraint hall_sessions_minutes_check check (minutes between 5 and 180);
+alter table public.hall_sessions add column if not exists sit_id uuid references public.study_sits(id) on delete set null;
+create index if not exists hall_sessions_sit on public.hall_sessions (sit_id);
+
+-- ---------------------------------------------------------------- helpers (not callable from the website)
+-- Seconds somebody has sat so far, without the time held
+create or replace function public.sit_secs(p_joined timestamptz, p_left timestamptz, p_held int, p_from timestamptz, p_ends timestamptz) returns int
+language sql stable set search_path = public as $$
+  select case when p_joined is null then 0 else greatest(0, floor(extract(epoch from least(coalesce(p_left, p_ends), p_ends, now()) - p_joined) - p_held
+    - case when p_from is null then 0 else greatest(0, extract(epoch from least(coalesce(p_left, p_ends), p_ends, now()) - p_from)) end))::int end
+$$;
+
+-- One member's sittings. counted: finished, or the missing minutes were made up. gap: minutes that can still be made up.
+create or replace function public.sit_rows(p_user uuid)
+returns table (id uuid, pair_id uuid, subject text, topic text, minutes int, starts_at timestamptz, ends_at timestamptz, makes_up uuid, sat int, done boolean, counted boolean, gap int)
+language sql stable security definer set search_path = public as $$
+  with r as (
+    select s.*, p.left_at, public.sit_secs(p.joined_at, p.left_at, p.held, p.held_from, s.ends_at) sat, greatest(1, extract(epoch from s.ends_at - p.joined_at))::int need
+    from public.study_sit_people p join public.study_sits s on s.id = p.sit_id where p.user_id = p_user and p.joined_at is not null and not s.cancelled),
+  d as (select r.*, (now() >= r.ends_at and r.left_at is null and r.sat >= r.need * 0.9) done from r),
+  c as (select d.*, exists (select 1 from d m where m.makes_up = d.id and m.done) made from d)
+  select c.id, c.pair_id, c.subject, c.topic, c.minutes, c.starts_at, c.ends_at, c.makes_up, c.sat, c.done, c.done or c.made,
+    case when not c.done and not c.made and c.makes_up is null and (c.left_at is not null or now() >= c.ends_at) and now() < c.ends_at + interval '7 days'
+      then least(180, greatest(5, ceil((c.need - c.sat) / 60.0)))::int end
+  from c
+$$;
+
+-- The sitting somebody is in at this moment
+create or replace function public.sit_mine(p_user uuid) returns uuid
+language sql stable security definer set search_path = public as $$
+  select s.id from public.study_sit_people p join public.study_sits s on s.id = p.sit_id
+  where p.user_id = p_user and p.joined_at is not null and p.left_at is null and not s.cancelled and s.ends_at > now() order by s.starts_at limit 1
+$$;
+
+-- A sitting with a partner is open only while the two are still partners and neither has blocked the other
+create or replace function public.sit_open(p_pair uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_pair is null or exists (select 1 from public.study_pairs where id = p_pair and status = 'paired' and not public.blocks_between(asker, asked))
+$$;
+
+create or replace function public.sit_json(p_id uuid, p_me uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', s.id, 'pair_id', s.pair_id, 'subject', s.subject, 'topic', s.topic, 'minutes', s.minutes, 'starts_at', s.starts_at, 'ends_at', s.ends_at, 'base', s.base,
+    'makes_up', s.makes_up, 'host', s.host_id is not distinct from p_me,
+    'people', (select jsonb_agg(public.tg_face(p.user_id) || jsonb_build_object('me', p.user_id = p_me, 'joined_at', p.joined_at, 'left_at', p.left_at, 'hold', p.hold and p.user_id = p_me,
+        'held', p.held, 'held_from', p.held_from, 'declined', p.declined) order by p.user_id = p_me desc)
+      from public.study_sit_people p where p.sit_id = s.id and (p.user_id = p_me or not public.blocks_between(p_me, p.user_id))))
+  from public.study_sits s where s.id = p_id
+$$;
+
+create or replace function public.sit_seat(p_user uuid, p_sit uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.hall_sessions set ends_at = now() where user_id = p_user and ends_at > now();
+  insert into public.hall_sessions (user_id, topic, minutes, started_at, ends_at, sit_id)
+    select p_user, left(subject || coalesce(', ' || topic, ''), 80), minutes, now(), ends_at, id from public.study_sits where id = p_sit;
+end $$;
+
+-- Minutes two partners have finished together, by subject
+create or replace function public.sit_together(p_pair uuid, p_a uuid, p_b uuid) returns table (subject text, minutes int, n int)
+language sql stable security definer set search_path = public as $$
+  select a.subject, round(sum(least(a.sat, b.sat)) / 60.0)::int, count(*)::int
+  from public.sit_rows(p_a) a join public.sit_rows(p_b) b on b.id = a.id where a.pair_id = p_pair and a.counted and b.counted group by a.subject
+$$;
+revoke all on function public.sit_secs(timestamptz, timestamptz, int, timestamptz, timestamptz), public.sit_rows(uuid), public.sit_mine(uuid), public.sit_open(uuid),
+  public.sit_json(uuid, uuid), public.sit_seat(uuid, uuid), public.sit_together(uuid, uuid, uuid) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- what the website calls
+create or replace function public.sit_start(p_subject text, p_minutes int, p_pair uuid default null, p_topic text default null, p_starts timestamptz default null,
+  p_hold boolean default false, p_makes_up uuid default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); o uuid; g record; t0 timestamptz; b int; s public.study_sits; what text;
+begin
+  if p_makes_up is not null then
+    select * into g from public.sit_rows(me) x where x.id = p_makes_up and x.gap is not null;
+    if g.id is null then raise exception 'These minutes can no longer be made up.'; end if;
+    p_subject := g.subject; p_topic := g.topic; p_minutes := g.gap; p_starts := null;
+  end if;
+  if p_minutes is null or p_minutes not between 5 and 180 then raise exception 'Choose between 5 minutes and 3 hours.'; end if;
+  if coalesce(p_subject, '') not in ('Head and neck', 'Breast', 'Gynae', 'CNS', 'Thoracic', 'GI', 'GU', 'Lymphoma and haematology', 'Paediatrics',
+      'Palliative', 'Brachytherapy', 'SBRT and SRS', 'Physics', 'Radiobiology', 'Statistics and trials') then raise exception 'Choose a subject.'; end if;
+  if p_pair is not null then
+    select case when asker = me then asked else asker end into o from public.study_pairs where id = p_pair and status = 'paired' and me in (asker, asked);
+    if o is null or not public.sit_open(p_pair) then raise exception 'You are no longer study partners.'; end if;
+  end if;
+  if p_starts is null then
+    if public.sit_mine(me) is not null then raise exception 'You are already in a sitting. Leave it first.'; end if;
+    if p_pair is not null and exists (select 1 from public.study_sits x join public.study_sit_people p on p.sit_id = x.id and p.user_id = o
+        where x.pair_id = p_pair and not x.cancelled and x.starts_at <= now() and x.ends_at > now() + interval '5 minutes' and p.joined_at is not null and p.left_at is null) then
+      raise exception '% has just sat down. Join that sitting instead.', public.tg_name(o); end if;
+  else
+    if p_starts not between now() + interval '3 minutes' and now() + interval '14 days' then raise exception 'Choose a time in the next 14 days.'; end if;
+    if (select count(*) from public.study_sits where host_id = me and not cancelled and starts_at > now()) >= 10 then raise exception 'You already have 10 sittings planned.'; end if;
+  end if;
+  t0 := coalesce(p_starts, now());
+  b := coalesce(case when p_pair is null then (select round(sum(sat) / 60.0)::int from public.sit_rows(me) x where x.counted and x.subject = p_subject)
+    else (select t.minutes from public.sit_together(p_pair, me, o) t where t.subject = p_subject) end, 0);
+  insert into public.study_sits (pair_id, host_id, subject, topic, minutes, starts_at, ends_at, base, makes_up, reminded)
+    values (p_pair, me, p_subject, nullif(left(trim(p_topic), 60), ''), p_minutes, t0, t0 + make_interval(mins => p_minutes), b, p_makes_up, p_starts is null) returning * into s;
+  insert into public.study_sit_people (sit_id, user_id, joined_at, hold) values (s.id, me, case when p_starts is null then now() end, coalesce(p_hold, false));
+  if o is not null then insert into public.study_sit_people (sit_id, user_id) values (s.id, o); end if;
+  if p_starts is null then perform public.sit_seat(me, s.id); end if;
+  what := s.subject || ', ' || p_minutes || ' minutes';
+  perform public.tg_tell(o, me, 'pair', case when p_starts is null then public.tg_name(me) || ' has sat down to study and kept you a place: ' || what || '.'
+    else public.tg_name(me) || ' would like to study with you on ' || to_char(t0 at time zone 'Asia/Kolkata', 'FMDD Mon, FMHH12:MI am') || ': ' || what || '.' end, 'community/sit');
+  return jsonb_build_object('now', now(), 'sit', public.sit_json(s.id, me));
+end $$;
+
+-- Sit down: in a partner's sitting that is running, in a planned one from 10 minutes before, or again after leaving
+create or replace function public.sit_join(p_id uuid, p_hold boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); s public.study_sits;
+begin
+  select x.* into s from public.study_sits x join public.study_sit_people p on p.sit_id = x.id and p.user_id = me where x.id = p_id and not x.cancelled;
+  if s.id is null or not public.sit_open(s.pair_id) or s.ends_at <= now() then raise exception 'This sitting is over.'; end if;
+  if public.sit_mine(me) = p_id then return jsonb_build_object('now', now(), 'sit', public.sit_json(p_id, me)); end if;
+  if s.starts_at > now() + interval '10 minutes' then raise exception 'You can sit down from 10 minutes before the start.'; end if;
+  if s.ends_at < now() + interval '5 minutes' then raise exception 'This sitting ends in a few minutes. Start a new one together.'; end if;
+  if public.sit_mine(me) is not null then raise exception 'You are already in a sitting. Leave it first.'; end if;
+  update public.study_sit_people set held = held + case when joined_at is null or left_at is null then 0 else greatest(0, extract(epoch from now() - left_at))::int end,
+    joined_at = coalesce(joined_at, greatest(now(), s.starts_at)), left_at = null, held_from = null, declined = false, hold = coalesce(p_hold, false) where sit_id = p_id and user_id = me;
+  perform public.sit_seat(me, p_id);
+  return jsonb_build_object('now', now(), 'sit', public.sit_json(p_id, me));
+end $$;
+
+-- Leave early, say no to an invitation, or call off a planned sitting
+create or replace function public.sit_leave(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); s public.study_sits; p public.study_sit_people; r record;
+begin
+  select * into s from public.study_sits where id = p_id and not cancelled for update;
+  select * into p from public.study_sit_people where sit_id = p_id and user_id = me for update;
+  if s.id is null or p.sit_id is null or s.ends_at <= now() or p.left_at is not null then return; end if;
+  if s.starts_at > now() and p.joined_at is null then
+    update public.study_sits set cancelled = true where id = p_id;
+    update public.hall_sessions set ends_at = now() where sit_id = p_id and ends_at > now();
+    for r in select user_id from public.study_sit_people where sit_id = p_id and user_id <> me and not declined loop
+      perform public.tg_tell(r.user_id, me, 'pair', public.tg_name(me) || ' has called off the sitting on ' || to_char(s.starts_at at time zone 'Asia/Kolkata', 'FMDD Mon, FMHH12:MI am') || '.', 'community/sit');
+    end loop;
+    return;
+  end if;
+  if p.joined_at is null then update public.study_sit_people set declined = true where sit_id = p_id and user_id = me; return; end if;
+  update public.hall_sessions set ends_at = now() where user_id = me and sit_id = p_id and ends_at > now();
+  if now() < p.joined_at + interval '2 minutes' then   -- sat down by mistake: nothing is kept
+    delete from public.hall_sessions where user_id = me and sit_id = p_id;
+    update public.study_sit_people set joined_at = null, declined = true, held = 0, held_from = null where sit_id = p_id and user_id = me;
+    if not exists (select 1 from public.study_sit_people where sit_id = p_id and joined_at is not null)
+       and (s.host_id = me and s.starts_at <= s.created_at or not exists (select 1 from public.study_sit_people where sit_id = p_id and not declined)) then
+      update public.study_sits set cancelled = true where id = p_id;
+      if s.host_id = me then delete from public.notifications where actor_id = me and kind = 'pair' and link = 'community/sit' and not read and created_at >= s.created_at; end if;
+    end if;
+    return;
+  end if;
+  update public.study_sit_people set left_at = now() where sit_id = p_id and user_id = me;
+end $$;
+
+-- Away from My ROAR (true) and back (false). Only for members who asked for it. Less than half a minute away is ignored.
+create or replace function public.sit_hold(p_id uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); s public.study_sits; p public.study_sit_people; d int;
+begin
+  select * into s from public.study_sits where id = p_id;
+  select * into p from public.study_sit_people where sit_id = p_id and user_id = me for update;
+  if s.id is null or p.joined_at is null or p.left_at is not null or not p.hold or now() > s.ends_at + interval '1 day' then return; end if;
+  if p_on then
+    if p.held_from is null and now() < s.ends_at then update public.study_sit_people set held_from = greatest(now(), joined_at) where sit_id = p_id and user_id = me; end if;
+  elsif p.held_from is not null then
+    d := greatest(0, extract(epoch from least(now(), s.ends_at) - p.held_from))::int;
+    update public.study_sit_people set held = held + case when d >= 30 then d else 0 end, held_from = null where sit_id = p_id and user_id = me;
+  end if;
+end $$;
+
+create or replace function public.sit_view(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  if not exists (select 1 from public.study_sit_people where sit_id = p_id and user_id = me) then raise exception 'This sitting is over.'; end if;
+  return jsonb_build_object('now', now(), 'sit', public.sit_json(p_id, me));
+end $$;
+
+-- Sittings that concern me now: the one I am in, those I can sit down in, and those planned
+create or replace function public.sit_now() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  return jsonb_build_object('now', now(), 'current', (select public.sit_json(public.sit_mine(me), me)),
+    'invites', coalesce((select jsonb_agg(public.sit_json(s.id, me) order by s.starts_at) from public.study_sit_people p join public.study_sits s on s.id = p.sit_id
+       where p.user_id = me and p.joined_at is null and not p.declined and not s.cancelled and s.starts_at <= now() + interval '10 minutes' and s.ends_at > now() + interval '5 minutes' and public.sit_open(s.pair_id)
+         and (s.host_id is distinct from me or s.starts_at > now() - interval '30 minutes')), '[]'),
+    'planned', coalesce((select jsonb_agg(public.sit_json(s.id, me) order by s.starts_at) from public.study_sit_people p join public.study_sits s on s.id = p.sit_id
+       where p.user_id = me and p.joined_at is null and not p.declined and not s.cancelled and s.starts_at > now() + interval '10 minutes' and public.sit_open(s.pair_id)), '[]'));
+end $$;
+
+create or replace function public.sit_home() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); prs jsonb := '[]'; r record;
+begin
+  for r in select id, case when asker = me then asked else asker end o from public.study_pairs where me in (asker, asked) and status = 'paired' order by paired_at loop
+    if public.blocks_between(me, r.o) then continue; end if;
+    prs := prs || (select jsonb_build_object('id', r.id, 'who', public.tg_face(r.o), 'n', coalesce(sum(n), 0), 'minutes', coalesce(sum(minutes), 0), 'by', coalesce(jsonb_object_agg(subject, minutes) filter (where subject is not null), '{}'))
+      from public.sit_together(r.id, me, r.o));
+  end loop;
+  return public.sit_now() || jsonb_build_object('pairs', prs,
+    'last', (select public.sit_json(x.id, me) || jsonb_build_object('sat', x.sat, 'done', x.done, 'gap', x.gap) from public.sit_rows(me) x where x.ends_at between now() - interval '30 minutes' and now() order by x.ends_at desc limit 1),
+    'gaps', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'subject', x.subject, 'topic', x.topic, 'gap', x.gap, 'sat', x.sat / 60, 'until', x.ends_at + interval '7 days', 'back', x.ends_at > now() + interval '5 minutes' and public.sit_open(x.pair_id)) order by x.ends_at) from public.sit_rows(me) x
+       where x.gap is not null and x.id is distinct from (select s.makes_up from public.study_sits s where s.id = public.sit_mine(me))), '[]'),
+    'mine', (select jsonb_build_object('n', count(*), 'minutes', coalesce(round(sum(x.sat) / 60.0), 0), 'by', coalesce((select jsonb_object_agg(y.subject, y.m) from (select z.subject, round(sum(z.sat) / 60.0)::int m from public.sit_rows(me) z where z.counted group by z.subject) y), '{}'))
+       from public.sit_rows(me) x where x.counted),
+    'recent', coalesce((select jsonb_agg(jsonb_build_object('id', y.id, 'subject', y.subject, 'topic', y.topic, 'at', y.starts_at, 'sat', round(y.sat / 60.0), 'minutes', y.minutes, 'counted', y.counted, 'makes_up', y.makes_up is not null,
+         'with', (select public.tg_face(p.user_id) from public.study_sit_people p where p.sit_id = y.id and p.user_id <> me and p.joined_at is not null and not public.blocks_between(me, p.user_id) limit 1)) order by y.starts_at desc)
+       from (select * from public.sit_rows(me) x where x.ends_at <= now() or x.gap is not null or x.counted order by x.starts_at desc limit 10) y), '[]'));
+end $$;
+
+-- ---------------------------------------------------------------- the study hall, aware of sittings
+create or replace function public.hall_sit(p_topic text, p_minutes int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); r public.hall_sessions;
+begin
+  if coalesce(p_minutes, 0) not in (25, 50) then raise exception 'Choose 25 or 50 minutes.'; end if;
+  if char_length(trim(coalesce(p_topic, ''))) < 2 then raise exception 'Say what you are studying.'; end if;
+  if public.sit_mine(me) is not null then raise exception 'You are already in a sitting. Leave it first.'; end if;
+  update public.hall_sessions set ends_at = now() where user_id = me and ends_at > now();
+  insert into public.hall_sessions (user_id, topic, minutes, ends_at) values (me, left(trim(p_topic), 80), p_minutes, now() + make_interval(mins => p_minutes)) returning * into r;
+  return jsonb_build_object('id', r.id, 'topic', r.topic, 'minutes', r.minutes, 'started_at', r.started_at, 'ends_at', r.ends_at, 'now', now());
+end $$;
+
+create or replace function public.hall_leave() returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  delete from public.hall_sessions where user_id = me and sit_id is null and ends_at > now() and started_at > now() - interval '2 minutes';   -- sat down by mistake
+  update public.hall_sessions set ends_at = now() where user_id = me and sit_id is null and ends_at > now();
+end $$;
+
+create or replace function public.hall_view() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); day0 timestamptz := date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata';
+begin
+  return jsonb_build_object('now', now(),
+    'here', coalesce((select jsonb_agg(public.tg_face(h.user_id) || jsonb_build_object('topic', h.topic, 'started_at', h.started_at, 'ends_at', h.ends_at, 'me', h.user_id = me, 'sit', h.user_id = me and h.sit_id is not null) order by h.started_at)
+       from public.hall_sessions h where h.ends_at > now() and not public.blocks_between(me, h.user_id)), '[]'),
+    'today', (select jsonb_build_object('people', count(distinct user_id), 'minutes', coalesce(round(sum(extract(epoch from least(ends_at, now()) - started_at) / 60)), 0)) from public.hall_sessions where started_at >= day0),
+    'mine', jsonb_build_object('today', public.tg_minutes(me, day0), 'week', public.tg_minutes(me, public.tg_monday()::timestamp at time zone 'Asia/Kolkata')));
+end $$;
+
+-- Every 5 minutes (job roar-hall): reminders for planned sittings, in the hall and between partners
+create or replace function public.hall_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare m record; r record; n int := 0;
+begin
+  for m in update public.meetups set reminded = true where kind = 'study' and not cancelled and not reminded and starts_at between now() - interval '5 minutes' and now() + interval '10 minutes' returning * loop
+    for r in select user_id from public.meetup_people where meetup_id = m.id loop
+      perform public.tg_tell(r.user_id, null, 'hall', 'Study hall at ' || to_char(m.starts_at at time zone 'Asia/Kolkata', 'FMHH12:MI am') || ': ' || left(m.title, 120) || '.', 'community/hall');
+      n := n + 1;
+    end loop;
+  end loop;
+  for m in update public.study_sits set reminded = true where not cancelled and not reminded and starts_at between now() - interval '5 minutes' and now() + interval '10 minutes' returning * loop
+    if not public.sit_open(m.pair_id) then continue; end if;
+    for r in select user_id from public.study_sit_people where sit_id = m.id and joined_at is null and not declined loop
+      perform public.tg_tell(r.user_id, null, 'pair', 'Your sitting is at ' || to_char(m.starts_at at time zone 'Asia/Kolkata', 'FMHH12:MI am') || ': ' || m.subject || ', ' || m.minutes || ' minutes. You can sit down now.', 'community/sit');
+      n := n + 1;
+    end loop;
+  end loop;
+  return n;
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['sit_start(text, int, uuid, text, timestamptz, boolean, uuid)', 'sit_join(uuid, boolean)', 'sit_leave(uuid)', 'sit_hold(uuid, boolean)', 'sit_view(uuid)', 'sit_now()', 'sit_home()',
+    'hall_sit(text, int)', 'hall_leave()', 'hall_view()'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+revoke all on function public.hall_reminders() from public, anon, authenticated;

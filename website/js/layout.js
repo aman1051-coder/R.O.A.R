@@ -60,7 +60,7 @@
   const MEMBER_NAV = [
     { key: 'home', label: 'Home', items: [] },
     { key: 'community', label: 'Community', items: [['community', 'Feed'], ['community/explore', 'Explore'],
-      ['community/partners', 'Study together', [['community/partners', 'Study partners'], ['community/hall', 'Study hall']]],
+      ['community/partners', 'Study together', [['community/partners', 'Study partners'], ['community/sit', 'Study timer'], ['community/atlas', 'Study atlas'], ['community/hall', 'Study hall']]],
       ['community/treat', 'How we treat', [['community/treat', 'How do you treat?'], ['community/fractions', 'Case in fractions']]],
       ['community/meet', 'Meet-ups', [['community/meet', 'Conferences and events'], ['community/tea', 'Tea break']]],
       ['community/groups', 'Groups', [['community/groups', 'Interest groups'], ['learning/exam-groups', 'Exam groups']]],

@@ -473,10 +473,12 @@ ROAR opens registration in two stages:
 
 ## Community: studying, meeting and comparing practice (schema PART 39)
 
-Six pages under Community, in `website/portal/together.js` and `together.css`. Nothing needs setting up; the scheduled jobs are created by the schema.
+Eight pages under Community, in `website/portal/together.js` and `together.css`. Nothing needs setting up; the scheduled jobs are created by the schema.
 
-- **Study partners** (`#community/partners`): a member puts up a card (exam, date, up to 6 subjects, usual times). Others are sorted by how well they match. Up to 3 partners. Partners see each other's questions answered, notes read and study-hall minutes for the week, against a target they share.
+- **Study partners** (`#community/partners`): a member puts up a card (exam, date, up to 6 subjects, usual times). Others are sorted by how well they match. Up to 3 partners. Partners see each other's questions answered, notes read and study minutes for the week, against a target they share.
 - **Study hall** (`#community/hall`): sit down for 25 or 50 minutes with a topic; everyone sees who is there. A sitting can be planned; those who join get a reminder about ten minutes before.
+- **Study timer** (`#community/sit`, schema PART 40): any length from 10 minutes to 3 hours, alone or with a study partner, now or planned up to 14 days ahead. The partner gets a notification and can sit down until 5 minutes before the end. Each member is a beam: the minutes they sit are the dose in a drawing of the subject. A sitting counts when the member stays to the end with at least 90% of their own time. Leaving early loses nothing: the missing minutes can be made up within 7 days. A member can choose to have their time stop while they are away from My ROAR (off by default, as many study from books).
+- **Study atlas** (`#community/atlas`): one drawing for each of the 15 subjects, alone and with each partner. It improves at 3, 8 and 20 hours: two fields, four fields, IMRT, arc therapy. SBRT and brachytherapy have their own steps. The drawings are in `website/portal/plans.js`; they are simplified and say so on the page.
 - **Meet-ups** (`#community/meet`): the conferences on the Careers page and ROAR's in-person events appear by themselves. Members say they are going and whether they want to share a room, travel, have dinner or practise a talk. Two people looking for a room are told about each other only when their "anyone, women only, men only" choices fit. Meet-ups can also be arranged in any city.
 - **Tea break** (`#community/tea`): members who join are paired every Monday at 8 am, with someone new where possible. An odd one out joins a pair.
 - **How do you treat?** (`#community/treat`): a described patient; members give dose and fractions and then see everyone's answers. Names show only if the member ticks the box. ROAR's six starter questions are in the schema (`treat_questions`, with a `slug`); any founder can remove one on its page and it does not come back.
@@ -484,7 +486,7 @@ Six pages under Community, in `website/portal/together.js` and `together.css`. N
 
 A new case or question also makes a post in the feed (the author can untick this). Removing it removes the post. Founders can remove any case, question, meet-up or study card. Blocked members never see each other on these pages.
 
-Scheduled jobs: `roar-tea` (Mondays 08:00 IST), `roar-parts` (daily 08:02 IST), `roar-hall` (every 5 minutes, only for planned sittings). After changing notification kinds, redeploy the `send-push` function with Verify JWT off.
+Scheduled jobs: `roar-tea` (Mondays 08:00 IST), `roar-parts` (daily 08:02 IST), `roar-hall` (every 5 minutes, reminders for planned sittings in the hall and on the timer). After changing notification kinds, redeploy the `send-push` function with Verify JWT off.
 
 ## Community notifications (schema PART 26)
 

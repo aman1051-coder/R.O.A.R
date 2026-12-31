@@ -64,6 +64,8 @@
     ['Department reviews', 'portal/#careers/reviews', 'department reviews ratings training institutes residents anonymous'],
     ['Special interest groups', 'portal/#community/groups', 'special interest groups SIG brachytherapy SBRT paediatrics head and neck'],
     ['Study partners', 'portal/#community/partners', 'study partner buddy match exam date subject revise together accountability'],
+    ['Study timer', 'portal/#community/sit', 'study timer sit together partner focus minutes countdown pomodoro forest concentrate phone'],
+    ['Study atlas', 'portal/#community/atlas', 'study atlas plans hours subjects progress sittings make up minutes'],
     ['Study hall', 'portal/#community/hall', 'study hall timer pomodoro focus session studying now'],
     ['Conference meet-ups', 'portal/#community/meet', 'conference meet-up who is going room share travel dinner attending'],
     ['Tea break', 'portal/#community/tea', 'tea break coffee chat pair meet a member'],

@@ -1,15 +1,17 @@
 // Community, together: the pages where members do something with each other (added 2026-12-31).
 //   #community/partners        study partners: a card, requests, and a shared week
+//   #community/sit             study timer: any length, alone or with a partner, now or planned; minutes sat build a plan (plans.js)
+//   #community/atlas           study atlas: the plan of every subject, alone and with each partner; minutes to make up
 //   #community/hall            study hall: timed sessions, who is there now, planned sittings
 //   #community/meet            conferences and events: who is going, room sharing, small meet-ups   (/c-<id>, /e-<id>)
 //   #community/tea             tea break: two members paired each week
 //   #community/treat           how do you treat? dose and fractions, and the spread of answers      (/<id>, /new)
 //   #community/fractions       case in fractions: one part opens a day                              (/<id>, /new)
-// Live: Supabase, schema.sql PART 39. Demo: everything stays in this browser. portal.js sends these addresses here;
+// Live: Supabase, schema.sql PART 39 and PART 40 (timer and atlas). Demo: everything stays in this browser. portal.js sends these addresses here;
 // community.js and hub.js use now() for "what is happening", inbox.js knows the notifications.
 (() => {
   'use strict';
-  const F = window.ROAR_FLOW, PAGES = ['partners', 'hall', 'meet', 'tea', 'treat', 'fractions'];
+  const F = window.ROAR_FLOW, PAGES = ['partners', 'sit', 'atlas', 'hall', 'meet', 'tea', 'treat', 'fractions'];
   let ctx, D, uid, me = null, timer = 0;
   const esc = v => ctx.esc(v), $ = s => ctx.root.querySelector(s), $$ = s => [...ctx.root.querySelectorAll(s)];
   const TZ = { timeZone: 'Asia/Kolkata' };
@@ -90,6 +92,8 @@
       pairs: () => rpc('pair_home'), ask: (u, note) => rpc('pair_ask', { p_user: u, p_note: note || null }), answer: (id, yes) => rpc('pair_answer', { p_id: id, p_yes: yes }),
       end: id => rpc('pair_end', { p_id: id }), target: (id, n) => rpc('pair_target', { p_id: id, p_target: n }),
       hall: () => rpc('hall_view'), sit: (t, m) => rpc('hall_sit', { p_topic: t, p_minutes: m }), leave: () => rpc('hall_leave'),
+      sitHome: () => rpc('sit_home'), sitNow: () => rpc('sit_now'), sitView: id => rpc('sit_view', { p_id: id }), sitJoin: (id, hold) => rpc('sit_join', { p_id: id, p_hold: !!hold }), sitLeave: id => rpc('sit_leave', { p_id: id }), sitHold: (id, on) => rpc('sit_hold', { p_id: id, p_on: on }),
+      sitStart: f => rpc('sit_start', { p_subject: f.subject || null, p_minutes: f.minutes || null, p_pair: f.pair || null, p_topic: f.topic || null, p_starts: f.starts || null, p_hold: !!f.hold, p_makes_up: f.makes_up || null }),
       async meetings() {
         const t = today();
         const [c, e] = await Promise.all([get(sb.from('conferences').select('id, name, city, country, starts_on, ends_on, url').eq('published', true).gte('starts_on', t).order('starts_on')),
@@ -185,7 +189,39 @@
       end: async x => { S().pairs.find(q => q.id === x).status = 'ended'; save(); }, target: async (x, n) => { S().pairs.find(q => q.id === x).target = n; save(); },
       hall: async () => { const h = S().hall, d0 = Date.parse(today() + 'T00:00:00+05:30'), td = h.filter(x => Date.parse(x.started_at) >= d0); return { now: iso(Date.now()), here: h.filter(x => Date.parse(x.ends_at) > Date.now()).map(x => ({ ...face(x.user_id), ...x, me: x.user_id === uid })), today: { people: new Set(td.map(x => x.user_id)).size, minutes: td.reduce((n, x) => n + Math.round((Math.min(Date.parse(x.ends_at), Date.now()) - Date.parse(x.started_at)) / 6e4), 0) }, mine: { today: mins(uid, d0), week: mins(uid, mon()) } }; },
       sit: async (topic, minutes) => { await api.leave(); const h = { id: id(), user_id: uid, topic, minutes, started_at: iso(Date.now()), ends_at: iso(Date.now() + minutes * 6e4) }; S().hall.push(h); save(); return h; },
-      leave: async () => { S().hall.forEach(h => { if (h.user_id === uid && Date.parse(h.ends_at) > Date.now()) h.ends_at = iso(Date.now()); }); save(); },
+      // the study timer: a partner in the demo sits down a few seconds after you
+      ...(() => {
+        const person = (u, at) => ({ user_id: u, joined_at: at || null, left_at: null, hold: false, held: 0, held_from: null, declined: false });
+        const past = (subject, minutes, days, left, topic) => { const a = NOW - days * 864e5 - 3 * H, p = person(uid, iso(a)); if (left) p.left_at = iso(a + left * 6e4); return { id: id(), pair_id: null, host_id: uid, subject, topic: topic || null, minutes, starts_at: iso(a), ends_at: iso(a + minutes * 6e4), base: 0, makes_up: null, cancelled: false, people: [p] }; };
+        const all = () => { const t = S(); if (!t.sits) { t.sits = [past('Gynae', 90, 6, 0, 'GEC-ESTRO volumes'), past('Gynae', 50, 5), past('Physics', 25, 4), past('Gynae', 60, 3), past('Head and neck', 50, 2), past('Breast', 50, 1, 32, 'Hypofractionation trials')]; save(); }
+          t.sits.forEach(s => { const o = s.pair_id && s.people.find(p => p.user_id !== uid); if (o && !o.joined_at && !o.declined && Date.now() > Date.parse(s.starts_at) + 6000 && Date.now() < Date.parse(s.ends_at)) { o.joined_at = iso(Date.now()); save(); } }); return t.sits; };
+        const out = s => s && ({ ...s, host: s.host_id === uid, people: [...s.people].sort((a, b) => (b.user_id === uid) - (a.user_id === uid)).map(p => ({ ...face(p.user_id), ...p, me: p.user_id === uid })) });
+        const rows = u => { const r = all().filter(s => !s.cancelled).map(s => { const p = s.people.find(x => x.user_id === u); if (!p || !p.joined_at) return null; const sat = satFor(p, s, Date.now()), need = (Date.parse(s.ends_at) - Date.parse(p.joined_at)) / 1000; return { ...s, sat, need, left: !!p.left_at, done: Date.now() >= Date.parse(s.ends_at) && !p.left_at && sat >= need * .9 }; }).filter(Boolean);
+          return r.map(x => { const made = r.some(y => y.makes_up === x.id && y.done); return { ...x, counted: x.done || made, gap: !x.done && !made && !x.makes_up && (x.left || Date.now() >= Date.parse(x.ends_at)) && Date.now() < Date.parse(x.ends_at) + 7 * 864e5 ? Math.max(5, Math.ceil((x.need - x.sat) / 60)) : null }; }); };
+        const mineNow = () => all().find(s => !s.cancelled && Date.parse(s.ends_at) > Date.now() && s.people.some(p => p.user_id === uid && p.joined_at && !p.left_at)), get = x => all().find(s => s.id === x), me_ = s => s.people.find(p => p.user_id === uid);
+        const by = r => r.reduce((o, x) => { o[x.subject] = (o[x.subject] || 0) + Math.round(x.sat / 60); return o; }, {}), sum = r => Math.round(r.reduce((n, x) => n + x.sat, 0) / 60);
+        const together = p => { const o = p.asker === uid ? p.asked : p.asker, r = rows(o); return rows(uid).filter(x => x.pair_id === p.id && x.counted).map(x => { const y = r.find(z => z.id === x.id && z.counted); return y && { ...x, sat: Math.min(x.sat, y.sat) }; }).filter(Boolean); };
+        const paired = () => S().pairs.filter(p => [p.asker, p.asked].includes(uid) && p.status === 'paired');
+        const seatIn = s => { S().hall.forEach(h => { if (h.user_id === uid && Date.parse(h.ends_at) > Date.now()) h.ends_at = iso(Date.now()); }); S().hall.push({ id: id(), user_id: uid, topic: s.subject + (s.topic ? ', ' + s.topic : ''), minutes: s.minutes, started_at: iso(Date.now()), ends_at: s.ends_at, sit: true }); };
+        const o = {
+          sitNow: async () => { const w = all().filter(s => !s.cancelled && me_(s) && !me_(s).joined_at && !me_(s).declined), t = Date.now(); return { now: iso(t), current: out(mineNow()) || null, invites: w.filter(s => Date.parse(s.starts_at) <= t + 6e5 && Date.parse(s.ends_at) > t + 3e5).map(out), planned: w.filter(s => Date.parse(s.starts_at) > t + 6e5).map(out) }; },
+          sitHome: async () => { const n = await o.sitNow(), r = rows(uid), c = r.filter(x => x.counted), cur = mineNow(), l = r.filter(x => Date.parse(x.ends_at) <= Date.now() && Date.parse(x.ends_at) > Date.now() - 18e5).sort((a, b) => b.ends_at.localeCompare(a.ends_at))[0];
+            return { ...n, pairs: paired().map(p => { const t = together(p); return { id: p.id, who: face(p.asker === uid ? p.asked : p.asker), n: t.length, minutes: sum(t), by: by(t) }; }), last: l ? { ...out(l), sat: l.sat, done: l.done, gap: l.gap } : null,
+              gaps: r.filter(x => x.gap && !(cur && cur.makes_up === x.id)).map(x => ({ id: x.id, subject: x.subject, topic: x.topic, gap: x.gap, sat: Math.floor(x.sat / 60), until: iso(Date.parse(x.ends_at) + 7 * 864e5), back: Date.parse(x.ends_at) > Date.now() + 3e5 })), mine: { n: c.length, minutes: sum(c), by: by(c) },
+              recent: r.filter(x => Date.parse(x.ends_at) <= Date.now() || x.gap || x.counted).sort((a, b) => b.starts_at.localeCompare(a.starts_at)).slice(0, 10).map(x => { const w = x.people.find(p => p.user_id !== uid && p.joined_at); return { id: x.id, subject: x.subject, topic: x.topic, at: x.starts_at, sat: Math.round(x.sat / 60), minutes: x.minutes, counted: x.counted, makes_up: !!x.makes_up, with: w ? face(w.user_id) : null }; }) }; },
+          sitView: async x => ({ now: iso(Date.now()), sit: out(get(x)) }),
+          sitStart: async f => { if (!f.starts && mineNow()) throw new Error('You are already in a sitting. Leave it first.');
+            if (f.makes_up) { const g = rows(uid).find(x => x.id === f.makes_up); f = { ...f, subject: g.subject, topic: g.topic, minutes: g.gap }; }
+            const p = f.pair && paired().find(q => q.id === f.pair), at = f.starts ? Date.parse(f.starts) : Date.now(), done = p ? together(p) : rows(uid).filter(x => x.counted), a = person(uid, f.starts ? null : iso(at)); a.hold = !!f.hold;
+            const s = { id: id(), pair_id: p ? p.id : null, host_id: uid, subject: f.subject, topic: f.topic || null, minutes: f.minutes, starts_at: iso(at), ends_at: iso(at + f.minutes * 6e4), base: by(done)[f.subject] || 0, makes_up: f.makes_up || null, cancelled: false, people: [a, ...(p ? [person(p.asker === uid ? p.asked : p.asker)] : [])] };
+            S().sits.push(s); if (!f.starts) seatIn(s); save(); return { now: iso(Date.now()), sit: out(s) }; },
+          sitJoin: async (x, hold) => { const s = get(x), p = me_(s); if (p.left_at) p.held += Math.round((Date.now() - Date.parse(p.left_at)) / 1000); p.joined_at = p.joined_at || iso(Math.max(Date.now(), Date.parse(s.starts_at))); Object.assign(p, { left_at: null, declined: false, hold: !!hold }); seatIn(s); save(); return { now: iso(Date.now()), sit: out(s) }; },
+          sitLeave: async x => { const s = get(x), p = me_(s); if (!p.joined_at) { if (Date.parse(s.starts_at) > Date.now()) s.cancelled = true; else p.declined = true; } else if (Date.now() < Date.parse(p.joined_at) + 12e4) s.cancelled = true; else p.left_at = iso(Date.now()); S().hall.forEach(h => { if (h.user_id === uid && h.sit && Date.parse(h.ends_at) > Date.now()) h.ends_at = iso(Date.now()); }); save(); },
+          sitHold: async (x, on) => { const s = get(x), p = s && me_(s); if (!p || !p.hold) return; if (on) p.held_from = p.held_from || iso(Date.now()); else if (p.held_from) { const d = Math.round((Math.min(Date.now(), Date.parse(s.ends_at)) - Date.parse(p.held_from)) / 1000); if (d >= 30) p.held += d; p.held_from = null; } save(); },
+        };
+        return o;
+      })(),
+      leave: async () => { S().hall.forEach(h => { if (h.user_id === uid && !h.sit && Date.parse(h.ends_at) > Date.now()) h.ends_at = iso(Date.now()); }); save(); },
       meetings: async () => unify((ctx.Demo.s.conferences || []).filter(c => c.published !== false && c.starts_on >= today()), (ctx.Demo.s.events || []).filter(e => e.published && e.starts_on >= today())),
       going: async () => S().going.map(g => ({ ...g, conference_id: g.key[0] === 'c' ? g.key.slice(2) : null, event_id: g.key[0] === 'e' ? g.key.slice(2) : null, who: face(g.user_id) })),
       setGoing: async (k, f) => { const t = S(), i = t.going.findIndex(g => g.user_id === uid && g.key === k); if (!f) { if (i >= 0) t.going.splice(i, 1); } else if (i >= 0) Object.assign(t.going[i], f); else t.going.push({ id: id(), user_id: uid, key: k, ...f }); save(); },
@@ -228,7 +264,13 @@
   }
   // A ring of four arcs round the photo: exam, dates, subjects, times. An arc is filled where the two of you match.
   const ring = p => `<svg class="tg-ring" viewBox="-40 -40 80 80" aria-hidden="true">${p.map((on, i) => { const a = (-90 + i * 90 + 7) * Math.PI / 180, b = (-90 + (i + 1) * 90 - 7) * Math.PI / 180, r = 37; return `<path class="${on ? 'on' : ''}" d="M${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}A${r} ${r} 0 0 1 ${(r * Math.cos(b)).toFixed(1)} ${(r * Math.sin(b)).toFixed(1)}"/>`; }).join('')}</svg>`;
-  function duo(p) {
+  // What the two have studied together, and whether the other one is sitting now
+  function sitBits(p, h) {
+    if (!h) return ''; const t = h.pairs.find(x => x.id === p.id), n = first(p.who.display_name), inv = h.invites.find(s => s.pair_id === p.id), cur = h.current && h.current.pair_id === p.id, top = t ? Object.entries(t.by).sort((a, b) => b[1] - a[1]).slice(0, 4) : [];
+    return `<div class="tg-tog">${inv && !inv.host ? `<div><b>${esc(n)} is studying ${esc(inv.subject)} now</b><small>A place is kept for you, until ${clock(inv.ends_at)}</small></div><button type="button" class="btn btn-primary small" data-in="${esc(inv.id)}">Sit down</button>`
+      : `${top.length ? `<a class="tg-minis" href="#community/atlas" data-atlas="${esc(p.id)}" aria-label="Your shared atlas">${top.map(([s, m]) => `<canvas data-plan="${esc(s)}" data-m="${m}"></canvas>`).join('')}</a>` : ''}<div><b>${cur ? 'You are sitting together now' : t && t.n ? `${plural(t.n, 'sitting')} together, ${hm(t.minutes)}` : 'Study at the same time'}</b><small>${cur ? esc(h.current.subject) : t && t.n ? 'Most time: ' + esc(top[0][0]) : 'Set a timer together. Each of you is a beam, and the time you sit builds a plan.'}</small></div><button type="button" class="btn btn-primary small" data-sit="${esc(p.id)}">${cur ? 'Open the timer' : 'Sit together'}</button>`}</div>`;
+  }
+  function duo(p, sits) {
     const top = Math.max(10, ...p.days.flatMap(d => [d.me, d.them])), H = 58, X = i => 24 + i * 46, t = today(), sum = p.mine.answers + p.theirs.answers, pc = Math.min(100, Math.round(sum / p.target * 100)), h = v => v ? Math.max(4, v / top * H) : 0;
     const bar = (x, y, w, hh, up, c) => hh ? `<path class="${c}" d="${up ? `M${x} ${y}v${-(hh - 4)}a4 4 0 0 1 4-4h${w - 8}a4 4 0 0 1 4 4v${hh - 4}z` : `M${x} ${y}v${hh - 4}a4 4 0 0 0 4 4h${w - 8}a4 4 0 0 0 4-4v${-(hh - 4)}z`}"/>` : '';
     const name = first(p.who.display_name);
@@ -236,16 +278,16 @@
       <div class="tg-goal"><p><b>${sum.toLocaleString('en-IN')}</b> of ${p.target.toLocaleString('en-IN')} questions this week, both of you together</p><i role="progressbar" aria-valuemin="0" aria-valuemax="${p.target}" aria-valuenow="${Math.min(sum, p.target)}" aria-label="This week's shared target"><b style="width:${pc}%"></b></i>${sum >= p.target ? '<p class="tg-ok">Target reached.</p>' : ''}${p.weeks ? `<p class="muted">Reached ${p.weeks === 1 ? 'last week too' : `${p.weeks} weeks in a row before this one`}</p>` : ''}</div>
       <figure class="tg-week"><svg viewBox="0 0 330 164" role="img" aria-label="Questions answered each day this week. You: ${p.mine.answers}. ${esc(p.who.display_name)}: ${p.theirs.answers}.">
         ${p.days.map((d, i) => `<g data-tip="${esc(new Date(d.d).toLocaleDateString('en-IN', { weekday: 'long' }))}|You: ${d.me}|${esc(name)}: ${d.them}"><rect class="hit" x="${X(i) - 23}" y="0" width="46" height="164"/>${bar(X(i) - 10, 70, 20, h(d.me), true, 'a')}${bar(X(i) - 10, 94, 20, h(d.them), false, 'b')}<text x="${X(i)}" y="87"${d.d === t ? ' class="now"' : ''}>${new Date(d.d).toLocaleDateString('en-IN', { weekday: 'short' })}</text></g>`).join('')}</svg>
-        <figcaption><span><i class="a"></i><b>You</b> ${plural(p.mine.answers, 'question')}, ${plural(p.mine.notes, 'note')}${p.mine.minutes ? `, ${hm(p.mine.minutes)} in the hall` : ''}</span><span><i class="b"></i><b>${esc(name)}</b> ${plural(p.theirs.answers, 'question')}, ${plural(p.theirs.notes, 'note')}${p.theirs.minutes ? `, ${hm(p.theirs.minutes)} in the hall` : ''}</span></figcaption></figure>
-      <footer><button type="button" class="btn btn-primary small" data-say="${esc(p.who.username)}">Message</button><a class="btn btn-glass small" href="#community/hall">Study together now</a><button type="button" class="linklike" data-target="${esc(p.id)}" data-n="${p.target}">Change target</button><button type="button" class="linklike" data-end="${esc(p.id)}">End partnership</button></footer></article>`;
+        <figcaption><span><i class="a"></i><b>You</b> ${plural(p.mine.answers, 'question')}, ${plural(p.mine.notes, 'note')}${p.mine.minutes ? `, ${hm(p.mine.minutes)} on the timer` : ''}</span><span><i class="b"></i><b>${esc(name)}</b> ${plural(p.theirs.answers, 'question')}, ${plural(p.theirs.notes, 'note')}${p.theirs.minutes ? `, ${hm(p.theirs.minutes)} on the timer` : ''}</span></figcaption></figure>
+      ${sitBits(p, sits)}<footer><button type="button" class="btn btn-glass small" data-say="${esc(p.who.username)}">Message</button><button type="button" class="linklike" data-target="${esc(p.id)}" data-n="${p.target}">Change target</button><button type="button" class="linklike" data-end="${esc(p.id)}">End partnership</button></footer></article>`;
   }
   async function partners(keep) {
-    const [card, cards, pairs, prefs] = await Promise.all([D.card(), D.cards(), D.pairs(), D.prefs().catch(() => ({}))]);
+    const [card, cards, pairs, prefs, sits] = await Promise.all([D.card(), D.cards(), D.pairs(), D.prefs().catch(() => ({})), D.sitHome().catch(e => { console.warn(e); return null; })]);
     const mine = pairs.filter(p => p.status === 'paired'), inc = pairs.filter(p => p.status === 'asked' && !p.out), out = pairs.filter(p => p.status === 'asked' && p.out), busy = new Set(pairs.map(p => p.who.id));
     const ranked = cards.filter(c => !busy.has(c.who.id)).map(c => ({ c, f: fit(c, card) })).sort((a, b) => b.f.score - a.f.score || b.c.updated_at.localeCompare(a.c.updated_at));
     const c = card || { exam: prefs.exam_name || '', exam_on: prefs.exam_date || '', subjects: [], times: [], note: '' };
     const form = `<form class="pform tg-card" id="tg-card"><h2>${card ? 'Your card' : 'Put up your card'}</h2>
-        ${card ? '' : '<p class="tg-how">Other members see your name, photo and what you write here. When someone becomes your partner, you each see the other\'s questions answered, notes read and study-hall minutes for the week. Nothing else is shared.</p>'}
+        ${card ? '' : '<p class="tg-how">Other members see your name, photo and what you write here. When someone becomes your partner, you each see the other\'s questions answered, notes read and study minutes for the week, and when each of you was there in the sittings you do together. Nothing else is shared.</p>'}
         <div class="row"><div><label for="sc-exam">Working towards</label><input id="sc-exam" list="sc-exams" required minlength="2" maxlength="80" value="${esc(c.exam)}" placeholder="e.g. DNB final"><datalist id="sc-exams">${EXAMS.map(e => `<option value="${e}">`).join('')}</datalist></div>
           <div><label for="sc-on">Exam date, if you know it</label><input id="sc-on" type="date" min="${today()}" value="${esc(c.exam_on || '')}"></div></div>
         <fieldset><legend>Subjects you want to do next (up to 6)</legend>${chips('subjects', SUBJECTS, c.subjects, 6)}</fieldset>
@@ -254,7 +296,7 @@
         <div class="tg-row"><button class="btn btn-primary">${card ? 'Save changes' : 'Put up my card'}</button>${card ? `<button type="button" class="btn btn-glass" id="sc-look">${card.looking ? 'Take my card down' : 'Put it back up'}</button>` : ''}</div></form>`;
     page('partners', head('Study partners', 'Find a colleague with the same exam ahead. You see each other\'s week and keep one another going.') +
       (inc.length ? `<section class="tg-sec"><h2>Waiting for your answer</h2>${inc.map(p => `<div class="tg-ask">${pic(p.who)}<div><b>${who(p.who)}</b> would like to be your study partner.<small>${[p.card && p.card.exam, sub(p.who)].filter(Boolean).join('. ')}</small>${p.note ? `<q>${esc(p.note)}</q>` : ''}</div><div class="tg-row"><button type="button" class="btn btn-primary small" data-yes="${esc(p.id)}">Accept</button><button type="button" class="btn btn-glass small" data-no="${esc(p.id)}">Not now</button></div></div>`).join('')}</section>` : '') +
-      (mine.length ? `<section class="tg-sec"><h2 class="sr-only">Your partners</h2>${mine.map(duo).join('')}</section>` : '') +
+      (mine.length ? `<section class="tg-sec"><h2 class="sr-only">Your partners</h2>${mine.map(p => duo(p, sits)).join('')}</section>` : '') +
       (!card ? form : '') +
       `<section class="tg-sec"><h2>Looking for a partner</h2>${!ranked.length ? `<p class="muted">${cards.length ? 'You have already asked everyone who is looking.' : card ? 'Nobody else has put up a card yet. Yours is up, and you will hear as soon as someone asks.' : 'Nobody has put up a card yet. Be the first, and others will find you.'}</p>`
         : `${card ? '' : '<p class="muted">Put up your card to ask someone and to see who fits you best.</p>'}<ul class="tg-people">${ranked.map(({ c: x, f }) => `<li><span class="tg-fit">${ring(f.parts)}${pic(x.who)}</span>
@@ -271,6 +313,10 @@
     $$('[data-end]').forEach(b => b.addEventListener('click', () => { if (!b.closest('.tg-out') && !confirm('End this study partnership? You will no longer see each other\'s week.')) return; act(b, async () => { await D.end(b.dataset.end); partners(true); }); }));
     $$('[data-target]').forEach(b => b.addEventListener('click', () => ask('Questions a week, both together', `<div class="row one"><div><label for="tr-n">Target</label><input id="tr-n" type="number" inputmode="numeric" min="10" max="2000" step="10" required value="${b.dataset.n}"></div></div>`, async f => { await D.target(b.dataset.target, +f.querySelector('#tr-n').value); partners(true); })));
     says(pairs.map(p => p.who)); tips();
+    $$('[data-sit]').forEach(b => b.addEventListener('click', () => { want = { pair: b.dataset.sit }; if (sits && sits.last) kept.set({ seen: sits.last.id }); location.hash = '#community/sit'; }));
+    $$('[data-in]').forEach(b => b.addEventListener('click', () => { ready(); act(b, async () => { const r = await D.sitJoin(b.dataset.in, kept.get().hold); toSeat(r.sit); location.hash = '#community/sit'; }); }));
+    $$('[data-atlas]').forEach(a => a.addEventListener('click', () => { atlasOf = a.dataset.atlas; }));
+    $$('canvas[data-plan]').forEach(c => PL.draw(c, { subject: c.dataset.plan, minutes: +c.dataset.m, pair: true, mine: 1, theirs: 1 }));
   }
   const says = ps => $$('[data-say]').forEach(b => b.addEventListener('click', () => { const p = ps.find(x => x && x.username === b.dataset.say); if (p) act(b, () => say(p)); }));
 
@@ -281,6 +327,196 @@
       const show = () => { t.replaceChildren(...g.dataset.tip.split('|').map((x, i) => { const e = document.createElement(i ? 'span' : 'b'); e.textContent = x; return e; })); t.hidden = false; const r = g.getBoundingClientRect(), b = box.getBoundingClientRect(); t.style.left = Math.max(4, Math.min(b.width - t.offsetWidth - 4, r.left + r.width / 2 - b.left - t.offsetWidth / 2)) + 'px'; t.style.top = Math.max(0, r.top - b.top - t.offsetHeight - 8) + 'px'; };
       g.addEventListener('pointerenter', show); g.addEventListener('focus', show); g.addEventListener('click', show); ['pointerleave', 'blur'].forEach(e => g.addEventListener(e, () => { t.hidden = true; }));
     });
+  }
+
+  // ====================================================================== Study timer
+  // Each member is a beam. Study time is the dose, and the plan being treated is the subject (plans.js draws it).
+  const PL = window.ROAR_PLAN, RING = 42, FIELD = 33;   // sizes on the stage, in hundredths of its half-width
+  const kept = { get() { try { return { hold: false, tone: true, minutes: 50, ...JSON.parse(localStorage.getItem('roar-sit') || '{}') }; } catch (e) { return { hold: false, tone: true, minutes: 50 }; } }, set(v) { try { localStorage.setItem('roar-sit', JSON.stringify({ ...kept.get(), ...v })); } catch (e) { } } };
+  let want = {}, sound = null, awake = null;   // want: what another page asked the timer to begin with (pair, subject)
+  const satFor = (p, s, now) => { if (!p || !p.joined_at) return 0; const e = Math.min(p.left_at ? Date.parse(p.left_at) : Infinity, Date.parse(s.ends_at), now); return Math.max(0, (e - Date.parse(p.joined_at)) / 1000 - p.held - (p.held_from ? Math.max(0, (e - Date.parse(p.held_from)) / 1000) : 0)); };
+  const shareOf = (p, s, now) => Math.min(1, satFor(p, s, now) / (s.minutes * 60));
+  const long = m => m < 60 ? plural(m, 'minute') : m % 60 ? hm(m) : plural(m / 60, 'hour');
+  const nextUp = (s, m) => { const n = PL.next(s, m); return n ? `${n.name} after ${hm(n.left)} more.` : 'The plan is at its best.'; };
+  const toSeat = s => { const m = s.people.find(p => p.me), k = kept.get(); seat.set({ topic: s.subject, ends_at: s.ends_at, sit: s.id, hold: m.hold, tone: k.tone, rang: false }); chip(); };
+  // Sound has to be prepared while the member is pressing a button, or the browser keeps it silent
+  const ready = () => { try { const A = window.AudioContext || window.webkitAudioContext; if (A) { sound = sound || new A(); sound.resume(); } } catch (e) { } };
+  document.addEventListener('pointerdown', () => { if (!sound && ctx && uid && (seat.get() || {}).sit) ready(); });
+  function tone() {
+    try { [[0, 523.25], [.28, 659.25], [.56, 783.99]].forEach(([t, f]) => { const o = sound.createOscillator(), g = sound.createGain(), at = sound.currentTime + t; o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.16, at + .03); g.gain.exponentialRampToValueAtTime(.001, at + 1.1); o.connect(g).connect(sound.destination); o.start(at); o.stop(at + 1.2); }); } catch (e) { }
+  }
+  async function keepAwake(on) {
+    try { if (on && !awake && navigator.wakeLock) { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } else if (!on && awake) await awake.release(); } catch (e) { awake = null; }
+  }
+  // Away from My ROAR: the member's own beam stops, if they asked for that
+  document.addEventListener('visibilitychange', () => {
+    const s = ctx && uid && D && seat.get(); if (!s || !s.sit || !s.hold) return;
+    D.sitHold(s.sit, document.hidden).then(() => { if (!document.hidden) document.dispatchEvent(new Event('roar-sit-back')); }).catch(e => console.warn(e));
+    if (!document.hidden && Date.parse(s.ends_at) > Date.now()) keepAwake(true);
+  });
+
+  // The stage: the plan in the middle, the clock round it, and the members on the ring like gantry heads
+  function stageFor(box, subject, base, them, dial) {
+    const pair = !!them, R = dial ? 33.5 : RING, rad = d => d * Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, seeds = PL.seeds(subject);
+    box.innerHTML = `<canvas class="st-plan" aria-hidden="true"></canvas>
+      <svg class="st-ring" viewBox="-50 -50 100 100" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<line class="${i % 6 ? '' : 'big'}" y1="-47.200" y2="${i % 6 ? -46 : -45.2}" transform="rotate(${i * 10})"/>`).join('')}<circle class="t" r="${RING}"/><circle class="go" r="${RING}" pathLength="1" stroke-dasharray="0 1" transform="rotate(-90)"/><g class="b1"><path class="w"/><path class="c"/></g><g class="b2"><path class="w"/><path class="c"/></g>${dial ? `<circle class="grab" r="${RING}"/>` : ''}</svg>
+      ${dial ? '<div class="st-knob" role="slider" tabindex="0" aria-label="How long" aria-valuemin="10" aria-valuemax="180"></div>' : ''}
+      <ul>${[me, them].map((p, i) => p ? `<li class="st-face ${i ? 'them' : 'you'}">${pic(p)}</li>` : '').join('')}</ul>`;
+    photos(box);
+    const cv = box.querySelector('canvas'), li = [box.querySelector('.you'), box.querySelector('.them')], beams = [box.querySelector('.b1'), box.querySelector('.b2')], iso = PL.iso(subject).map(v => v * FIELD), at = [null, null], run = [0, 0]; let last = '';
+    // where a beam from this direction crosses the ring
+    const cross = deg => { const c = Math.cos(rad(deg)), s = Math.sin(rad(deg)), b = iso[0] * c + iso[1] * s, t = -b + Math.sqrt(b * b - iso[0] ** 2 - iso[1] ** 2 + R * R); return [iso[0] + t * c, iso[1] + t * s]; };
+    function put(i, deg) {
+      at[i] = deg; const [x, y] = cross(deg); if (li[i]) { li[i].style.left = 50 + x + '%'; li[i].style.top = 50 + y + '%'; }
+      const n = [-Math.sin(rad(deg)), Math.cos(rad(deg))], [lo, hi] = PL.span(subject, deg).map(v => v * FIELD), p = u => `${(iso[0] + n[0] * u).toFixed(2)} ${(iso[1] + n[1] * u).toFixed(2)}`;
+      beams[i].querySelector('.w').setAttribute('d', seeds ? '' : `M${x.toFixed(2)} ${y.toFixed(2)}L${p(lo)}L${p(hi)}Z`); beams[i].querySelector('.c').setAttribute('d', `M${x.toFixed(2)} ${y.toFixed(2)}L${p(0)}`);
+    }
+    function turn(i, deg) {   // move round the ring, never across it
+      if (at[i] === null || calm) return put(i, deg); const from = at[i], by = ((deg - from + 540) % 360) - 180; if (Math.abs(by) < .05) return;
+      if (Math.abs(by) < 4) return put(i, deg);
+      const id = ++run[i], t0 = performance.now(); (function go(t) { if (id !== run[i] || !box.isConnected) return; const k = Math.min(1, (t - t0) / 1500), e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2; put(i, from + by * e); if (k < 1) requestAnimationFrame(go); })(t0);
+    }
+    const api = {
+      box, plan(f, g, o = {}) { const key = [f.toFixed(3), g.toFixed(3), o.base ?? base, cv.clientWidth].join(); if (key === last) return; last = key; PL.draw(cv, { subject, minutes: o.base ?? base, pair, mine: f, theirs: g }); },
+      clock(k) { box.querySelector('.go').setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, k)).toFixed(4)} 1`); },
+      beam(i, f, on, off) { turn(i, PL.angle(subject, base, pair, i, f)); beams[i].classList.toggle('on', !!on); if (li[i]) li[i].classList.toggle('off', !!off); },
+    };
+    if (!pair) beams[1].remove();
+    new ResizeObserver(() => { if (cv.isConnected) { const was = last; last = ''; if (was && api.redraw) api.redraw(); } }).observe(cv);
+    return api;
+  }
+
+  async function sit(keep) {
+    const h = await D.sitHome(); let skew = Date.parse(h.now) - Date.now(); const nowMs = () => Date.now() + skew;
+    const mineOf = s => s.people.find(p => p.me), otherOf = s => s.people.find(p => !p.me), cur = h.current, over = !cur && h.last && !mineOf(h.last).left_at && kept.get().seen !== h.last.id ? h.last : null;
+    const card = !cur && !over ? await D.card().catch(() => null) : null;
+    const line = (s, live) => { const o = otherOf(s), when_ = Date.parse(s.starts_at) > nowMs(), left = Math.ceil((Date.parse(s.ends_at) - Math.max(nowMs(), Date.parse(s.starts_at))) / 6e4); return `<div class="tg-ask">${pic(o || me)}<div><b>${live ? s.host ? `Your sitting${o ? ' with ' + esc(first(o.display_name)) : ''} ${when_ ? 'starts soon' : 'has started'}` : `${esc(first(o && o.display_name))} ${when_ ? 'will be studying soon' : 'is studying now'}` : `${o ? 'With ' + esc(first(o.display_name)) : 'On your own'}, ${when(s.starts_at)}`}</b><small>${esc(s.subject)}${s.topic ? ', ' + esc(s.topic) : ''}. ${live && !when_ ? `${long(left)} left` : `${long(s.minutes)}${live ? `, from ${clock(s.starts_at)}` : ''}`}</small></div>
+      <div class="tg-row">${live ? `<button type="button" class="btn btn-primary small" data-in="${esc(s.id)}">Sit down</button>` : ''}<button type="button" class="${live ? 'btn btn-glass small' : 'linklike'}" data-no="${esc(s.id)}">${live && !when_ ? 'Not now' : 'Call it off'}</button></div></div>`; };
+    page('sit', head('Study timer', 'Set how long you want to study, alone or with a study partner. The minutes you sit are the dose, and they build a plan for the subject.') +
+      (!cur && h.invites.length ? `<section class="tg-sec"><h2 class="sr-only">Open now</h2>${h.invites.map(s => line(s, true)).join('')}</section>` : '') +
+      '<section class="th st" aria-label="Study timer"><div class="th-side st-side" id="st-side"></div><div class="st-stage" id="st-stage"></div></section>' +
+      (!cur && h.planned.length ? `<section class="tg-sec"><h2>Planned</h2>${h.planned.map(s => line(s, false)).join('')}</section>` : '') +
+      (!cur && h.gaps.length ? gapsHTML(h.gaps) : '') +
+      `<p class="tg-key">Every sitting you finish is added to your <a href="#community/atlas">study atlas</a>. If you leave early, you can make up the missing minutes within 7 days. While you sit, your name and subject also show in the <a href="#community/hall">study hall</a>.</p>`, keep);
+    const side = $('#st-side'), box = $('#st-stage'); clearInterval(timer);
+    const redo = k => sit(k); if (cur && h.last) kept.set({ seen: h.last.id });   // a new sitting puts the last one away
+    $$('[data-in]').forEach(b => b.addEventListener('click', () => { ready(); act(b, async () => { const r = await D.sitJoin(b.dataset.in, kept.get().hold); toSeat(r.sit); await redo(); }); }));
+    $$('[data-no]').forEach(b => b.addEventListener('click', () => act(b, async () => { await D.sitLeave(b.dataset.no); await redo(true); })));
+    gapsBind(redo);
+    if (cur) live_(cur); else if (over) ended(over); else setup();
+
+    // ------------------------------------------------ choose
+    function setup() {
+      const k = kept.get(), partnersOf = h.pairs, firstPair = want.pair && partnersOf.some(p => p.id === want.pair) ? want.pair : want.pair === '' ? '' : partnersOf.length ? partnersOf[0].id : '';
+      let pair = firstPair, min = Math.max(10, Math.min(180, Math.round(k.minutes / 5) * 5)), subject = PL.subjects.includes(want.subject) ? want.subject : k.subject || (card && card.subjects.find(x => PL.subjects.includes(x))) || PL.subjects[0], later = false, st; want = {};
+      const seg = (key, all, on) => `<div class="fl-seg th-len" role="group" data-key="st-${key}">${all.map(([v, l]) => `<button type="button" data-${key}="${esc(v)}" aria-pressed="${v === on}" class="${v === on ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+      side.innerHTML = `<form id="st-form" class="st-form"><p class="st-min"><b id="st-n"></b> <span id="st-u"></span></p>
+        <div class="st-pre" role="group" aria-label="Usual lengths">${[25, 50, 90, 120].map(n => `<button type="button" data-min="${n}">${n < 60 ? n + ' min' : hm(n)}</button>`).join('')}</div>
+        <div class="st-two"><label for="st-sub">Subject<select id="st-sub">${opts(PL.subjects, subject)}</select></label><label for="st-top">Topic, if you like<input id="st-top" maxlength="60" placeholder="e.g. Volumes" autocomplete="off"></label></div>
+        <fieldset><legend>With</legend>${partnersOf.length ? seg('pair', [...partnersOf.map(p => [p.id, first(p.who.display_name)]), ['', 'On my own']], pair) : '<p class="st-note">On your own. <a href="#community/partners">Find a study partner</a> to sit together.</p>'}</fieldset>
+        <fieldset><legend>When</legend>${seg('when', [['now', 'Now'], ['later', 'Later']], 'now')}<div class="st-when" id="st-when" hidden><input type="date" id="st-d" aria-label="Day" min="${today()}" max="${day(Date.now() + 13 * 864e5)}" value="${day(Date.now() + 36e5)}"><input type="time" id="st-t" aria-label="Time" value="${new Date(Date.now() + 36e5).toLocaleTimeString('en-GB', { hour: '2-digit', ...TZ }).slice(0, 2)}:00"></div></fieldset>
+        <label class="st-check"><input type="checkbox" id="st-hold"${k.hold ? ' checked' : ''}><span>Stop my time when I leave My ROAR<small>The screen stays on. Reading in the Academy counts, other apps don't. Leave this off if you study from a book.</small></span></label>
+        <label class="st-check"><input type="checkbox" id="st-tone"${k.tone ? ' checked' : ''}><span>Play a short tone at the end</span></label>
+        <button class="btn hm-start" id="st-go"></button></form>`;
+      const them = () => (partnersOf.find(p => p.id === pair) || {}).who, base = () => { const p = partnersOf.find(x => x.id === pair); return ((p ? p.by : h.mine.by) || {})[subject] || 0; };
+      const words = () => { $('#st-n').textContent = min % 60 && min > 60 ? `${Math.floor(min / 60)} h ${min % 60}` : min >= 60 ? min / 60 : min; $('#st-u').textContent = min > 60 && min % 60 ? 'min' : min >= 60 ? min === 60 ? 'hour' : 'hours' : 'minutes'; $('#st-go').textContent = later ? them() ? `Ask ${first(them().display_name)}` : 'Plan it' : 'Sit down';
+        $$('[data-min]').forEach(b => b.classList.toggle('on', +b.dataset.min === min)); const kn = box.querySelector('.st-knob'), a = min * 2 * Math.PI / 180; if (kn) { kn.style.left = 50 + RING * Math.sin(a) + '%'; kn.style.top = 50 - RING * Math.cos(a) + '%'; kn.setAttribute('aria-valuenow', min); kn.setAttribute('aria-valuetext', long(min)); } if (st) st.clock(min / 180); };
+      const set = n => { min = Math.max(10, Math.min(180, n)); words(); };
+      function build() {
+        st = stageFor(box, subject, base(), them(), true); st.redraw = () => st.plan(1, them() ? 1 : 0); st.redraw(); st.beam(0, 0); if (them()) st.beam(1, 0); words();
+        const knob = box.querySelector('.st-knob'), grab = box.querySelector('.grab'); let on = false;
+        const move = e => { const r = box.getBoundingClientRect(), a = (Math.atan2(e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2)) * 180 / Math.PI + 360) % 360, n = Math.round(a / 10) * 5; if (on && Math.abs(n - min) > 90) return; set(n); };
+        [knob, grab].forEach(el => { el.addEventListener('pointerdown', e => { on = el === knob; move(e); on = true; el.setPointerCapture(e.pointerId); if (el === grab) e.preventDefault(); }); el.addEventListener('pointermove', e => { if (on) move(e); }); ['pointerup', 'pointercancel'].forEach(x => el.addEventListener(x, () => { on = false; })); });
+        knob.addEventListener('keydown', e => { const by = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5, PageUp: 30, PageDown: -30, Home: -999, End: 999 }[e.key]; if (by) { e.preventDefault(); set(min + by); } });
+      }
+      build();
+      $$('[data-min]').forEach(b => b.addEventListener('click', () => set(+b.dataset.min)));
+      $('#st-sub').addEventListener('change', e => { subject = e.target.value; build(); });
+      const choose = (key, fn) => $$(`[data-${key}]`).forEach(b => b.addEventListener('click', () => { $$(`[data-${key}]`).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); fn(b.dataset[key]); }));
+      choose('pair', v => { pair = v; build(); }); choose('when', v => { later = v === 'later'; $('#st-when').hidden = !later; words(); });
+      $('#st-form').addEventListener('submit', e => { e.preventDefault(); ready(); act($('#st-go'), async () => {
+        const hold = $('#st-hold').checked, at = later ? new Date(`${$('#st-d').value}T${$('#st-t').value}:00+05:30`) : null; if (later && (isNaN(at) || at < Date.now() + 18e4)) throw new Error('Choose a time in the future.');
+        kept.set({ hold, tone: $('#st-tone').checked, minutes: min, subject });
+        const r = await D.sitStart({ subject, minutes: min, pair: pair || null, topic: $('#st-top').value.trim() || null, starts: at ? at.toISOString() : null, hold });
+        if (at) ctx.toast(them() ? `Planned. We've told ${first(them().display_name)}.` : 'Planned. You will get a reminder.'); else toSeat(r.sit);
+        await redo();
+      }); });
+    }
+
+    // ------------------------------------------------ running
+    function live_(s0) {
+      let s = s0; const o = otherOf(s), st = stageFor(box, s.subject, s.base, o), t0 = () => Date.parse(s.starts_at), t1 = Date.parse(s.ends_at);
+      side.innerHTML = `<p class="th-k">${o ? `With ${esc(first(o.display_name))}` : 'On your own'}${s.makes_up ? ', making up missed minutes' : ''}</p><h2>${esc(s.subject)}${s.topic ? `<small>${esc(s.topic)}</small>` : ''}</h2>
+        <p class="st-min" role="timer"><b id="st-n"></b> <span id="st-u"></span></p>${o ? '<p class="st-them" id="st-them" role="status"></p>' : ''}<p class="st-note" id="st-me" role="status" hidden></p>
+        <div class="tg-row"><a class="btn hm-start" href="#academy">Open the library</a><a class="btn hm-q" href="#academy/quiz">Practise questions</a></div><p class="st-note">${esc(PL.name(s.subject, s.base))}. ${nextUp(s.subject, s.base)}</p><button type="button" class="linklike" id="st-leave">Leave early</button>`;
+      $('#st-leave').addEventListener('click', e => { const left = Math.max(5, Math.ceil(s.minutes - satFor(mineOf(s), s, nowMs()) / 60)), young = satFor(mineOf(s), s, nowMs()) < 120; if (!young && !s.makes_up && !confirm(`Leave now? You can make up the missing ${plural(left, 'minute')} within 7 days.`)) return; act(e.target, async () => { await D.sitLeave(s.id); seat.set(null); chip(); keepAwake(false); await redo(); }); });
+      if (mineOf(s).hold) keepAwake(true);
+      let told = '', n = 0, fresh = 0;
+      const tick = () => {
+        const now = nowMs(), a = mineOf(s), b = otherOf(s), begun = now >= t0(), f = shareOf(a, s, now), g = b ? shareOf(b, s, now) : 0, here = x => x && x.joined_at && !x.left_at;
+        $('#st-n').textContent = mmss(begun ? t1 - now : t0() - now); $('#st-u').textContent = begun ? `left, until ${clock(s.ends_at)}` : 'until it starts';
+        st.clock((now - t0()) / (t1 - t0())); st.beam(0, f, begun && !a.held_from); if (b) st.beam(1, g, begun && here(b) && !b.held_from, !here(b) || b.held_from);
+        if (now - fresh > 4000) { fresh = now; st.plan(f, g); }
+        if (b) { const w = b.left_at ? `${first(b.display_name)} left after ${hm(Math.max(1, Math.round(satFor(b, s, now) / 60)))}.` : b.declined ? `${first(b.display_name)} can't join this time.` : !b.joined_at ? `${first(b.display_name)} hasn't sat down yet. We've told them.` : b.held_from ? `${first(b.display_name)} is away. Their beam is off until they are back.` : `${first(b.display_name)} is here.`; if (w !== told) { told = w; $('#st-them').textContent = w; $('#st-them').classList.toggle('on', !!here(b) && !b.held_from); } }
+        const lost = Math.round(a.held / 60); $('#st-me').hidden = !lost; if (lost) $('#st-me').textContent = `${plural(lost, 'minute')} away so far, not counted.`;
+      };
+      st.redraw = () => { fresh = 0; tick(); }; tick();
+      const look = async () => { try { const r = await D.sitView(s.id); if (!box.isConnected) return; s = r.sit; skew = Date.parse(r.now) - Date.now(); fresh = 0; tick(); } catch (e) { console.warn(e); } };
+      const back = () => box.isConnected ? look() : document.removeEventListener('roar-sit-back', back); document.addEventListener('roar-sit-back', back);
+      timer = setInterval(() => {
+        if (!box.isConnected) return clearInterval(timer);
+        if (nowMs() > t1 + 1200) { clearInterval(timer); keepAwake(false); return redo(true).catch(e => ctx.fail(e)); }
+        tick(); if (!document.hidden && ++n % (o ? 12 : 60) === 0) look();
+      }, 1000);
+    }
+
+    // ------------------------------------------------ finished
+    function ended(s) {
+      const o = otherOf(s), a = mineOf(s), g = o ? shareOf(o, s, nowMs()) : 0, f = shareOf(a, s, nowMs()), both = o && o.joined_at && !o.left_at && satFor(o, s, nowMs()) >= .9 * (Date.parse(s.ends_at) - Date.parse(o.joined_at)) / 1000, pr = o && h.pairs.find(p => p.id === s.pair_id), nowMin = ((o && both && pr ? pr.by : h.mine.by) || {})[s.subject] || 0, up = s.done && PL.level(nowMin) > PL.level(s.base) && (!o || both), sat = Math.round(s.sat / 60);
+      const st = stageFor(box, s.subject, s.base, o); st.clock(1); st.beam(0, .999); if (o) st.beam(1, g ? Math.min(.999, g) : 0, false, !o.joined_at || !!o.left_at); st.redraw = () => st.plan(f, g, up ? { base: nowMin } : {});
+      box.classList.add('done');
+      side.innerHTML = `<p class="th-k">${s.done ? 'Sitting finished' : 'Sitting over'}</p><h2>${s.done ? `${long(sat)} of ${esc(s.subject)}${both ? ` with ${esc(first(o.display_name))}` : ''}` : `${sat} of ${long(s.minutes)} counted`}</h2>
+        <p class="st-note">${s.done ? `${o && !both ? `${esc(first(o.display_name))} ${g ? 'was there for part of it' : 'couldn\'t join'}, so it goes into your own atlas. ` : ''}${both ? 'Your shared' : 'Your'} ${esc(s.subject)} plan now has ${hm(nowMin)}${up ? ` and has moved up to <b>${esc(PL.name(s.subject, nowMin))}</b>` : ''}. ${nextUp(s.subject, nowMin)}` : s.gap ? `You were away for part of it. Make up the other ${plural(s.gap, 'minute')} within 7 days and the sitting counts in full.` : 'You were away for part of it.'}</p>
+        <div class="tg-row">${s.done ? '<button type="button" class="btn hm-start" id="st-again">Sit again</button>' : s.gap ? `<button type="button" class="btn hm-start" data-gap="${esc(s.id)}">Make up ${plural(s.gap, 'minute')}</button><button type="button" class="btn hm-q" id="st-again">New sitting</button>` : '<button type="button" class="btn hm-start" id="st-again">New sitting</button>'}${s.done ? '<a class="btn hm-q" href="#community/atlas">See your atlas</a>' : ''}</div>
+        <div class="tg-row">${s.done ? '<button type="button" class="linklike" id="st-pic">Save the picture</button>' : ''}${o ? `<button type="button" class="linklike" data-say="${esc(o.username)}">Message ${esc(first(o.display_name))}</button>` : ''}</div>`;
+      $('#st-again').addEventListener('click', () => { kept.set({ seen: s.id }); want = { pair: s.pair_id || '', subject: s.subject }; redo(true); });
+      if ($('#st-pic')) $('#st-pic').addEventListener('click', e => act(e.target, async () => { await savePicture(s, sat, nowMin, !!both, up ? nowMin : s.base, f, g); e.target.disabled = false; }));
+      gapsBind(redo); says([o]);
+      // the last of the dose goes in, and a better plan takes over if this sitting earned one
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) return st.redraw(); const T0 = performance.now(), from = Math.max(0, f - .3), fromG = Math.max(0, g - .3);
+      (function go(t) { if (!box.isConnected) return; const k = Math.min(1, (t - T0) / 1600), e = 1 - (1 - k) ** 3; st.plan(from + (f - from) * e, fromG + (g - fromG) * e); if (k < 1) return requestAnimationFrame(go); if (up) setTimeout(() => box.isConnected && st.redraw(), 500); })(T0);
+    }
+  }
+  async function savePicture(s, sat, total, both, base, f, g) {
+    await document.fonts.ready; const c = document.createElement('canvas'), W = 1080, H = 1350; c.width = W; c.height = H; const x = c.getContext('2d'), p = document.createElement('canvas');
+    PL.draw(p, { subject: s.subject, minutes: base, pair: s.people.length > 1, mine: f, theirs: g, size: 860 });
+    x.fillStyle = '#0B1437'; x.fillRect(0, 0, W, H); x.drawImage(p, 110, 110); x.fillStyle = '#fff'; x.textAlign = 'center';
+    const font = (w, px) => { x.font = `${w} ${px}px "IBM Plex Sans", system-ui, sans-serif`; }; font(700, 62); x.fillText(`${long(sat)} of ${s.subject}`, W / 2, 1090, W - 120);
+    font(400, 34); x.fillStyle = '#C5D0EC'; x.fillText(`${both ? 'With a study partner. ' : ''}${PL.name(s.subject, base)}, ${hm(total)} in all`, W / 2, 1146, W - 120); font(700, 34); x.fillStyle = '#fff'; x.fillText('ROAR', W / 2, 1252); font(400, 26); x.fillStyle = '#C5D0EC'; x.fillText('roarin.org', W / 2, 1290);
+    const b = new Blob([Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), q => q.charCodeAt(0))], { type: 'image/png' }), a = document.createElement('a');   // toBlob can wait for seconds in a page that is not in front
+    a.href = URL.createObjectURL(b); a.download = `roar-${s.subject.toLowerCase().replace(/[^a-z]+/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // Minutes left over from sittings somebody had to leave
+  const gapsHTML = gs => `<section class="tg-sec"><h2>Minutes to make up</h2><ul class="tg-list st-gaps">${gs.map(x => `<li><div><b>${esc(x.subject)}${x.topic ? ', ' + esc(x.topic) : ''}</b><small>${plural(x.gap, 'minute')} missing after ${plural(x.sat, 'minute')}. Open until ${ctx.fmt(day(x.until))}.</small></div><button type="button" class="btn btn-glass small" data-gap="${esc(x.id)}"${x.back ? ' data-back="1"' : ''}>${x.back ? 'Go back in' : `Make up ${plural(x.gap, 'minute')}`}</button></li>`).join('')}</ul></section>`;
+  const gapsBind = redo => $$('[data-gap]:not([data-b])').forEach(b => { b.dataset.b = 1; b.addEventListener('click', () => { ready(); act(b, async () => { const r = b.dataset.back ? await D.sitJoin(b.dataset.gap, kept.get().hold) : await D.sitStart({ makes_up: b.dataset.gap, hold: kept.get().hold }); toSeat(r.sit); if (/^#community\/sit/.test(location.hash)) await redo(); else location.hash = '#community/sit'; }); }); });
+
+  // ====================================================================== Study atlas
+  let atlasOf = '';
+  async function atlas(keep) {
+    const [h, card] = await Promise.all([D.sitHome(), D.card().catch(() => null)]), pr = h.pairs.find(p => p.id === atlasOf); if (!pr) atlasOf = '';
+    const set = pr || h.mine, by = set.by || {}, begun = PL.subjects.filter(s => by[s] != null).length, mineCard = (card && card.subjects) || [];
+    page('atlas', head('Study atlas', 'One plan for each subject. Every sitting you finish adds to it, and the plan improves with the hours: two fields, four fields, IMRT, then arc therapy.') +
+      `<div class="tg-row at-top">${h.pairs.length ? `<div class="fl-seg" role="group" aria-label="Whose atlas" data-key="at-of">${[['', 'Mine'], ...h.pairs.map(p => [p.id, `With ${first(p.who.display_name)}`])].map(([v, l]) => `<button type="button" data-of="${esc(v)}" aria-pressed="${v === atlasOf}" class="${v === atlasOf ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>` : ''}<p>${set.n ? `<b>${plural(set.n, 'sitting')}</b>, ${hm(set.minutes)}. ${begun} of ${PL.subjects.length} subjects started.` : pr ? `No sitting finished with ${esc(first(pr.who.display_name))} yet.` : 'No sitting finished yet. Pick a subject to start.'}</p></div>` +
+      `<ul class="at-grid">${PL.subjects.map(s => { const m = by[s], n = m != null && PL.next(s, m); return `<li><button type="button" data-sub="${esc(s)}" class="${m == null ? 'none' : ''}"><em><canvas aria-hidden="true"></canvas></em><span><b>${esc(s)}</b><small>${m == null ? mineCard.includes(s) ? 'On your card, not started' : 'Not started' : `${hm(m)}. ${esc(PL.name(s, m))}`}</small>${m != null ? `<i title="${n ? esc(nextUp(s, m)) : ''}"><b style="width:${n ? Math.max(4, Math.round(n.part * 100)) : 100}%"></b></i><small class="at-next">${nextUp(s, m)}</small>` : ''}</span></button></li>`; }).join('')}</ul>` +
+      (h.gaps.length ? gapsHTML(h.gaps) : '') +
+      (h.recent.length && !pr ? `<section class="tg-sec"><h2>Your last sittings</h2><ul class="tg-list">${h.recent.map(x => `<li><div><b>${esc(x.subject)}${x.topic ? ', ' + esc(x.topic) : ''}</b><small>${when(x.at)}${x.with ? `. With ${who(x.with)}` : ''}${x.makes_up ? '. Made up missed minutes' : ''}</small></div><span class="${x.counted ? 'tg-ok' : 'muted'}">${x.counted ? hm(Math.max(1, x.sat)) : `${x.sat} of ${hm(x.minutes)}`}</span></li>`).join('')}</ul></section>` : '') +
+      '<p class="tg-key">Only you see your atlas. A shared one is seen by the two of you and counts sittings you both finished. The drawings are simplified and are not treatment plans.</p>', keep);
+    $$('[data-of]').forEach(b => b.addEventListener('click', () => { atlasOf = b.dataset.of; atlas(true); }));
+    const paint = () => $$('.at-grid button').forEach(b => { const m = by[b.dataset.sub]; PL.draw(b.querySelector('canvas'), { subject: b.dataset.sub, minutes: m || 0, pair: !!pr, mine: m == null ? 0 : 1, theirs: m != null && pr ? 1 : 0 }); });
+    paint(); const g = $('.at-grid'); let w = g.clientWidth; new ResizeObserver(() => { if (g.isConnected && Math.abs(g.clientWidth - w) > 20) { w = g.clientWidth; paint(); } }).observe(g);
+    $$('[data-sub]').forEach(b => b.addEventListener('click', () => { want = { subject: b.dataset.sub, pair: atlasOf }; if (h.last) kept.set({ seen: h.last.id }); location.hash = '#community/sit'; }));
+    gapsBind(() => atlas(true));
   }
 
   // ====================================================================== Study hall
@@ -298,13 +534,14 @@
     const mine = () => v.here.find(h => h.me), nowMs = () => Date.now() + skew;
     function side(done) {
       const m = mine(), box = $('#th-side');
+      if (m && m.sit) { box.innerHTML = `<p class="th-k">You are in a sitting</p><h2>${esc(m.topic)}</h2><p class="th-s">Until ${clock(m.ends_at)}.</p><a class="btn hm-start" href="#community/sit">Open the study timer</a>`; return; }
       if (m) {
         box.innerHTML = `<p class="th-k">You are studying</p><h2>${esc(m.topic)}</h2><p class="th-s">Until ${clock(m.ends_at)}. You can open your notes or questions; the clock stays with you.</p><div class="tg-row"><a class="btn hm-start" href="#academy">Open the library</a><a class="btn hm-q" href="#academy/quiz">Practise questions</a></div><button type="button" class="linklike" id="th-go">Leave early</button>`;
         $('#th-go').addEventListener('click', e => act(e.target, async () => { await D.leave(); seat.set(null); await load(); side(); }));
         return;
       }
       box.innerHTML = `<h2>${done ? 'Session finished. Well done.' : 'What will you study?'}</h2>${done ? '<p class="th-s">Take five minutes, then sit down again.</p>' : ''}<form id="th-form"><input id="th-topic" list="th-topics" maxlength="80" minlength="2" required aria-label="What will you study?" placeholder="e.g. Cervix, GEC-ESTRO volumes" value="${esc(topicWas)}" autocomplete="off"><datalist id="th-topics">${SUBJECTS.map(s => `<option value="${s}">`).join('')}</datalist>
-        <div class="tg-row"><div class="fl-seg th-len" role="group" aria-label="Length" data-key="th-len">${[25, 50].map(n => `<button type="button" data-len="${n}" aria-pressed="${n === len}" class="${n === len ? 'on' : ''}">${n} minutes</button>`).join('')}</div><button class="btn hm-start">Sit down</button></div></form>`;
+        <div class="tg-row"><div class="fl-seg th-len" role="group" aria-label="Length" data-key="th-len">${[25, 50].map(n => `<button type="button" data-len="${n}" aria-pressed="${n === len}" class="${n === len ? 'on' : ''}">${n} minutes</button>`).join('')}</div><button class="btn hm-start">Sit down</button></div></form><p class="th-s">For another length, or to sit with a study partner, use the <a href="#community/sit">study timer</a>.</p>`;
       $$('[data-len]').forEach(b => b.addEventListener('click', () => { len = +b.dataset.len; $$('[data-len]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }));
       $('#th-form').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => { topicWas = $('#th-topic').value.trim(); const s = await D.sit(topicWas, len); seat.set(s); chip(); await load(); side(); }); });
     }
@@ -325,13 +562,13 @@
       $('#th-day').textContent = [rest.length > 10 ? `Also here: ${rest.slice(10).map(o => o.display_name).join(', ')}.` : '', v.today.people ? `Today: ${plural(v.today.people, 'member')}, ${hm(v.today.minutes)} of study in the hall.` : '', v.mine.week ? `You this week: ${hm(v.mine.week)}.` : ''].filter(Boolean).join(' ');
     }
     async function load() { v = await D.hall(); skew = Date.parse(v.now) - Date.now(); stage(); }
-    const m0 = mine(); if (m0) { topicWas = m0.topic; seat.set({ topic: m0.topic, ends_at: m0.ends_at }); } else if (seat.get() && Date.parse(seat.get().ends_at) > nowMs()) seat.set(null);
+    const m0 = mine(); if (m0 && m0.sit) topicWas = ''; else if (m0) { topicWas = m0.topic; seat.set({ topic: m0.topic, ends_at: m0.ends_at }); } else if (seat.get() && Date.parse(seat.get().ends_at) > nowMs()) seat.set(null);
     side(); stage(); ups_(plans, () => hall());
     $('#th-plan').addEventListener('click', () => planDialog({ kind: 'study' }, () => hall()));
     let n = 0; clearInterval(timer);
     timer = setInterval(async () => {
       if (!$('#th-stage')) return clearInterval(timer);
-      const m = mine(); if (m && Date.parse(m.ends_at) <= nowMs()) { seat.set(null); await load().catch(() => { }); side(true); ctx.toast('Session finished'); return; }
+      const m = mine(); if (m && Date.parse(m.ends_at) <= nowMs()) { if (!m.sit) seat.set(null); await load().catch(() => { }); side(!m.sit); if (!m.sit) ctx.toast('Session finished'); return; }
       stage(); if (++n % 20 === 0 && !document.hidden) load().catch(() => { });
     }, 1000);
   }
@@ -340,12 +577,14 @@
     let el = document.getElementById('th-chip'); const s = uid && seat.get();
     clearInterval(chip.t);
     const draw = () => {
-      const here = /^#community\/hall/.test(location.hash), cur = seat.get();
+      const cur = seat.get(), to = cur && cur.sit ? '#community/sit' : '#community/hall', here = location.hash.startsWith(to);
       if (!cur || !document.getElementById('portal-root')) { if (el) el.remove(); el = null; clearInterval(chip.t); return; }
-      if (!el) { el = document.createElement('a'); el.id = 'th-chip'; el.href = '#community/hall'; document.body.append(el); }
+      if (!el) { el = document.createElement('a'); el.id = 'th-chip'; document.body.append(el); }
+      el.href = to;
       el.hidden = here; const left = Date.parse(cur.ends_at) - Date.now(), done = left <= 0;
-      el.classList.toggle('done', done); const t = done ? 'Session finished' : mmss(left), w = done ? 'Back to the hall' : cur.topic;
-      if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = `<b>${t}</b><span>${esc(w)}</span>`; el.setAttribute('aria-label', done ? 'Study session finished. Back to the study hall' : `Study hall: ${Math.ceil(left / 6e4)} minutes left`); }
+      el.classList.toggle('done', done); const t = done ? cur.sit ? 'Sitting finished' : 'Session finished' : mmss(left), w = done ? cur.sit ? 'See your plan' : 'Back to the hall' : cur.topic;
+      if (done && cur.sit && !cur.rang) { seat.set({ ...cur, rang: true }); if (cur.tone && left > -9e4) tone(); }
+      if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = `<b>${t}</b><span>${esc(w)}</span>`; el.setAttribute('aria-label', done ? `${t}. ${w}` : `${cur.sit ? 'Study timer' : 'Study hall'}: ${Math.ceil(left / 6e4)} minutes left`); }
       if (done && here) seat.set(null);
     };
     if (s) { draw(); chip.t = setInterval(draw, 1000); } else if (el) el.remove();
@@ -579,7 +818,10 @@
   // ====================================================================== what is happening now, for the feed and the home page
   async function now(c, max = 3) {
     await open(c); if (!me) return [];
-    const n = await D.now(), out = [], add = (href, text, small, ps, bar) => out.push({ href: '#community/' + href, text, small, faces: ps || [], bar });
+    const [n, t] = await Promise.all([D.now(), D.sitNow().catch(e => { console.warn(e); return null; })]), out = [], add = (href, text, small, ps, bar) => out.push({ href: '#community/' + href, text, small, faces: ps || [], bar });
+    if (t) { const other = s => s.people.find(p => !p.me), i = t.invites[0], p = t.planned.find(s => Date.parse(s.starts_at) < Date.now() + 72e6);
+      if (i) add('sit', i.host || !other(i) ? `Your sitting: ${i.subject}` : `${first(other(i).display_name)} is studying ${i.subject}`, `Study timer. Sit down before ${clock(i.ends_at)}`, [other(i)]);
+      else if (p) add('sit', `${p.subject}${other(p) ? ' with ' + first(other(p).display_name) : ''}`, `Study timer, ${when(p.starts_at).toLowerCase()}`, [other(p)]); }
     if (n.asks) add('partners', n.asks === 1 ? 'A member asked to be your study partner' : `${n.asks} members asked to be your study partner`, 'Study partners');
     if (n.part) add('fractions/' + n.part.id, n.part.title, n.part.part > 1 ? `Case in fractions: part ${n.part.part} of ${n.part.n} is open` : 'A new case in fractions', [n.part.who]);
     n.pairs.forEach(p => add('partners', `You and ${first(p.who.display_name)}: ${p.done} of ${p.target} questions`, 'Study partners, this week', [p.who], Math.min(100, Math.round(p.done / p.target * 100))));
@@ -604,13 +846,14 @@
     ctx = c; const u = c.LIVE ? c.sess.id : c.sess.email;
     if (!D || uid !== u) { uid = u; const kit = await window.ROAR_COMMUNITY.kit(c); D = c.LIVE ? live(c.sb, kit) : demo(kit); me = null; }
     if (!me) me = await D.kit.profile();
+    const s = seat.get(); if (s && s.sit && s.hold && !open.told) { open.told = true; D.sitHold(s.sit, false).catch(e => console.warn(e)); }   // back after the page was closed
     chip();
   }
   async function view(c, tab, parts) {
     clearInterval(timer); await open(c); me = await D.kit.profile();
     const [sub_, arg] = parts;
     if (!me) return page(sub_, nothing('Set up your Community profile first', 'Colleagues need to see who you are before you study, travel or have tea together. It takes a minute.', '<a class="btn btn-primary" href="#community">Set up my profile</a>'));
-    const go = { partners, hall, tea, meet: () => meet(arg), treat: () => arg === 'new' ? treatNew() : arg ? treat(arg) : treats(), fractions: () => arg === 'new' ? fractionNew() : arg ? fraction(arg) : fractions() };
+    const go = { partners, sit, atlas, hall, tea, meet: () => meet(arg), treat: () => arg === 'new' ? treatNew() : arg ? treat(arg) : treats(), fractions: () => arg === 'new' ? fractionNew() : arg ? fraction(arg) : fractions() };
     return go[sub_]();
   }
   window.ROAR_TOGETHER = { handles: (tab, s) => tab === 'community' && PAGES.includes(s), view, nowInto };
