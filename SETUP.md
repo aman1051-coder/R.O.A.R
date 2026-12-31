@@ -167,6 +167,8 @@ Membership, profile and settings are under the photo at the top right. The menu 
 
   Members' data is not touched. Anything changed on the website after that date is undone too.
 
+When the site is published, `tools/preload.py` adds a list of each page's scripts to the top of that page, so they download together. The pages in this repository don't have the list, and nothing needs doing when a script is added.
+
 ## ROAR Academy (members only)
 
 My ROAR → **Academy** brings together the education parts of the Beacon Oncology project (`IDEAS/constraint-compass`):

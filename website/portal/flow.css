@@ -235,9 +235,8 @@
 .dome.fits ~ .dome-go { display: none; }
 .dome-ball { position: relative; width: 0; height: 0; transform-style: preserve-3d; will-change: transform; }
 .dome-t { position: absolute; width: var(--tile); height: var(--tile); margin: calc(var(--tile) / -2) 0 0 calc(var(--tile) / -2); padding: 0; border: 0; border-radius: 24px; background: none; font: inherit; cursor: pointer; backface-visibility: hidden; transition: opacity .3s; }
-.dome-t .fl-av { width: 100%; height: 100%; border-radius: 24px; font-size: calc(var(--tile) * .3); filter: grayscale(1); transition: transform .5s var(--spring), filter .25s; pointer-events: none; }
-.dome-t.near .fl-av, .dome-t:hover .fl-av { filter: none; }
-.dome-t:hover .fl-av, .dome-t.mid .fl-av, .dome-t:focus-visible .fl-av { filter: none; transform: scale(1.05); }
+.dome-t .fl-av { width: 100%; height: 100%; border-radius: 24px; font-size: calc(var(--tile) * .3); transition: transform .5s var(--spring); pointer-events: none; }
+.dome-t:hover .fl-av, .dome-t.mid .fl-av, .dome-t:focus-visible .fl-av { transform: scale(1.05); }
 .dome-n { display: block; margin-top: 7px; color: var(--body); font-size: .8125rem; font-weight: 500; line-height: 1.3; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dome-t.mid .dome-n, .dome-t:hover .dome-n { color: var(--text); font-weight: 600; }
 .dome-t.dim { opacity: .14; pointer-events: none; }

@@ -274,7 +274,7 @@
       tiles.forEach(t => {
         const k = loop ? -Math.round((t.a + R.v) / span) : 0; if (k !== t.k) { t.k = k; put(t); }
         const off = Math.abs(t.a + k * span + R.v), d = off + (t.row === t.mid ? 0 : 0.5);
-        t.el.style.visibility = off > 80 ? 'hidden' : ''; t.el.classList.toggle('near', off < step * 1.6);
+        t.el.style.visibility = off > 80 ? 'hidden' : '';
         if (d < bd && !t.el.classList.contains('dim')) { bd = d; best = t; }
       });
       if (best !== near) { if (near) near.el.classList.remove('mid'); near = best; if (near) near.el.classList.add('mid'); }

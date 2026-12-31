@@ -35,10 +35,11 @@ precision highp float;
 precision mediump float;
 #endif
 uniform vec2 res, iso;     // canvas size in pixels; isocentre as a fraction of it
+uniform float S;           // how many pixels one unit of the picture takes
 uniform float t, light, T; // gantry time; 1.0 in the light theme; seconds since the opening began
 uniform float front[7];    // how far each beam has come in
 void main() {
-  vec2 uv = (gl_FragCoord.xy - iso * res) / res.y;
+  vec2 uv = (gl_FragCoord.xy - iso * res) / S;
   float dose = 0.0;
   for (int i = 0; i < 7; i++) {
     float fi = float(i), a = t * 0.035 + fi * 0.4488, w = 0.055 + 0.012 * sin(t * 0.25 + fi * 1.7);
@@ -65,7 +66,7 @@ void main() {
 attribute vec4 A;   // beam, sideways place, seed, how far back in the trail
 attribute vec4 B;   // where it settles (x, y), when it sets off, 1 = keeps flowing afterwards
 uniform vec2 res, iso;
-uniform float t, T, px;
+uniform float t, T, px, S;
 varying float al, hot;
 void main() {
   float a = t * 0.035 + A.x * 0.4488, side = mod(A.x, 2.0) < 0.5 ? 1.0 : -1.0;
@@ -86,7 +87,7 @@ void main() {
     hot = 1.0 - smoothstep(0.02, 0.3, length(P));
     core = 0.85;
   }
-  gl_Position = vec4(P * res.y / res * 2.0 + iso * 2.0 - 1.0, 0.0, 1.0);
+  gl_Position = vec4(P * S / res * 2.0 + iso * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = px * core * mix(1.5, 3.1, fract(A.z * 17.3)) * mix(1.0, 0.45, A.w / 7.0);
 }`, `
 precision mediump float;
@@ -117,8 +118,8 @@ void main() {
     while (out.length < LEVELS.length) out.push(0);
     return out;
   });
-  // About a fifth of the particles keep flowing afterwards. They come first, so that later only they are drawn
-  const count = innerWidth < 760 ? 1100 : 2400, flowing = Math.round(count / 5), data = new Float32Array(count * TRAIL * 8);
+  // Some of the particles keep flowing afterwards (more of them on phones). They come first, so that later only they are drawn
+  const small = matchMedia('(max-width: 760px)'), count = small.matches ? 1500 : 2400, flowing = Math.round(count * (small.matches ? 0.34 : 0.2)), data = new Float32Array(count * TRAIL * 8);
   const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.55;
   for (let i = 0, o = 0; i < count; i++) {
     const beam = i % 7, side = beam % 2 ? -1 : 1, off = gauss() * 0.085, seed = Math.random();
@@ -131,27 +132,29 @@ void main() {
   gl.bindBuffer(gl.ARRAY_BUFFER, dots);
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
 
-  let visible = true, raf = 0, last = 0;
-  const start = performance.now() - 450, front = new Float32Array(7), lean = { x: 0, y: 0, tx: 0, ty: 0 };
+  let visible = true, raf = 0, last = 0, start = performance.now() - 450, mid = 0;
+  const hero = canvas.parentElement, label = hero.querySelector('.eyebrow'), front = new Float32Array(7), lean = { x: 0, y: 0, tx: 0, ty: 0 };
   function draw(now) {
     raf = 0;
     if (!visible || document.hidden) return;
     const T = still.matches ? 99 : (now - start) / 1000, t = T0 + (still.matches ? SETTLE : T);
     if (T < 7 || now - last >= 33) {   // every frame during the opening; about 30 a second is plenty for the slow turn after it
       last = now;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const phone = small.matches, dpr = Math.min(window.devicePixelRatio || 1, phone ? 2 : 1.5), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; mid = 0; }
+      if (phone && !mid) mid = (128 + label.getBoundingClientRect().top - canvas.getBoundingClientRect().top) / 2;   // halfway between the menu bar (it ends 128px down) and the first words
       gl.viewport(0, 0, w, h);
       lean.x += (lean.tx - lean.x) * 0.06; lean.y += (lean.ty - lean.y) * 0.06;
       const wide = canvas.clientWidth > 900, L = document.documentElement.getAttribute('data-theme') === 'light' ? 1 : 0;
-      const ix = (wide ? 0.76 : 0.84) + lean.x, iy = (wide ? 0.6 : 0.66) + lean.y;   // beside the text; on phones at the end of the headline, clear of the small red line above it
+      const ix = (phone ? 0.5 : wide ? 0.76 : 0.84) + lean.x, iy = (phone ? 1 - mid * dpr / h : wide ? 0.6 : 0.66) + lean.y;   // beside the text; on phones in its own space above it
+      const S = phone ? w * 1.3 : h;
       for (let i = 0; i < 7; i++) { const u = Math.max(0, Math.min(1, (T - 0.25 - i * 0.26) / 2.4)); front[i] = -1.7 + 4.2 * (1 - Math.pow(1 - u, 1.7)); }
       gl.disable(gl.BLEND);
       gl.useProgram(wash.p);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       const p = wash.a('p');
       gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform2f(wash.u.res, w, h); gl.uniform2f(wash.u.iso, ix, iy); gl.uniform1f(wash.u.t, t); gl.uniform1f(wash.u.T, T); gl.uniform1f(wash.u.light, L); gl.uniform1fv(wash.u.front, front);
+      gl.uniform2f(wash.u.res, w, h); gl.uniform2f(wash.u.iso, ix, iy); gl.uniform1f(wash.u.S, S); gl.uniform1f(wash.u.t, t); gl.uniform1f(wash.u.T, T); gl.uniform1f(wash.u.light, L); gl.uniform1fv(wash.u.front, front);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.disableVertexAttribArray(p);
       if (!still.matches) {
@@ -161,7 +164,7 @@ void main() {
         const a = rays.a('A'), b = rays.a('B');
         gl.enableVertexAttribArray(a); gl.enableVertexAttribArray(b);
         gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribPointer(b, 4, gl.FLOAT, false, 32, 16);
-        gl.uniform2f(rays.u.res, w, h); gl.uniform2f(rays.u.iso, ix, iy); gl.uniform1f(rays.u.t, t); gl.uniform1f(rays.u.T, T); gl.uniform1f(rays.u.px, dpr * (wide ? 1.15 : 1)); gl.uniform1f(rays.u.light, L);
+        gl.uniform2f(rays.u.res, w, h); gl.uniform2f(rays.u.iso, ix, iy); gl.uniform1f(rays.u.S, S); gl.uniform1f(rays.u.t, t); gl.uniform1f(rays.u.T, T); gl.uniform1f(rays.u.px, dpr * (phone ? 1.3 : wide ? 1.15 : 1)); gl.uniform1f(rays.u.light, L);
         gl.drawArrays(gl.POINTS, 0, (T < 7 ? count : flowing) * TRAIL);
         gl.disableVertexAttribArray(a); gl.disableVertexAttribArray(b);
       }
@@ -175,7 +178,10 @@ void main() {
   addEventListener('resize', again, { passive: true });
   still.addEventListener && still.addEventListener('change', again);
   new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });   // redraw when the theme changes
-  canvas.parentElement.addEventListener('pointermove', e => {   // the crossing point leans a little towards the pointer
+  hero.addEventListener('click', e => {   // on a phone, a tap on the picture plays the opening again
+    if (small.matches && !still.matches && e.clientY < label.getBoundingClientRect().top - 8) { start = performance.now(); again(); }
+  });
+  hero.addEventListener('pointermove', e => {   // the crossing point leans a little towards the pointer
     if (e.pointerType !== 'mouse') return;
     const r = canvas.getBoundingClientRect();
     lean.tx = ((e.clientX - r.left) / r.width - 0.5) * 0.035; lean.ty = -((e.clientY - r.top) / r.height - 0.5) * 0.05;
