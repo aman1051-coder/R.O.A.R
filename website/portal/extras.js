@@ -29,10 +29,11 @@
   // Every page shows its neighbours: the other pages of the place as pills (on a wide screen they are in the menu on the
   // left), and the pages that share its menu item as tabs. On phones one button opens a list of them all instead (secSheet).
   // The lists are in js/layout.js.
-  function frame(tab, cur, html) {
+  function frame(tab, cur, html, c) {   // c: passed by together.js, which draws only for members who may use the Community
+    if (c) ctx = c;
     const { sec, item, page } = window.ROAR_MENU.place(tab + (cur ? '/' + cur : ''));
     if (!sec) return html;
-    const inCommunity = sec.key === 'community' && window.ROAR_COMMUNITY && canLearn();
+    const inCommunity = sec.key === 'community' && window.ROAR_COMMUNITY && (c || canLearn());
     if (inCommunity) setTimeout(() => { const b = $('#cx-barhost'); if (b) window.ROAR_COMMUNITY.mountBar(b, ctx).catch(e => console.warn(e)); }, 0);
     setTimeout(() => {   // if a row is too long for the screen, bring the open page's link into view
       document.querySelectorAll('.sec-nav, .sec-tabs').forEach(box => {

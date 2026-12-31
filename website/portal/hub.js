@@ -265,6 +265,7 @@
       </div><div>
         ${pendingIn ? `<section class="hm-wait"><h2>Waiting for your reply</h2><p><b>${pendingIn} ${pendingIn === 1 ? 'resident has' : 'residents have'} asked you to be their mentor.</b></p><a class="btn btn-glass small" href="#mentorship">Reply</a></section>` : ''}
         <section aria-labelledby="hm-up"><div class="hub-h"><h2 id="hm-up">Your dates</h2><a href="#learning/calendar">Open the calendar</a></div><div id="hm-due">${dates([]) || '<p class="muted">Checking your dates…</p>'}</div></section>
+        <section id="hm-tg" data-h="With colleagues" hidden></section>
         ${people.length ? `<section class="hm-ppl" aria-labelledby="hm-new"><div class="hub-h"><h2 id="hm-new">New members</h2><a href="#community/directory">Open the directory</a></div>
           <div class="hm-stack">${people.map((p, i) => `<button type="button" data-face="${i}" aria-label="${esc(p.display_name)}" title="${esc(p.display_name)}">${F.face({ name: p.display_name })}</button>`).join('')}</div></section>` : ''}
       </div></div>
@@ -304,6 +305,7 @@
     document.dispatchEvent(new CustomEvent('roar:nav'));   // puts the counts on the two buttons
 
     // Deadlines and the case of the week arrive a moment later, so the page never waits for them
+    if (window.ROAR_TOGETHER) window.ROAR_TOGETHER.nowInto($('#hm-tg'), ctx, 4);   // study partners, tea break, open cases (together.js)
     const M = window.ROAR_MORE, X = window.ROAR_EXTRAS;
     Promise.all([M ? M.today(ctx).catch(() => null) : null, X && X.dueApps ? X.dueApps(ctx).catch(() => []) : []]).then(([m, apps]) => {
       const box = $('#hm-due'); if (!box) return;

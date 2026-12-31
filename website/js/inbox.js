@@ -13,12 +13,14 @@
 
   // What a notification says and where it leads. Community's own page uses this too.
   const SAYS = { like: ['heart', 'liked your post'], comment: ['comment', 'commented on your post'], reply: ['comment', 'replied to you'], follow: ['users', 'followed you'],
-    mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'], deadline: ['clock', ''], interest: ['users', ''], watch: ['bell', 'replied on a post you follow'] };
+    mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'], deadline: ['clock', ''], interest: ['users', ''], watch: ['bell', 'replied on a post you follow'],
+    pair: ['users', ''], hall: ['clock', ''], meet: ['place', ''], tea: ['cup', ''], part: ['list', ''] };
+  const OWN = { deadline: 'careers/conferences', interest: 'careers/research', pair: 'community/partners', hall: 'community/hall', meet: 'community/meet', tea: 'community/tea', part: 'community/fractions' };   // the note is a whole sentence, and this is the page it leads to
   function describe(n) {
     const [icon, verb] = SAYS[n.kind] || ['bell', n.kind], a = n.actor || { display_name: 'Someone', username: '' };
-    const own = n.kind === 'deadline' || n.kind === 'interest';   // written by ROAR, not by a member
+    const own = n.kind in OWN;
     return { icon, verb, own, name: a.display_name, avatar: n.actor && n.actor.avatar_path, note: n.note || '',
-      href: n.kind === 'deadline' ? '#careers/conferences' : n.kind === 'interest' ? '#careers/research' : n.kind === 'follow' ? '#community/u/' + encodeURIComponent(a.username) : '#community/p/' + (n.post_id || ''),
+      href: own ? '#' + (n.link || OWN[n.kind]) : n.kind === 'follow' ? '#community/u/' + encodeURIComponent(a.username) : '#community/p/' + (n.post_id || ''),
       snip: n.comment ? n.comment.body : n.post ? (n.post.title || n.post.body) : '' };
   }
 

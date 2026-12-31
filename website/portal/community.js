@@ -97,6 +97,9 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
     filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.18V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.18l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    cup: '<path d="M5 8h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M17 9.5h1.5a2.500 2.500 0 0 1 0 5H17M9 2.500v2.500M13 2.500v2.500"/>',
+    place: '<path d="M12 21.500s-7-6-7-11.500a7 7 0 0 1 14 0c0 5.500-7 11.500-7 11.500z"/><circle cx="12" cy="10" r="2.500"/>',
+    dose: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.300"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   };
   const ic = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -129,6 +132,12 @@
     }
     return (out + esc(s.slice(i))).replace(/\n/g, '<br>');
   }
+  // A post that belongs to a case in fractions, a "How do you treat?" question or a meet-up opens that page here, not in a new tab
+  const ownPage = u => {
+    const m = /\/portal\/#(community\/(fractions|treat|meet)(?:\/[A-Za-z0-9-]+)?)$/.exec(u || ''); if (!m) return '';
+    const [icon, title, text] = { fractions: ['list', 'Take part in this case', 'One part opens a day'], treat: ['dose', 'Give your dose and fractions', 'Then see how others treat'], meet: ['place', 'See who is going', 'Meet-ups'] }[m[2]];
+    return `<a class="cx-linkcard own" href="#${esc(m[1])}">${ic(icon)}<span><b>${title}</b><small>${text}</small></span></a>`;
+  };
   const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
   const initials = n => String(n || '?').replace(/^dr\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
   const slug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/^dr\.?\s+/, '').replace(/[^a-z0-9._]+/g, '.').replace(/^[._]+|[._]+$/g, '').replace(/\.{2,}/g, '.').slice(0, 30);
@@ -268,6 +277,7 @@
         try { for (const b of blobs) paths.push(await upload(b)); } catch (e) { removeFiles(paths).catch(() => { }); throw e; }
         return unwrap(await sb.from('posts').insert({ ...f, image_paths: paths }).select('id').single());
       },
+      putPicture: b => upload(b, 'case-'),
       async updatePost(id, patch) { unwrap(await sb.from('posts').update(patch).eq('id', id)); },
       async deletePost(p) { unwrap(await sb.from('posts').delete().eq('id', p.id)); removeFiles(p.image_paths || []).catch(() => { }); },
       async setHidden(table, id, hidden, reason) { unwrap(await sb.from(table).update(table === 'posts' ? { hidden, hidden_reason: hidden ? (reason || null) : null } : { hidden }).eq('id', id)); },
@@ -493,6 +503,7 @@
       },
       async count(o) { return (await this.posts({ ...o, limit: 1e6 })).length; },
       async saved() { const ids = S().bookmarks.filter(b => b.user_id === myId).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(b => b.post_id); return ids.length ? this.posts({ ids, limit: 60 }) : []; },
+      putPicture: blobToDataUrl,
       async createPost(f, blobs) {
         const paths = []; for (const b of blobs) paths.push(await blobToDataUrl(b));
         const p = { id: ctx.uid(), author_id: myId, created_at: now(), edited_at: null, hidden: false, hidden_reason: null, title: null, link_url: null, topic: 'general', poll: null, quote_of: null, pinned: false, accepted_comment_id: null,
@@ -829,6 +840,9 @@
         ${nav('notifications', '#community/notifications', 'Notifications', 'bell')}
         ${nav('messages', '#community/messages', 'Messages', 'send')}
         ${nav('saved', '#community/saved', 'Saved', 'bookmark')}
+        ${nav('partners', '#community/partners', 'Study together', 'clock')}
+        ${nav('treat', '#community/treat', 'How we treat', 'dose')}
+        ${nav('meet', '#community/meet', 'Meet-ups', 'place')}
         ${nav('groups', '#community/groups', 'Groups', 'users')}
         ${nav('ama', '#community/ama', 'Ask an expert', 'comment')}
         ${nav('directory', '#community/directory', 'Directory', 'search')}
@@ -1029,12 +1043,14 @@
       <div class="cx-stories" id="cx-stories" aria-label="Stories"></div>
       <div class="cx-quick" data-act="compose">${avatar(me, 'md', false)}<span class="cx-qtext">Ask a question or share a case</span>
         <i>${ic('image')}${ic('poll')}</i></div>
+      <div class="cx-now" id="cx-now" hidden></div>
       ${!me.avatar_path && !pref('nophoto', '') ? `<div class="cx-nudge" id="cx-nudge">${avatar(me, 'md', false)}<span><b>Add a profile photo</b><small>Colleagues recognise you faster.${cache.badges[myId] && cache.badges[myId].founder ? ' As a founder, it also appears on the About page.' : ''}</small></span><a class="btn btn-primary small" href="#community/edit">Add photo</a><button type="button" class="cx-icon-btn" id="cx-nudge-x" aria-label="Not now">${ic('x')}</button></div>` : ''}
       <div class="cx-show" role="group" aria-label="Show">${SHOW.map(([k, l]) => `<button type="button" class="chip${state.show === k ? ' on' : ''}" data-show="${k}" aria-pressed="${state.show === k}">${l}</button>`).join('')}</div>
       <div id="cx-feed" class="cx-feed"></div><div id="cx-more"></div>`);
     const nx = $('#cx-nudge-x'); if (nx) nx.addEventListener('click', () => { setPref('nophoto', '1'); $('#cx-nudge').remove(); });
     drawStories();
     hydrate(c);   // your own photo in the "Ask a question" row
+    if (window.ROAR_TOGETHER) window.ROAR_TOGETHER.nowInto($('#cx-now'), ctx, 3);   // who is studying, whose case is open, who is going (together.js)
     const ABOUT = { all: 'Every post', question: 'Posts asking something', open: 'Questions with no accepted answer yet', case: 'Case discussions' };
     $('#cx-filter').addEventListener('click', () => sheet('Show', SHOW.map(([k, l]) => ({ label: l, sub: ABOUT[k], on: state.show === k, run: () => { state.show = k; homeView(); } }))));
     c.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => { state.show = b.dataset.show; homeView(); }));
@@ -1195,7 +1211,7 @@
       ${p.contours && imgs.length === 2 ? contourView(imgs) : imgs.length ? carousel(imgs) : ''}
       ${p.poll ? pollHtml(p) : ''}
       ${p.quoted ? quoteCard(p.quoted) : ''}
-      ${window.ROAR_RICH.player(p.link_url, p.title) || (safeUrl(p.link_url) ? `<a class="cx-linkcard" href="${safeUrl(p.link_url)}" target="_blank" rel="noopener nofollow ugc">${ic('link')}<span><b>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])}</b><small>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90))}</small></span></a>` : '')}
+      ${ownPage(p.link_url) || window.ROAR_RICH.player(p.link_url, p.title) || (safeUrl(p.link_url) ? `<a class="cx-linkcard" href="${safeUrl(p.link_url)}" target="_blank" rel="noopener nofollow ugc">${ic('link')}<span><b>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0])}</b><small>${esc(p.link_url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90))}</small></span></a>` : '')}
       <footer class="cx-acts">
         <button type="button" class="cx-act like${p.liked ? ' on' : ''}" data-act="like" aria-pressed="${!!p.liked}" aria-label="Like">${ic('heart', p.liked ? 'fill' : '')}<span>${p.nlikes ? num(p.nlikes) : ''}</span></button>
         <a class="cx-act" href="#community/p/${esc(p.id)}" aria-label="${p.kind === 'question' ? 'Answers' : 'Comments'}">${ic('comment')}<span>${p.ncomments ? num(p.ncomments) : ''}</span></a>
@@ -1742,7 +1758,7 @@
       wireFollow(box); box.querySelectorAll('.cx-post').forEach(wireMedia); hydrate(box);
       return;
     }
-    box.innerHTML = `<nav class="cx-doors" aria-label="Community pages">${[['groups', 'Groups', 'users'], ['ama', 'Ask an expert', 'comment'], ['directory', 'Directory', 'user']].map(([k, l, i]) => `<a href="#community/${k}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
+    box.innerHTML = `<nav class="cx-doors" aria-label="Community pages">${[['partners', 'Study partners', 'users'], ['hall', 'Study hall', 'clock'], ['treat', 'How we treat', 'dose'], ['fractions', 'Case in fractions', 'list'], ['meet', 'Meet-ups', 'place'], ['tea', 'Tea break', 'cup'], ['groups', 'Groups', 'hash'], ['ama', 'Ask an expert', 'comment'], ['directory', 'Directory', 'user']].map(([k, l, i]) => `<a href="#community/${k}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
       <section class="cx-sec"><h2>Topics</h2><div class="cx-topics">${TOPICS.map(t => `<a class="cx-topic-card" href="#community/t/${t[0]}" style="--h:${t[2]}"><b>${esc(t[1])}</b><small>${esc(t[3])}</small></a>`).join('')}</div></section>
       <section class="cx-sec" id="cx-etrend"></section><section class="cx-sec" id="cx-etop"></section><section class="cx-sec" id="cx-epics"></section><section class="cx-sec" id="cx-epeople"></section>`;
     if (D.topContributors) D.topContributors().then(top => { const el = $('#cx-etop'); if (el && top.length) el.innerHTML = `<h2>Top contributors this month</h2><p class="muted x-small" style="margin:-4px 0 8px">Points for likes, upvoted answers, reposts and accepted answers.</p>${top.map((u, i) => `<a class="cx-toprow" href="#community/u/${esc(u.username)}"><span class="cx-rank">${i + 1}</span>${avatar(u, 'sm')}<span><b>${esc(u.display_name)}</b> <small class="muted">@${esc(u.username)}</small></span><b class="cx-pts">${num(u.points)}</b></a>`).join('')}`; hydrate(el); }).catch(() => { });
@@ -2362,5 +2378,11 @@
     D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
     try { const p = await D.profile(username); if (!p) throw new Error('This member has no Community profile yet.'); await messageUser(p); } catch (e) { ctx.fail(e); }
   }
-  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar, message };
+  // What the pages in together.js need from here: your profile, signed photo links, pictures and a new post
+  async function kit(c) {
+    ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
+    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    return { profile: () => D.myProfile(), photos: paths => D.urls(paths), pickFiles, shrink, upload: b => D.putPicture(b), createPost: f => D.createPost(f, []) };
+  }
+  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar, message, kit };
 })();

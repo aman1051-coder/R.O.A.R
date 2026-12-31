@@ -471,6 +471,21 @@ ROAR opens registration in two stages:
 - **Approvals:** any member of the Founders' Council can approve or refuse in the console → Members. A refusal needs reasons.
 - **Switches (console → Members, admins only):** "Open/Close Founding Member registration" (`founding_open`) and "Open/Close general membership" (`membership_open`). `registration_mode()` reports `founding`, `open` or `closed`, and `founding_places_left()` the places left; the Membership and home pages show both live (`js/founding.js`).
 
+## Community: studying, meeting and comparing practice (schema PART 39)
+
+Six pages under Community, in `website/portal/together.js` and `together.css`. Nothing needs setting up; the scheduled jobs are created by the schema.
+
+- **Study partners** (`#community/partners`): a member puts up a card (exam, date, up to 6 subjects, usual times). Others are sorted by how well they match. Up to 3 partners. Partners see each other's questions answered, notes read and study-hall minutes for the week, against a target they share.
+- **Study hall** (`#community/hall`): sit down for 25 or 50 minutes with a topic; everyone sees who is there. A sitting can be planned; those who join get a reminder about ten minutes before.
+- **Meet-ups** (`#community/meet`): the conferences on the Careers page and ROAR's in-person events appear by themselves. Members say they are going and whether they want to share a room, travel, have dinner or practise a talk. Two people looking for a room are told about each other only when their "anyone, women only, men only" choices fit. Meet-ups can also be arranged in any city.
+- **Tea break** (`#community/tea`): members who join are paired every Monday at 8 am, with someone new where possible. An odd one out joins a pair.
+- **How do you treat?** (`#community/treat`): a described patient; members give dose and fractions and then see everyone's answers. Names show only if the member ticks the box. ROAR's six starter questions are in the schema (`treat_questions`, with a `slug`); any founder can remove one on its page and it does not come back.
+- **Case in fractions** (`#community/fractions`): a member's case in 2 to 6 parts. Part 1 opens at once, the next each morning at 8. What was done, and later parts, are not sent to the browser before the member has answered.
+
+A new case or question also makes a post in the feed (the author can untick this). Removing it removes the post. Founders can remove any case, question, meet-up or study card. Blocked members never see each other on these pages.
+
+Scheduled jobs: `roar-tea` (Mondays 08:00 IST), `roar-parts` (daily 08:02 IST), `roar-hall` (every 5 minutes, only for planned sittings). After changing notification kinds, redeploy the `send-push` function with Verify JWT off.
+
 ## Community notifications (schema PART 26)
 
 **On the site:** the Community tab in My ROAR shows a count of new notifications and unread chats, the browser tab title shows it too, e.g. "(3) My ROAR", and a short pop-up appears when something new arrives while the page is open.

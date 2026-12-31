@@ -5594,3 +5594,773 @@ begin
   return null;
 end $$;
 revoke execute on function public.community_on_comment() from public, anon, authenticated;
+
+
+-- =====================================================================================================
+-- PART 39: Study partners, study hall, meet-ups, tea breaks, cases in fractions, "How do you treat?" (2026-12-31)
+--   * Study partners: a member puts up a card (exam, date, subjects, times). A partner is asked and accepts. Partners see
+--     each other's questions answered, notes read and study-hall minutes by day, and nothing else.
+--   * Study hall: timed sessions of 25 or 50 minutes, with who is there now and what they are reading.
+--   * Meet-ups: who is going to a conference or event, what they are looking for, and small meetings members arrange.
+--   * Tea break: two members who joined in are paired each Monday, or as soon as there is somebody to pair them with.
+--   * Case in fractions: a member's case that opens one part a day. The answers of others show only after your own.
+--   * How do you treat?: the dose and fractions members use for a described patient. Names show only if the member says so.
+-- Everything is for approved members and founders who have a Community profile. Blocked people never see each other here.
+-- Safe to run again.
+-- =====================================================================================================
+
+alter table public.notifications add column if not exists link text;
+alter table public.notifications drop constraint if exists notifications_link_check;
+alter table public.notifications add constraint notifications_link_check check (link is null or link ~ '^[a-z]+(/[A-Za-z0-9-]+){0,3}$');
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('like', 'comment', 'reply', 'follow', 'mention', 'quote', 'accepted', 'repost', 'deadline', 'interest', 'watch', 'pair', 'hall', 'meet', 'tea', 'part'));
+
+-- ---------------------------------------------------------------- helpers (not callable from the website)
+create or replace function public.tg_me() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.can_learn() then raise exception 'Only ROAR members can use this.'; end if;
+  if not exists (select 1 from public.profiles where id = auth.uid()) then raise exception 'Set up your Community profile first.'; end if;
+  return auth.uid();
+end $$;
+
+create or replace function public.tg_learner(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members where user_id = p_user and status = 'approved')
+      or exists (select 1 from auth.users u join public.founders f on f.email = lower(u.email) where u.id = p_user)
+$$;
+
+create or replace function public.tg_face(p_user uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', id, 'username', username, 'display_name', display_name, 'avatar_path', avatar_path, 'stage', stage, 'institution', institution)
+  from public.profiles where id = p_user
+$$;
+
+create or replace function public.tg_name(p_user uuid) returns text
+language sql stable security definer set search_path = public as $$ select coalesce((select display_name from public.profiles where id = p_user), 'A member') $$;
+
+create or replace function public.tg_tell(p_user uuid, p_actor uuid, p_kind text, p_note text, p_link text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_user is null or p_user is not distinct from p_actor or not exists (select 1 from public.profiles where id = p_user) then return; end if;
+  if p_actor is not null and (public.blocks_between(p_user, p_actor)
+      or exists (select 1 from public.user_mutes where muter_id = p_user and muted_id = p_actor)) then return; end if;
+  insert into public.notifications (user_id, actor_id, kind, note, link) values (p_user, p_actor, p_kind, left(p_note, 300), p_link);
+end $$;
+
+create or replace function public.tg_monday() returns date
+language sql stable set search_path = public as $$ select date_trunc('week', now() at time zone 'Asia/Kolkata')::date $$;
+
+revoke all on function public.tg_me(), public.tg_learner(uuid), public.tg_face(uuid), public.tg_name(uuid),
+  public.tg_tell(uuid, uuid, text, text, text), public.tg_monday() from public, anon, authenticated;
+
+-- ================================================================ Study partners
+create table if not exists public.study_cards (
+  user_id    uuid primary key default auth.uid() references public.profiles(id) on delete cascade,
+  exam       text not null check (char_length(exam) between 2 and 80),
+  exam_on    date,
+  subjects   text[] not null default '{}' check (cardinality(subjects) <= 6 and char_length(array_to_string(subjects, ',')) <= 300),
+  times      text[] not null default '{}' check (times <@ array['early', 'day', 'evening', 'night', 'weekend']),
+  note       text check (char_length(note) <= 300),
+  looking    boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+alter table public.study_cards enable row level security;
+revoke all on public.study_cards from anon, authenticated;
+grant select, insert, update, delete on public.study_cards to authenticated;
+drop policy if exists study_cards_read on public.study_cards;
+drop policy if exists study_cards_add on public.study_cards;
+drop policy if exists study_cards_edit on public.study_cards;
+drop policy if exists study_cards_drop on public.study_cards;
+create policy study_cards_read on public.study_cards for select to authenticated
+  using (user_id = (select auth.uid()) or (looking and public.can_learn() and not public.blocked_with(user_id)));
+create policy study_cards_add on public.study_cards for insert to authenticated with check (user_id = (select auth.uid()) and public.can_learn());
+create policy study_cards_edit on public.study_cards for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and public.can_learn());
+create policy study_cards_drop on public.study_cards for delete to authenticated using (user_id = (select auth.uid()) or public.is_founder());
+
+create table if not exists public.study_pairs (
+  id         uuid primary key default gen_random_uuid(),
+  asker      uuid not null references public.profiles(id) on delete cascade,
+  asked      uuid not null references public.profiles(id) on delete cascade,
+  status     text not null default 'asked' check (status in ('asked', 'paired', 'declined', 'ended')),
+  note       text check (char_length(note) <= 300),
+  target     int not null default 100 check (target between 10 and 2000),   -- questions a week, both together
+  created_at timestamptz not null default now(),
+  paired_at  timestamptz,
+  ended_at   timestamptz,
+  check (asker <> asked)
+);
+create unique index if not exists study_pairs_one on public.study_pairs (least(asker, asked), greatest(asker, asked)) where status in ('asked', 'paired');
+create index if not exists study_pairs_asker on public.study_pairs (asker);
+create index if not exists study_pairs_asked on public.study_pairs (asked);
+alter table public.study_pairs enable row level security;
+revoke all on public.study_pairs from anon, authenticated;
+
+-- ================================================================ Study hall
+create table if not exists public.hall_sessions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  topic      text not null check (char_length(topic) between 2 and 80),
+  minutes    int not null check (minutes in (25, 50)),
+  started_at timestamptz not null default now(),
+  ends_at    timestamptz not null
+);
+create index if not exists hall_sessions_ends on public.hall_sessions (ends_at desc);
+create index if not exists hall_sessions_user on public.hall_sessions (user_id, started_at desc);
+alter table public.hall_sessions enable row level security;
+revoke all on public.hall_sessions from anon, authenticated;
+
+create or replace function public.tg_minutes(p_user uuid, p_from timestamptz) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce(round(sum(extract(epoch from least(ends_at, now()) - started_at) / 60)), 0)::int
+  from public.hall_sessions where user_id = p_user and started_at >= p_from
+$$;
+revoke all on function public.tg_minutes(uuid, timestamptz) from public, anon, authenticated;
+
+create or replace function public.pair_ask(p_user uuid, p_note text default null) returns text
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); r public.study_pairs;
+begin
+  if p_user = me then raise exception 'Choose somebody else.'; end if;
+  if public.blocks_between(me, p_user) or not exists (select 1 from public.study_cards where user_id = p_user and looking) then
+    raise exception 'This member isn''t looking for a study partner now.'; end if;
+  select * into r from public.study_pairs where least(asker, asked) = least(me, p_user) and greatest(asker, asked) = greatest(me, p_user) and status in ('asked', 'paired');
+  if r.id is not null then
+    if r.status = 'asked' and r.asked = me then return public.pair_answer(r.id, true); end if;   -- they had asked you already
+    return r.status;
+  end if;
+  if exists (select 1 from public.study_pairs where asker = me and asked = p_user and status = 'declined' and created_at > now() - interval '30 days') then
+    raise exception 'You asked this member recently. You can ask again after 30 days.'; end if;
+  if (select count(*) from public.study_pairs where asker = me and status = 'asked') >= 5 then raise exception 'You already have 5 requests waiting. Withdraw one first.'; end if;
+  if (select count(*) from public.study_pairs where me in (asker, asked) and status = 'paired') >= 3 then raise exception 'You can have up to 3 study partners.'; end if;
+  insert into public.study_pairs (asker, asked, note) values (me, p_user, nullif(trim(p_note), ''));
+  perform public.tg_tell(p_user, me, 'pair', public.tg_name(me) || ' would like to be your study partner.', 'community/partners');
+  return 'asked';
+end $$;
+
+create or replace function public.pair_answer(p_id uuid, p_yes boolean) returns text
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); r public.study_pairs;
+begin
+  select * into r from public.study_pairs where id = p_id and asked = me and status = 'asked' for update;
+  if r.id is null then raise exception 'This request is no longer open.'; end if;
+  if not p_yes then update public.study_pairs set status = 'declined', ended_at = now() where id = p_id; return 'declined'; end if;
+  if (select count(*) from public.study_pairs where me in (asker, asked) and status = 'paired') >= 3 then raise exception 'You can have up to 3 study partners.'; end if;
+  if (select count(*) from public.study_pairs where r.asker in (asker, asked) and status = 'paired') >= 3 then raise exception 'This member already has 3 study partners.'; end if;
+  update public.study_pairs set status = 'paired', paired_at = now() where id = p_id;
+  perform public.tg_tell(r.asker, me, 'pair', public.tg_name(me) || ' said yes. You are study partners now.', 'community/partners');
+  return 'paired';
+end $$;
+
+-- Withdraw a request, or stop being partners
+create or replace function public.pair_end(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); r public.study_pairs;
+begin
+  select * into r from public.study_pairs where id = p_id and (asker = me or (asked = me and status = 'paired')) and status in ('asked', 'paired') for update;
+  if r.id is null then return; end if;
+  if r.status = 'asked' then
+    delete from public.study_pairs where id = p_id;
+    delete from public.notifications where user_id = r.asked and actor_id = me and kind = 'pair' and not read;
+    return;
+  end if;
+  update public.study_pairs set status = 'ended', ended_at = now() where id = p_id;
+  perform public.tg_tell(case when r.asker = me then r.asked else r.asker end, me, 'pair', public.tg_name(me) || ' has ended your study partnership.', 'community/partners');
+end $$;
+
+create or replace function public.pair_target(p_id uuid, p_target int) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  if p_target is null or p_target not between 10 and 2000 then raise exception 'Choose between 10 and 2,000 questions a week.'; end if;
+  update public.study_pairs set target = p_target where id = p_id and status = 'paired' and me in (asker, asked);
+end $$;
+
+-- My partners and requests. The study figures come back only for people who are partners now.
+create or replace function public.pair_home() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); mon date := public.tg_monday(); today date := (now() at time zone 'Asia/Kolkata')::date; res jsonb := '[]'; r record; o uuid; one jsonb; run int; w date; got int;
+begin
+  for r in select * from public.study_pairs where me in (asker, asked) and status in ('asked', 'paired') order by status desc, created_at loop
+    o := case when r.asker = me then r.asked else r.asker end;
+    if public.blocks_between(me, o) then continue; end if;
+    one := jsonb_build_object('id', r.id, 'status', r.status, 'out', r.asker = me, 'note', r.note, 'since', r.paired_at, 'at', r.created_at, 'who', public.tg_face(o),
+      'card', (select jsonb_build_object('exam', exam, 'exam_on', exam_on, 'subjects', subjects, 'times', times) from public.study_cards where user_id = o));
+    if r.status = 'paired' then
+      run := 0; w := mon - 7;
+      while w >= date_trunc('week', r.paired_at at time zone 'Asia/Kolkata')::date and run < 52 loop
+        select coalesce(sum(answers), 0) into got from public.academy_activity where user_id in (me, o) and day >= w and day < w + 7;
+        exit when got < r.target;
+        run := run + 1; w := w - 7;
+      end loop;
+      one := one || jsonb_build_object('target', r.target, 'weeks', run,
+        'days', (select jsonb_agg(jsonb_build_object('d', d::date,
+            'me', coalesce((select answers from public.academy_activity where user_id = me and day = d::date), 0),
+            'them', coalesce((select answers from public.academy_activity where user_id = o and day = d::date), 0)) order by d)
+          from generate_series(mon, mon + 6, interval '1 day') d),
+        'mine', (select jsonb_build_object('answers', coalesce(sum(answers), 0), 'notes', coalesce(sum(notes), 0), 'minutes', public.tg_minutes(me, mon::timestamp at time zone 'Asia/Kolkata')) from public.academy_activity where user_id = me and day between mon and today),
+        'theirs', (select jsonb_build_object('answers', coalesce(sum(answers), 0), 'notes', coalesce(sum(notes), 0), 'minutes', public.tg_minutes(o, mon::timestamp at time zone 'Asia/Kolkata')) from public.academy_activity where user_id = o and day between mon and today));
+    end if;
+    res := res || one;
+  end loop;
+  return res;
+end $$;
+
+-- Sit down in the study hall. A new session takes the place of one still running.
+create or replace function public.hall_sit(p_topic text, p_minutes int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); r public.hall_sessions;
+begin
+  if coalesce(p_minutes, 0) not in (25, 50) then raise exception 'Choose 25 or 50 minutes.'; end if;
+  if char_length(trim(coalesce(p_topic, ''))) < 2 then raise exception 'Say what you are studying.'; end if;
+  update public.hall_sessions set ends_at = now() where user_id = me and ends_at > now();
+  insert into public.hall_sessions (user_id, topic, minutes, ends_at) values (me, left(trim(p_topic), 80), p_minutes, now() + make_interval(mins => p_minutes)) returning * into r;
+  return jsonb_build_object('id', r.id, 'topic', r.topic, 'minutes', r.minutes, 'started_at', r.started_at, 'ends_at', r.ends_at, 'now', now());
+end $$;
+
+create or replace function public.hall_leave() returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  delete from public.hall_sessions where user_id = me and ends_at > now() and started_at > now() - interval '2 minutes';   -- sat down by mistake
+  update public.hall_sessions set ends_at = now() where user_id = me and ends_at > now();
+end $$;
+
+create or replace function public.hall_view() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); day0 timestamptz := date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata';
+begin
+  return jsonb_build_object('now', now(),
+    'here', coalesce((select jsonb_agg(public.tg_face(h.user_id) || jsonb_build_object('topic', h.topic, 'started_at', h.started_at, 'ends_at', h.ends_at, 'me', h.user_id = me) order by h.started_at)
+       from public.hall_sessions h where h.ends_at > now() and not public.blocks_between(me, h.user_id)), '[]'),
+    'today', (select jsonb_build_object('people', count(distinct user_id), 'minutes', coalesce(round(sum(extract(epoch from least(ends_at, now()) - started_at) / 60)), 0)) from public.hall_sessions where started_at >= day0),
+    'mine', jsonb_build_object('today', public.tg_minutes(me, day0), 'week', public.tg_minutes(me, public.tg_monday()::timestamp at time zone 'Asia/Kolkata')));
+end $$;
+
+-- ================================================================ Meet-ups
+create table if not exists public.meet_going (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  conference_id uuid references public.conferences(id) on delete cascade,
+  event_id      uuid references public.events(id) on delete cascade,
+  from_city     text check (char_length(from_city) <= 80),
+  looking       text[] not null default '{}' check (looking <@ array['room', 'travel', 'dinner', 'practice']),
+  room_with     text not null default 'anyone' check (room_with in ('anyone', 'women', 'men')),
+  note          text check (char_length(note) <= 300),
+  created_at    timestamptz not null default now(),
+  check (num_nonnulls(conference_id, event_id) = 1)
+);
+create unique index if not exists meet_going_conf on public.meet_going (user_id, conference_id) where conference_id is not null;
+create unique index if not exists meet_going_event on public.meet_going (user_id, event_id) where event_id is not null;
+create index if not exists meet_going_c on public.meet_going (conference_id);
+create index if not exists meet_going_e on public.meet_going (event_id);
+alter table public.meet_going enable row level security;
+revoke all on public.meet_going from anon, authenticated;
+grant select, insert, update, delete on public.meet_going to authenticated;
+drop policy if exists meet_going_read on public.meet_going;
+drop policy if exists meet_going_add on public.meet_going;
+drop policy if exists meet_going_edit on public.meet_going;
+drop policy if exists meet_going_drop on public.meet_going;
+create policy meet_going_read on public.meet_going for select to authenticated using (user_id = (select auth.uid()) or (public.can_learn() and not public.blocked_with(user_id)));
+create policy meet_going_add on public.meet_going for insert to authenticated with check (user_id = (select auth.uid()) and public.can_learn());
+create policy meet_going_edit on public.meet_going for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and public.can_learn());
+create policy meet_going_drop on public.meet_going for delete to authenticated using (user_id = (select auth.uid()) or public.is_founder());
+
+-- Two people who both want to share a room at the same meeting hear about each other once
+create or replace function public.meet_going_after() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; what text;
+begin
+  if not ('room' = any (new.looking)) or (tg_op = 'UPDATE' and 'room' = any (old.looking) and old.room_with = new.room_with) then return null; end if;
+  what := coalesce((select name from public.conferences where id = new.conference_id), (select title from public.events where id = new.event_id));
+  for r in select g.user_id from public.meet_going g where g.user_id <> new.user_id and 'room' = any (g.looking)
+             and g.conference_id is not distinct from new.conference_id and g.event_id is not distinct from new.event_id
+             and (g.room_with = new.room_with or 'anyone' in (g.room_with, new.room_with)) loop
+    perform public.tg_tell(r.user_id, new.user_id, 'meet', public.tg_name(new.user_id) || ' would also like to share a room: ' || left(what, 120) || '.',
+      'community/meet/' || coalesce('c-' || new.conference_id, 'e-' || new.event_id));
+  end loop;
+  return null;
+end $$;
+drop trigger if exists meet_going_tell on public.meet_going;
+create trigger meet_going_tell after insert or update on public.meet_going for each row execute function public.meet_going_after();
+
+-- A meeting members arrange among themselves ('meet'), or a planned sitting in the study hall ('study')
+create table if not exists public.meetups (
+  id            uuid primary key default gen_random_uuid(),
+  kind          text not null default 'meet' check (kind in ('meet', 'study')),
+  conference_id uuid references public.conferences(id) on delete cascade,
+  event_id      uuid references public.events(id) on delete cascade,
+  host_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  title         text not null check (char_length(title) between 3 and 120),
+  starts_at     timestamptz not null,
+  place         text check (char_length(place) <= 160),
+  city          text check (char_length(city) <= 80),
+  places        int check (places between 2 and 200),
+  note          text check (char_length(note) <= 500),
+  cancelled     boolean not null default false,
+  reminded      boolean not null default false,
+  created_at    timestamptz not null default now(),
+  check (num_nonnulls(conference_id, event_id) <= 1)
+);
+create index if not exists meetups_when on public.meetups (starts_at);
+create table if not exists public.meetup_people (
+  meetup_id  uuid not null references public.meetups(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (meetup_id, user_id)
+);
+create index if not exists meetup_people_user on public.meetup_people (user_id);
+alter table public.meetups enable row level security;
+alter table public.meetup_people enable row level security;
+revoke all on public.meetups, public.meetup_people from anon, authenticated;
+grant select on public.meetups, public.meetup_people to authenticated;
+drop policy if exists meetups_read on public.meetups;
+drop policy if exists meetup_people_read on public.meetup_people;
+create policy meetups_read on public.meetups for select to authenticated using (host_id = (select auth.uid()) or (public.can_learn() and not public.blocked_with(host_id)));
+create policy meetup_people_read on public.meetup_people for select to authenticated using (user_id = (select auth.uid()) or (public.can_learn() and not public.blocked_with(user_id)));
+
+create or replace function public.meetup_add(p_kind text, p_title text, p_starts timestamptz, p_place text, p_city text, p_places int, p_note text, p_conference uuid, p_event uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); mid uuid; r record; what text;
+begin
+  if p_starts is null or p_starts < now() + interval '5 minutes' then raise exception 'Choose a time in the future.'; end if;
+  if p_starts > now() + interval '2 years' then raise exception 'Choose a date within two years.'; end if;
+  if (select count(*) from public.meetups where host_id = me and not cancelled and starts_at > now()) >= 10 then raise exception 'You already have 10 meet-ups coming up.'; end if;
+  insert into public.meetups (kind, title, starts_at, place, city, places, note, conference_id, event_id, host_id)
+    values (coalesce(p_kind, 'meet'), trim(p_title), p_starts, nullif(trim(p_place), ''), nullif(trim(p_city), ''), p_places, nullif(trim(p_note), ''), p_conference, p_event, me) returning id into mid;
+  insert into public.meetup_people (meetup_id, user_id) values (mid, me);
+  if coalesce(p_conference, p_event) is not null then   -- tell the others who are going
+    what := coalesce((select name from public.conferences where id = p_conference), (select title from public.events where id = p_event));
+    for r in select user_id from public.meet_going where conference_id is not distinct from p_conference and event_id is not distinct from p_event and user_id <> me loop
+      perform public.tg_tell(r.user_id, me, 'meet', public.tg_name(me) || ' is arranging "' || left(trim(p_title), 90) || '" at ' || left(what, 90) || '.', 'community/meet/' || coalesce('c-' || p_conference, 'e-' || p_event));
+    end loop;
+  end if;
+  return mid;
+end $$;
+
+create or replace function public.meetup_join(p_id uuid, p_on boolean) returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); m public.meetups; n int;
+begin
+  select * into m from public.meetups where id = p_id for update;
+  if m.id is null or m.cancelled or public.blocks_between(me, m.host_id) then raise exception 'This meet-up is no longer on.'; end if;
+  if m.host_id = me then raise exception 'You are hosting this one. Cancel it if you can''t make it.'; end if;
+  if p_on then
+    if m.starts_at < now() - interval '3 hours' then raise exception 'This meet-up is over.'; end if;
+    select count(*) into n from public.meetup_people where meetup_id = p_id;
+    if m.places is not null and n >= m.places and not exists (select 1 from public.meetup_people where meetup_id = p_id and user_id = me) then raise exception 'This meet-up is full.'; end if;
+    insert into public.meetup_people (meetup_id, user_id) values (p_id, me) on conflict do nothing;
+    if found then
+      perform public.tg_tell(m.host_id, me, case when m.kind = 'study' then 'hall' else 'meet' end, public.tg_name(me) || case when m.kind = 'study' then ' will study with you: "' else ' is coming to "' end || left(m.title, 100) || '".',
+        case when m.kind = 'study' then 'community/hall' when m.conference_id is not null then 'community/meet/c-' || m.conference_id when m.event_id is not null then 'community/meet/e-' || m.event_id else 'community/meet' end);
+    end if;
+  else
+    delete from public.meetup_people where meetup_id = p_id and user_id = me;
+  end if;
+  select count(*) into n from public.meetup_people where meetup_id = p_id;
+  return n;
+end $$;
+
+-- The host or a founder calls it off; everyone who joined is told
+create or replace function public.meetup_cancel(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); m public.meetups; r record;
+begin
+  update public.meetups set cancelled = true where id = p_id and not cancelled and (host_id = me or public.is_founder()) returning * into m;
+  if m.id is null then return; end if;
+  if m.starts_at < now() then return; end if;
+  for r in select user_id from public.meetup_people where meetup_id = p_id and user_id <> me loop
+    perform public.tg_tell(r.user_id, m.host_id, case when m.kind = 'study' then 'hall' else 'meet' end, '"' || left(m.title, 100) || '" on ' || to_char(m.starts_at at time zone 'Asia/Kolkata', 'FMDD Mon') || ' is cancelled.',
+      case when m.kind = 'study' then 'community/hall' else 'community/meet' end);
+  end loop;
+end $$;
+
+-- Planned sittings: a note to everyone who joined, about ten minutes before
+create or replace function public.hall_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare m record; r record; n int := 0;
+begin
+  for m in update public.meetups set reminded = true where kind = 'study' and not cancelled and not reminded and starts_at between now() - interval '5 minutes' and now() + interval '10 minutes' returning * loop
+    for r in select user_id from public.meetup_people where meetup_id = m.id loop
+      perform public.tg_tell(r.user_id, null, 'hall', 'Study hall at ' || to_char(m.starts_at at time zone 'Asia/Kolkata', 'FMHH12:MI am') || ': ' || left(m.title, 120) || '.', 'community/hall');
+      n := n + 1;
+    end loop;
+  end loop;
+  return n;
+end $$;
+
+-- ================================================================ Tea break
+create table if not exists public.tea_people (
+  user_id   uuid primary key references public.profiles(id) on delete cascade,
+  active    boolean not null default true,
+  joined_at timestamptz not null default now()
+);
+create table if not exists public.tea_pairs (
+  id         uuid primary key default gen_random_uuid(),
+  week       date not null,
+  members    uuid[] not null check (cardinality(members) between 2 and 3),
+  met        boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists tea_pairs_week on public.tea_pairs (week);
+create index if not exists tea_pairs_who on public.tea_pairs using gin (members);
+alter table public.tea_people enable row level security;
+alter table public.tea_pairs enable row level security;
+revoke all on public.tea_people, public.tea_pairs from anon, authenticated;
+
+-- Pairs everyone who is waiting this week, with somebody they have met least often. On Mondays (p_final) an odd one out joins a pair.
+create or replace function public.tea_match(p_final boolean default false) returns int
+language plpgsql security definer set search_path = public as $$
+declare wk date := public.tg_monday(); a uuid; b uuid; c uuid; left_over uuid[] := '{}'; n int := 0; pid uuid; ppl uuid[]; m uuid;
+begin
+  perform pg_advisory_xact_lock(39005);
+  loop
+    select t.user_id into a from public.tea_people t where t.active and not (t.user_id = any (left_over)) and public.tg_learner(t.user_id)
+      and not exists (select 1 from public.tea_pairs p where p.week = wk and t.user_id = any (p.members)) order by random() limit 1;
+    exit when a is null;
+    select t.user_id into b from public.tea_people t where t.active and t.user_id <> a and public.tg_learner(t.user_id) and not public.blocks_between(a, t.user_id)
+      and not exists (select 1 from public.tea_pairs p where p.week = wk and t.user_id = any (p.members))
+      order by (select count(*) from public.tea_pairs p where a = any (p.members) and t.user_id = any (p.members)), random() limit 1;
+    if b is null then left_over := left_over || a; continue; end if;
+    insert into public.tea_pairs (week, members) values (wk, array[a, b]);
+    perform public.tg_tell(a, b, 'tea', 'Your tea break this week is with ' || public.tg_name(b) || '.', 'community/tea');
+    perform public.tg_tell(b, a, 'tea', 'Your tea break this week is with ' || public.tg_name(a) || '.', 'community/tea');
+    n := n + 1;
+  end loop;
+  if p_final then
+    foreach c in array left_over loop
+      select p.id, p.members into pid, ppl from public.tea_pairs p where p.week = wk and cardinality(p.members) = 2
+        and not public.blocks_between(c, p.members[1]) and not public.blocks_between(c, p.members[2]) order by random() limit 1;
+      if pid is null then continue; end if;
+      update public.tea_pairs set members = members || c where id = pid;
+      foreach m in array ppl loop perform public.tg_tell(m, c, 'tea', public.tg_name(c) || ' is joining your tea break this week.', 'community/tea'); end loop;
+      perform public.tg_tell(c, ppl[1], 'tea', 'Your tea break this week is with ' || public.tg_name(ppl[1]) || ' and ' || public.tg_name(ppl[2]) || '.', 'community/tea');
+      n := n + 1; pid := null;
+    end loop;
+  end if;
+  return n;
+end $$;
+
+create or replace function public.tea_home() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); wk date := public.tg_monday(); p public.tea_pairs;
+begin
+  select * into p from public.tea_pairs where week = wk and me = any (members);
+  return jsonb_build_object('in', coalesce((select active from public.tea_people where user_id = me), false), 'week', wk,
+    'people', (select count(*) from public.tea_people where active),
+    'pair', case when p.id is not null then jsonb_build_object('id', p.id, 'met', p.met,
+      'who', (select jsonb_agg(public.tg_face(x)) from unnest(p.members) x where x <> me and not public.blocks_between(me, x))) end,
+    'met', coalesce((select jsonb_agg(public.tg_face(q.x) || jsonb_build_object('week', q.week) order by q.week desc)
+       from (select distinct on (x) x, t.week from public.tea_pairs t, unnest(t.members) x where me = any (t.members) and t.met and x <> me and not public.blocks_between(me, x) order by x, t.week desc) q), '[]'));
+end $$;
+
+create or replace function public.tea_join(p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  insert into public.tea_people (user_id, active) values (me, coalesce(p_on, false)) on conflict (user_id) do update set active = excluded.active, joined_at = now();
+  if p_on then perform public.tea_match(false); end if;
+  return public.tea_home();
+end $$;
+
+create or replace function public.tea_met(p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin update public.tea_pairs set met = coalesce(p_on, false) where week = public.tg_monday() and me = any (members); end $$;
+
+-- ================================================================ Case in fractions
+create table if not exists public.frac_cases (
+  id         uuid primary key default gen_random_uuid(),
+  author_id  uuid not null references public.profiles(id) on delete cascade,
+  post_id    uuid references public.posts(id) on delete set null,
+  title      text not null check (char_length(title) between 5 and 160),
+  topic      text not null default 'general',
+  starts_on  date not null default ((now() at time zone 'Asia/Kolkata')::date),
+  n          int not null check (n between 2 and 6),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.frac_parts (
+  case_id     uuid not null references public.frac_cases(id) on delete cascade,
+  n           int not null check (n between 1 and 6),
+  body        text not null check (char_length(body) between 10 and 4000),
+  image_paths text[] not null default '{}' check (cardinality(image_paths) <= 3),
+  question    text check (char_length(question) between 5 and 300),
+  options     text[] not null default '{}' check (cardinality(options) <= 5 and char_length(array_to_string(options, '')) <= 700),
+  reveal      text check (char_length(reveal) <= 2000),
+  primary key (case_id, n),
+  check ((question is null) = (cardinality(options) = 0))
+);
+create table if not exists public.frac_answers (
+  case_id    uuid not null references public.frac_cases(id) on delete cascade,
+  n          int not null,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  choice     int not null check (choice between 0 and 4),
+  created_at timestamptz not null default now(),
+  primary key (case_id, n, user_id)
+);
+create index if not exists frac_answers_user on public.frac_answers (user_id);
+alter table public.frac_cases enable row level security;
+alter table public.frac_parts enable row level security;
+alter table public.frac_answers enable row level security;
+revoke all on public.frac_cases, public.frac_parts, public.frac_answers from anon, authenticated;
+
+-- Part 1 opens at once; each later part at 8 in the morning, one day apart
+create or replace function public.frac_opens(p_start date, p_n int) returns timestamptz
+language sql stable set search_path = public as $$ select case when p_n <= 1 then '-infinity'::timestamptz else ((p_start + (p_n - 1)) + time '08:00') at time zone 'Asia/Kolkata' end $$;
+create or replace function public.frac_open_count(p_start date, p_total int) returns int
+language sql stable set search_path = public as $$ select count(*)::int from generate_series(1, p_total) k where public.frac_opens(p_start, k) <= now() $$;
+
+create or replace function public.frac_add(p_title text, p_topic text, p_parts jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); cid uuid; k int := 0; p jsonb; opts text[]; pics text[];
+begin
+  if jsonb_typeof(p_parts) is distinct from 'array' or jsonb_array_length(p_parts) not between 2 and 6 then raise exception 'A case needs 2 to 6 parts.'; end if;
+  if (select count(*) from public.frac_cases where author_id = me and created_at > now() - interval '1 day') >= 3 then raise exception 'You can start up to 3 cases a day.'; end if;
+  insert into public.frac_cases (author_id, title, topic, n) values (me, trim(p_title), coalesce(p_topic, 'general'), jsonb_array_length(p_parts)) returning id into cid;
+  for p in select * from jsonb_array_elements(p_parts) loop
+    k := k + 1;
+    opts := coalesce(array(select trim(x) from jsonb_array_elements_text(coalesce(p -> 'options', '[]')) x where trim(x) <> ''), '{}');
+    pics := coalesce(array(select x from jsonb_array_elements_text(coalesce(p -> 'image_paths', '[]')) x), '{}');
+    if nullif(trim(p ->> 'question'), '') is not null and cardinality(opts) < 2 then raise exception 'Part %: give at least two answers to choose from.', k; end if;
+    if exists (select 1 from unnest(pics) x where x not like me::text || '/%') then raise exception 'Part %: add the picture again.', k; end if;
+    insert into public.frac_parts (case_id, n, body, image_paths, question, options, reveal)
+      values (cid, k, trim(p ->> 'body'), pics, nullif(trim(p ->> 'question'), ''), case when nullif(trim(p ->> 'question'), '') is null then '{}' else opts end, nullif(trim(p ->> 'reveal'), ''));
+  end loop;
+  if (select question from public.frac_parts where case_id = cid and n = 1) is null then raise exception 'The first part needs a question.'; end if;
+  return cid;
+end $$;
+
+create or replace function public.frac_list() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  return coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'topic', c.topic, 'n', c.n, 'created_at', c.created_at, 'mine', c.author_id = me, 'author', public.tg_face(c.author_id),
+      'open', public.frac_open_count(c.starts_on, c.n), 'next_at', case when public.frac_open_count(c.starts_on, c.n) < c.n then public.frac_opens(c.starts_on, public.frac_open_count(c.starts_on, c.n) + 1) end,
+      'asked', (select count(*) from public.frac_parts p where p.case_id = c.id and p.question is not null and p.n <= public.frac_open_count(c.starts_on, c.n)),
+      'done', (select count(*) from public.frac_answers a where a.case_id = c.id and a.user_id = me),
+      'people', (select count(distinct a.user_id) from public.frac_answers a where a.case_id = c.id)) order by c.created_at desc)
+    from (select * from public.frac_cases where not public.blocks_between(me, author_id) order by created_at desc limit 60) c), '[]');
+end $$;
+
+-- The parts a member may see: every open part up to the first question they have not answered
+create or replace function public.frac_get(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); c public.frac_cases; open int; p record; mine int; parts jsonb := '[]'; one jsonb; boss boolean; seen boolean;
+begin
+  select * into c from public.frac_cases where id = p_id;
+  if c.id is null or public.blocks_between(me, c.author_id) then return null; end if;
+  boss := c.author_id = me; open := public.frac_open_count(c.starts_on, c.n);
+  for p in select * from public.frac_parts where case_id = p_id and n <= open order by n loop
+    select choice into mine from public.frac_answers where case_id = p_id and n = p.n and user_id = me;
+    seen := boss or mine is not null or p.question is null;
+    one := jsonb_build_object('n', p.n, 'body', p.body, 'image_paths', p.image_paths, 'question', p.question, 'options', p.options, 'mine', mine, 'seen', seen);
+    if seen then one := one || jsonb_build_object('reveal', p.reveal, 'votes', (select jsonb_agg((select count(*) from public.frac_answers a where a.case_id = p_id and a.n = p.n and a.choice = i - 1) order by i) from generate_series(1, cardinality(p.options)) i)); end if;
+    parts := parts || one; mine := null;
+    exit when not seen;
+  end loop;
+  return jsonb_build_object('id', c.id, 'title', c.title, 'topic', c.topic, 'n', c.n, 'open', open, 'created_at', c.created_at, 'post_id', c.post_id, 'mine', boss, 'author', public.tg_face(c.author_id),
+    'opens', (select jsonb_agg(case when k = 1 then c.created_at else public.frac_opens(c.starts_on, k) end order by k) from generate_series(1, c.n) k),
+    'people', (select count(distinct user_id) from public.frac_answers where case_id = p_id), 'parts', parts);
+end $$;
+
+create or replace function public.frac_answer(p_id uuid, p_n int, p_choice int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); c public.frac_cases; p public.frac_parts;
+begin
+  select * into c from public.frac_cases where id = p_id;
+  select * into p from public.frac_parts where case_id = p_id and n = p_n;
+  if c.id is null or p.n is null or public.blocks_between(me, c.author_id) then raise exception 'This case is no longer here.'; end if;
+  if c.author_id = me then raise exception 'This is your own case.'; end if;
+  if p_n > public.frac_open_count(c.starts_on, c.n) then raise exception 'This part is not open yet.'; end if;
+  if p.question is null or p_choice is null or p_choice not between 0 and cardinality(p.options) - 1 then raise exception 'Choose one of the answers.'; end if;
+  if exists (select 1 from public.frac_parts q where q.case_id = p_id and q.n < p_n and q.question is not null and not exists (select 1 from public.frac_answers a where a.case_id = p_id and a.n = q.n and a.user_id = me)) then
+    raise exception 'Answer the earlier part first.'; end if;
+  insert into public.frac_answers (case_id, n, user_id, choice) values (p_id, p_n, me, p_choice) on conflict do nothing;
+  return public.frac_get(p_id);
+end $$;
+
+-- The post that announces the case in Community; comments on the case are the comments on that post
+create or replace function public.frac_link(p_id uuid, p_post uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin update public.frac_cases set post_id = p_post where id = p_id and author_id = me and exists (select 1 from public.posts where id = p_post and author_id = me); end $$;
+
+create or replace function public.frac_remove(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); pid uuid;
+begin
+  delete from public.frac_cases where id = p_id and (author_id = me or public.is_founder()) returning post_id into pid;
+  if pid is not null then delete from public.posts where id = pid; end if;
+end $$;
+
+-- Each morning: everyone who answered an earlier part hears that the next one is open
+create or replace function public.frac_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0;
+begin
+  for r in select c.id, c.title, k.k, a.user_id, c.author_id from public.frac_cases c, generate_series(2, c.n) k(k), lateral (select distinct user_id from public.frac_answers where case_id = c.id) a
+           where public.frac_opens(c.starts_on, k.k) between now() - interval '2 hours' and now()
+             and not exists (select 1 from public.notifications x where x.user_id = a.user_id and x.kind = 'part' and x.link = 'community/fractions/' || c.id and x.created_at > now() - interval '12 hours') loop
+    if public.blocks_between(r.user_id, r.author_id) then continue; end if;
+    perform public.tg_tell(r.user_id, null, 'part', 'Part ' || r.k || ' of "' || left(r.title, 160) || '" is open.', 'community/fractions/' || r.id);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- ================================================================ How do you treat?
+create table if not exists public.treat_questions (
+  id         uuid primary key default gen_random_uuid(),
+  slug       text unique,                                              -- only for ROAR's own starter questions
+  author_id  uuid references public.profiles(id) on delete cascade,    -- empty: asked by ROAR
+  post_id    uuid references public.posts(id) on delete set null,
+  title      text not null check (char_length(title) between 5 and 160),
+  detail     text check (char_length(detail) <= 1500),
+  topic      text not null default 'general',
+  ab         numeric(4,1) not null default 10 check (ab between 1 and 30),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.treat_answers (
+  question_id uuid not null references public.treat_questions(id) on delete cascade,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  approach    text not null check (approach in ('rt', 'none', 'skip')),   -- skip: "I don't treat this, show me the answers"
+  dose        numeric(5,2) check (dose between 1 and 120),
+  fractions   int check (fractions between 1 and 70),
+  technique   text check (char_length(technique) <= 60),
+  note        text check (char_length(note) <= 400),
+  show_name   boolean not null default false,
+  updated_at  timestamptz not null default now(),
+  primary key (question_id, user_id),
+  check ((approach = 'rt') = (dose is not null and fractions is not null))
+);
+create index if not exists treat_answers_user on public.treat_answers (user_id);
+alter table public.treat_questions enable row level security;
+alter table public.treat_answers enable row level security;
+revoke all on public.treat_questions, public.treat_answers from anon, authenticated;
+
+create or replace function public.treat_add(p_title text, p_detail text, p_topic text, p_ab numeric) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); qid uuid;
+begin
+  if (select count(*) from public.treat_questions where author_id = me and created_at > now() - interval '1 day') >= 5 then raise exception 'You can ask up to 5 of these a day.'; end if;
+  insert into public.treat_questions (author_id, title, detail, topic, ab) values (me, trim(p_title), nullif(trim(p_detail), ''), coalesce(p_topic, 'general'), coalesce(p_ab, 10)) returning id into qid;
+  return qid;
+end $$;
+
+create or replace function public.treat_list() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'title', q.title, 'detail', q.detail, 'topic', q.topic, 'created_at', q.created_at, 'mine', q.author_id = me, 'author', case when q.author_id is not null then public.tg_face(q.author_id) end,
+      'people', (select count(*) from public.treat_answers a where a.question_id = q.id and a.approach <> 'skip'),
+      'answered', exists (select 1 from public.treat_answers a where a.question_id = q.id and a.user_id = me)) order by q.created_at desc)
+    from (select * from public.treat_questions where author_id is null or not public.blocks_between(me, author_id) order by created_at desc limit 100) q), '[]');
+end $$;
+
+create or replace function public.treat_get(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); q public.treat_questions; a public.treat_answers;
+begin
+  select * into q from public.treat_questions where id = p_id;
+  if q.id is null or (q.author_id is not null and public.blocks_between(me, q.author_id)) then return null; end if;
+  select * into a from public.treat_answers where question_id = p_id and user_id = me;
+  return jsonb_build_object('id', q.id, 'title', q.title, 'detail', q.detail, 'topic', q.topic, 'ab', q.ab, 'created_at', q.created_at, 'post_id', q.post_id, 'mine', q.author_id = me,
+    'author', case when q.author_id is not null then public.tg_face(q.author_id) end,
+    'people', (select count(*) from public.treat_answers x where x.question_id = p_id and x.approach <> 'skip'),
+    'me', case when a.user_id is not null then to_jsonb(a) - 'user_id' - 'question_id' end,
+    'answers', case when a.user_id is not null then coalesce((select jsonb_agg(jsonb_build_object('approach', x.approach, 'dose', x.dose, 'fractions', x.fractions, 'technique', x.technique, 'note', x.note, 'me', x.user_id = me,
+        'who', case when x.show_name and not public.blocks_between(me, x.user_id) then public.tg_face(x.user_id) end) order by x.dose nulls last, x.fractions) from public.treat_answers x where x.question_id = p_id and x.approach <> 'skip'), '[]') end);
+end $$;
+
+create or replace function public.treat_answer(p_id uuid, p_approach text, p_dose numeric, p_fractions int, p_technique text, p_note text, p_show boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); rt boolean := p_approach = 'rt';
+begin
+  if not exists (select 1 from public.treat_questions q where q.id = p_id and (q.author_id is null or not public.blocks_between(me, q.author_id))) then raise exception 'This question is no longer here.'; end if;
+  if p_approach is null or p_approach not in ('rt', 'none', 'skip') then raise exception 'Choose an answer.'; end if;
+  if rt and (p_dose is null or p_fractions is null or p_dose not between 1 and 120 or p_fractions not between 1 and 70 or p_dose / p_fractions not between 0.5 and 35) then
+    raise exception 'Check the total dose and the number of fractions.'; end if;
+  insert into public.treat_answers (question_id, user_id, approach, dose, fractions, technique, note, show_name)
+    values (p_id, me, p_approach, case when rt then p_dose end, case when rt then p_fractions end, case when rt then nullif(trim(p_technique), '') end, case when p_approach <> 'skip' then nullif(trim(p_note), '') end, coalesce(p_show, false) and p_approach <> 'skip')
+    on conflict (question_id, user_id) do update set approach = excluded.approach, dose = excluded.dose, fractions = excluded.fractions, technique = excluded.technique, note = excluded.note, show_name = excluded.show_name, updated_at = now();
+  return public.treat_get(p_id);
+end $$;
+
+create or replace function public.treat_link(p_id uuid, p_post uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me();
+begin update public.treat_questions set post_id = p_post where id = p_id and author_id = me and exists (select 1 from public.posts where id = p_post and author_id = me); end $$;
+
+create or replace function public.treat_remove(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.tg_me(); pid uuid;
+begin
+  delete from public.treat_questions where id = p_id and (author_id = me or public.is_founder()) returning post_id into pid;
+  if pid is not null then delete from public.posts where id = pid; end if;
+end $$;
+
+-- Six questions to begin with, asked by ROAR. They describe a patient and give no advice. A founder can remove any of them.
+do $$ begin
+  if not exists (select 1 from public.treat_questions where slug is not null) and not exists (select 1 from public.settings where key = 'treat_seeded') then
+    insert into public.treat_questions (slug, title, detail, topic, ab, created_at) values
+     ('bone-met', 'Painful, uncomplicated bone metastasis', 'Lumbar spine, no fracture, no cord or nerve root compression, not treated before. Good performance status, systemic treatment planned.', 'palliative', 10, now() - interval '6 minutes'),
+     ('breast-node-negative', 'Whole breast after breast-conserving surgery, node negative', 'Age 52, pT1c pN0, clear margins, ER positive, grade 2. Give the whole-breast dose here and mention any boost in the comment.', 'breast', 4, now() - interval '5 minutes'),
+     ('gbm-elderly', 'Glioblastoma, age 74', 'Near-total resection, performance status 1 to 2, MGMT promoter methylated.', 'cns', 10, now() - interval '4 minutes'),
+     ('glottis-t1a', 'Early glottic cancer, T1a N0', 'Squamous cell carcinoma, the patient prefers radiotherapy to laser surgery.', 'headneck', 10, now() - interval '3 minutes'),
+     ('prostate-intermediate', 'Intermediate-risk prostate cancer, prostate only', 'Unfavourable intermediate risk, large-bowel and urinary function normal, no nodes on imaging. Give the external beam dose, and mention hormones or a brachytherapy boost in the comment.', 'gu', 1.5, now() - interval '2 minutes'),
+     ('rectum-t3', 'Rectal cancer, cT3 N1, mid rectum', 'Mesorectal fascia clear on MRI. Give the radiotherapy before surgery that you would start with, and mention any chemotherapy in the comment.', 'gi', 10, now() - interval '1 minute');
+    insert into public.settings (key, value) values ('treat_seeded', 'true') on conflict (key) do nothing;
+  end if;
+end $$;
+
+-- ================================================================ What is happening now, for the feed and the members' home page
+create or replace function public.community_now() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := public.tg_me(); mon date := public.tg_monday(); today date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  return jsonb_build_object(
+    'hall', (select jsonb_build_object('n', count(*), 'faces', coalesce(jsonb_agg(public.tg_face(user_id)), '[]')) from (select user_id from public.hall_sessions where ends_at > now() and user_id <> me and not public.blocks_between(me, user_id) order by started_at limit 12) h),
+    'sitting', (select jsonb_build_object('id', m.id, 'title', m.title, 'starts_at', m.starts_at, 'who', public.tg_face(m.host_id), 'joined', exists (select 1 from public.meetup_people where meetup_id = m.id and user_id = me))
+        from public.meetups m where m.kind = 'study' and not m.cancelled and m.starts_at between now() - interval '20 minutes' and now() + interval '20 hours' and not public.blocks_between(me, m.host_id) order by m.starts_at limit 1),
+    'asks', (select count(*) from public.study_pairs where asked = me and status = 'asked' and not public.blocks_between(me, asker)),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('who', public.tg_face(o), 'target', target, 'done', (select coalesce(sum(answers), 0) from public.academy_activity where user_id in (me, o) and day between mon and today)))
+        from (select case when asker = me then asked else asker end o, target from public.study_pairs where me in (asker, asked) and status = 'paired' order by paired_at) x where not public.blocks_between(me, o)), '[]'),
+    'tea', (select jsonb_build_object('met', p.met, 'who', (select jsonb_agg(public.tg_face(x)) from unnest(p.members) x where x <> me and not public.blocks_between(me, x))) from public.tea_pairs p where p.week = mon and me = any (p.members)),
+    'part', (select jsonb_build_object('id', c.id, 'title', c.title, 'topic', c.topic, 'part', k, 'n', c.n, 'who', public.tg_face(c.author_id)) from public.frac_cases c
+        cross join lateral (select min(p.n) k from public.frac_parts p where p.case_id = c.id and p.question is not null and not exists (select 1 from public.frac_answers a where a.case_id = c.id and a.n = p.n and a.user_id = me)) q
+        where c.author_id <> me and q.k is not null and q.k <= public.frac_open_count(c.starts_on, c.n) and c.created_at > now() - interval '30 days' and not public.blocks_between(me, c.author_id)
+        order by exists (select 1 from public.frac_answers a where a.case_id = c.id and a.user_id = me) desc, c.created_at desc limit 1),
+    'treat', (select jsonb_build_object('id', q.id, 'title', q.title, 'people', (select count(*) from public.treat_answers a where a.question_id = q.id and a.approach <> 'skip')) from public.treat_questions q
+        where not exists (select 1 from public.treat_answers a where a.question_id = q.id and a.user_id = me) and (q.author_id is null or (q.author_id <> me and not public.blocks_between(me, q.author_id)))
+        order by (q.author_id is not null and q.created_at > now() - interval '7 days') desc, (hashtext(q.id::text || today::text)) limit 1),
+    'meet', (select jsonb_build_object('key', x.key, 'name', x.name, 'starts_on', x.starts_on, 'going', x.going, 'mine', x.mine) from (
+        select 'c-' || c.id key, c.name, c.starts_on, count(g.id) going, coalesce(bool_or(g.user_id = me), false) mine from public.conferences c join public.meet_going g on g.conference_id = c.id where c.published and c.starts_on >= today group by c.id
+        union all
+        select 'e-' || e.id, e.title, e.starts_on, count(g.id), coalesce(bool_or(g.user_id = me), false) from public.events e left join public.meet_going g on g.event_id = e.id
+          where e.published and e.format <> 'Online' and e.kind <> 'Deadline' and e.starts_on between today and today + 45 group by e.id) x order by x.starts_on limit 1));
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['pair_ask(uuid, text)', 'pair_answer(uuid, boolean)', 'pair_end(uuid)', 'pair_target(uuid, int)', 'pair_home()', 'hall_sit(text, int)', 'hall_leave()', 'hall_view()',
+    'meetup_add(text, text, timestamptz, text, text, int, text, uuid, uuid)', 'meetup_join(uuid, boolean)', 'meetup_cancel(uuid)', 'tea_home()', 'tea_join(boolean)', 'tea_met(boolean)',
+    'frac_add(text, text, jsonb)', 'frac_list()', 'frac_get(uuid)', 'frac_answer(uuid, int, int)', 'frac_link(uuid, uuid)', 'frac_remove(uuid)',
+    'treat_add(text, text, text, numeric)', 'treat_list()', 'treat_get(uuid)', 'treat_answer(uuid, text, numeric, int, text, text, boolean)', 'treat_link(uuid, uuid)', 'treat_remove(uuid)', 'community_now()'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+revoke all on function public.meet_going_after(), public.hall_reminders(), public.tea_match(boolean), public.frac_reminders(),
+  public.frac_opens(date, int), public.frac_open_count(date, int) from public, anon, authenticated;
+
+do $$ begin
+  if to_regnamespace('cron') is not null then
+    perform cron.unschedule(jobid) from cron.job where jobname in ('roar-tea', 'roar-parts', 'roar-hall');
+    perform cron.schedule('roar-tea', '30 2 * * 1', 'select public.tea_match(true)');         -- Mondays, 08:00 IST
+    perform cron.schedule('roar-parts', '32 2 * * *', 'select public.frac_reminders()');      -- 08:02 IST
+    perform cron.schedule('roar-hall', '*/5 * * * *', 'select public.hall_reminders()');
+  end if;
+exception when others then raise notice 'Could not schedule the Community jobs: %', sqlerrm;
+end $$;

@@ -48,7 +48,7 @@
       blurb: ['ROAR Community', 'Questions, cases and discussion with residents and consultants across India.', 'community.html', 'What it is for'],
       cols: [
         ['Community', [['About Community', 'community.html', 'What you can do there'], ['Interest groups', 'community.html#members-community', 'One for each area of practice']]],
-        ['For members', [['Feed', 'portal/#community', 'Posts, cases and polls'], ['Interest groups', 'portal/#community/groups', 'Join yours'], ['Ask an expert', 'portal/#community/ama', 'Questions to consultants'], ['Member directory', 'portal/#community/directory', 'Find colleagues']]],
+        ['For members', [['Feed', 'portal/#community', 'Posts, cases and polls'], ['Study partners and study hall', 'portal/#community/partners', 'Prepare with a colleague'], ['How do you treat?', 'portal/#community/treat', 'Dose and fractions, compared'], ['Conference meet-ups', 'portal/#community/meet', 'See who is going'], ['Member directory', 'portal/#community/directory', 'Find colleagues']]],
       ] },
   ];
   NAV.forEach(n => { n.items = n.cols.flatMap(c => c[1]); });
@@ -60,6 +60,9 @@
   const MEMBER_NAV = [
     { key: 'home', label: 'Home', items: [] },
     { key: 'community', label: 'Community', items: [['community', 'Feed'], ['community/explore', 'Explore'],
+      ['community/partners', 'Study together', [['community/partners', 'Study partners'], ['community/hall', 'Study hall']]],
+      ['community/treat', 'How we treat', [['community/treat', 'How do you treat?'], ['community/fractions', 'Case in fractions']]],
+      ['community/meet', 'Meet-ups', [['community/meet', 'Conferences and events'], ['community/tea', 'Tea break']]],
       ['community/groups', 'Groups', [['community/groups', 'Interest groups'], ['learning/exam-groups', 'Exam groups']]],
       ['community/ama', 'Ask an expert'], ['community/directory', 'Directory'], ['community/saved', 'Saved']] },
     { key: 'learn', label: 'Learn', items: [

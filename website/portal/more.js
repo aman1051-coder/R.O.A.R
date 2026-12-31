@@ -232,7 +232,7 @@
           <button class="btn ${st === 'maybe' ? 'btn-primary' : 'btn-glass'} small" type="button" data-rsvp="${esc(e.id)}" data-st="maybe">Maybe</button>
           ${st && st !== 'cancelled' ? `<button class="btn btn-glass small" type="button" data-rsvp="${esc(e.id)}" data-st="cancelled">Can't come</button>` : ''}
           ${st === 'going' && r.token && e.format !== 'Online' ? `<button class="btn btn-glass small" type="button" data-ticket="${esc(e.id)}">My ticket</button>` : ''}
-          ${e.url ? `<a class="btn btn-glass small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details</a>` : ''}</div>
+          ${e.url ? `<a class="btn btn-glass small" href="${safeUrl(e.url)}" target="_blank" rel="noopener">Details</a>` : ''}${e.format !== 'Online' && e.starts_on >= t ? `<a class="btn btn-glass small" href="#community/meet/e-${esc(e.id)}">Meet others there</a>` : ''}</div>
         ${r && r.checked_in_at ? '<p class="x-small" style="margin:8px 0 0"><b>Checked in.</b> Your certificate is in My ROAR → Learn → Sessions and CME.</p>' : ''}</div>`;
     });
     page('learning', 'events', head('Learning', 'Events', 'Tell us you are coming. For sessions in person you get a ticket with a QR code: a founder scans it at the door, which issues your attendance certificate and CME hours. Online sessions are joined from this page, and the check-in code shown at the end gives you the same certificate.') +
@@ -290,7 +290,7 @@
         <ul class="cf-dl">${dl('Abstracts', c.abstract_deadline)}${dl('Late-breaking', c.late_deadline)}${dl('Travel grants', c.grant_deadline)}</ul>
         ${c.grant_note ? `<p class="x-small">${esc(c.grant_note)}</p>` : ''}${c.notes ? `<p class="x-small muted">${esc(c.notes)}</p>` : ''}
         <div class="hub-dacts" style="justify-content:flex-start"><button class="btn ${fol.has(c.id) ? 'btn-glass' : 'btn-primary'} small" type="button" data-follow="${esc(c.id)}">${fol.has(c.id) ? 'Unfollow' : 'Follow'}</button>
-          ${c.url ? `<a class="btn btn-glass small" href="${safeUrl(c.url)}" target="_blank" rel="noopener">Official page</a>` : ''}</div>
+          ${c.url ? `<a class="btn btn-glass small" href="${safeUrl(c.url)}" target="_blank" rel="noopener">Official page</a>` : ''}${c.starts_on && c.starts_on >= t ? `<a class="btn btn-glass small" href="#community/meet/c-${esc(c.id)}">Who's going</a>` : ''}</div>
         ${c.checked_on ? `<p class="x-small muted" style="margin:8px 0 0">Checked ${fmt(c.checked_on)}. Always confirm on the official page.</p>` : ''}</div>`).join('')}</div>`);
     $$('[data-follow]').forEach(b => b.addEventListener('click', async () => { try { await D.follow(b.dataset.follow, !fol.has(b.dataset.follow)); ctx.toast(fol.has(b.dataset.follow) ? 'Unfollowed' : 'Following: you\'ll get reminders'); conferences(); } catch (err) { ctx.fail(err); } }));
   }

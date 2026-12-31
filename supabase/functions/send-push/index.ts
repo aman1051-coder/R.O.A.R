@@ -14,6 +14,11 @@ const WHAT: Record<string, string> = {
   like: 'liked your post', comment: 'commented on your post', reply: 'replied to your comment', follow: 'started following you',
   mention: 'mentioned you', quote: 'quoted your post', accepted: 'accepted your answer', repost: 'reposted your post', watch: 'replied on a post you follow',
 };
+// The database writes the whole sentence for these (schema PART 27 and PART 39): title, and the page when the row names none
+const OWN: Record<string, [string, string]> = {
+  deadline: ['Conference deadline', 'careers/conferences'], interest: ['Research partners', 'careers/research'], pair: ['Study partners', 'community/partners'],
+  hall: ['Study hall', 'community/hall'], meet: ['Meet-ups', 'community/meet'], tea: ['Tea break', 'community/tea'], part: ['Case in fractions', 'community/fractions'],
+};
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 Deno.serve(async req => {
@@ -27,14 +32,12 @@ Deno.serve(async req => {
   let users: string[] = [], kind = '', payload: Record<string, unknown> = {};
 
   if (table === 'notifications') {
-    const { data: n } = await db.from('notifications').select('user_id, actor_id, kind, post_id, read, note').eq('id', id).maybeSingle();
+    const { data: n } = await db.from('notifications').select('user_id, actor_id, kind, post_id, read, note, link').eq('id', id).maybeSingle();
     if (!n || n.read) return Response.json({ skipped: 'gone' });
-    if (n.kind === 'deadline' || n.kind === 'interest') {
-      // Conference reminders and research-partner interest (schema PART 27): the database writes the text.
+    const own = OWN[n.kind];
+    if (own) {
       users = [n.user_id]; kind = 'community';
-      payload = n.kind === 'deadline'
-        ? { title: 'Conference deadline', body: cut(String(n.note || ''), 160), url: 'portal/#careers/conferences', tag: `n-deadline-${id}` }
-        : { title: 'Research partners', body: cut(String(n.note || 'Someone would like to join your research idea'), 160), url: 'portal/#careers/research', tag: `n-interest-${id}` };
+      payload = { title: own[0], body: cut(String(n.note || 'Something new for you'), 160), url: `portal/#${n.link || own[1]}`, tag: `n-${n.kind}-${id}` };
     } else {
     const [{ data: actor }, { data: post }] = await Promise.all([
       db.from('profiles').select('display_name').eq('id', n.actor_id).maybeSingle(),

@@ -342,7 +342,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (!member) return (await canRegister()) ? wizard() : closedView();
         return dashboard();
       }
-      const X = window.ROAR_EXTRAS;
+      const X = window.ROAR_EXTRAS, T = window.ROAR_TOGETHER;
+      if (T && T.handles(tab, route()[1])) return await T.view(portalCtx, tab, route().slice(1));
       if (M && M.handles(tab, route()[1])) return M.view(portalCtx, tab, route().slice(1));
       if (X && X.handles(tab, route()[1])) return X.view(portalCtx, tab, route().slice(1));
       if (tab === 'academy') {
