@@ -152,17 +152,39 @@ h1, h2, h3 { text-wrap: balance; }
   .rail-nav > [data-nav="council"] { margin-top: 12px; }
   .has-rail .sec-nav, .has-rail .site-header .nav, .has-rail .site-header .quick-links, .has-rail .site-header .brand { display: none; }
   .has-rail .site-header { top: 0; padding: 0; background: var(--bg); border-bottom: 1px solid var(--glass-line); }
-  .has-rail .site-header .bar { max-width: none; margin: 0; height: 72px; padding: 0 32px; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
+  .has-rail .site-header .bar { max-width: var(--page); height: 72px; padding: 0 32px; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
   .has-rail .header-tools { flex: 1; gap: 10px; }
   .has-rail .hdr-search { display: flex; justify-content: flex-start; align-items: center; gap: 12px; flex: 0 1 460px; width: auto; height: 44px; margin-right: auto; padding: 0 18px; border-radius: 999px; background: var(--rail); border-color: var(--glass-line); color: var(--muted); font: 400 1rem var(--font); }
   .has-rail .hdr-search:hover { border-color: var(--accent); color: var(--text); }
   .has-rail .hdr-search span { display: inline; }
   .has-rail .portal-wrap { padding-top: 32px; }
-  .has-rail .portal-wrap > .wrap, .has-rail .site-footer .wrap { max-width: 1200px; margin: 0; padding: 0 32px; }
+  .has-rail .portal-wrap > .wrap, .has-rail .site-footer .wrap { max-width: var(--page); padding: 0 32px; }
   /* Community: its pages are in the menu on the left, so the feed gets the room */
-  .has-rail .cx, .has-rail .cx.cx-wide { grid-template-columns: minmax(0, 1fr) 312px; gap: 28px; }
+  .has-rail .cx, .has-rail .cx.cx-wide { grid-template-columns: minmax(0, 1fr) clamp(248px, 21vw, 380px); gap: 28px; }
   .has-rail .cx.cx-wide { grid-template-columns: minmax(0, 1fr); }
   .has-rail .cx-rail { display: none; }
+}
+
+/* ---------- Large screens: pages widen with the window, then stay centred ---------- */
+:root { --page: 1760px; }   /* the members' area, beside its menu */
+@media (min-width: 1500px) { :root { --max: 1320px; } }
+@media (min-width: 1880px) { :root { --max: 1480px; } }
+.cx-rcol { display: contents; }
+@media (min-width: 1800px) {   /* Community: the side column becomes two, so the feed stays easy to read */
+  .has-rail .cx:not(.cx-wide) { grid-template-columns: minmax(0, 1fr) 640px; }
+  .has-rail .cx-right { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .has-rail .cx-rcol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+/* The menu takes 252px, so a note drops its side columns sooner than it does without the menu */
+@media (min-width: 1241px) and (max-width: 1499px) {
+  .has-rail .rd-grid { grid-template-columns: 232px minmax(0, 1fr); }
+  .has-rail .rd-right { grid-column: 2; position: static; max-height: none; overflow: visible; }
+  .has-rail .rd-right .rd-toc { display: none; }
+}
+@media (min-width: 1100px) and (max-width: 1240px) {
+  .has-rail .rd-grid { display: block; }
+  .has-rail .rd-left { display: none; }
+  .has-rail .rd-right { margin-top: 24px; }
 }
 
 /* ---------- Member home ---------- */
@@ -401,5 +423,63 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
 /* the phone bar in Community stays exactly as it was (user's choice, 2026-12-30) */
 .cx-tabbar { border-radius: 10px; }
 .cx-tabbar .cx-tab-post { background: #C63D24 !important; border-radius: 10px; }
-@media (max-width: 520px) { .cx-nudge > span:not(.cm-av) { flex: 1 1 calc(100% - 120px); } .cx-nudge-x, .cx-nudge > .cx-icon-btn { order: 1; } .cx-nudge .btn { order: 2; } }
 .explore-card .eyebrow { font-size: 13px; }
+
+/* ---------- Community on phones ---------- */
+.cx-places { display: none; }
+.cx-tabs button i { font-style: normal; }
+@media (max-width: 720px) {
+  /* The bar at the foot stays in view, so the header scrolls away and leaves the screen to the posts */
+  body:has(.cx-tabbar) .site-header { position: relative; top: 0; margin-top: 8px; }
+  .cx-center { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  /* Feed: groups, experts and the directory in one row, the order of posts in the next */
+  .cx-head-tabs { gap: 10px; min-height: 0; }
+  .cx-head-tabs h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cx-places { display: flex; width: calc(100% + 40px); margin: 0 -20px; padding: 2px 20px; }
+  .cx-places a { padding: 9px 14px; }
+  .cx-head-tabs .cx-tabs { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+  .cx-tabs button { min-height: 40px; }
+  .cx-head-tabs .cx-tabs button { justify-content: center; padding: 0 4px; }
+  .cx-head-tabs .cx-tabs button .ic, .cx-head-tabs .cx-tabs button i { display: none; }
+  .cx-quick { display: none; }   /* the red button in the bar opens the same form */
+  .cx-stories { gap: 10px; padding: 2px 2px 0; }
+  .cx-story { width: 66px; gap: 4px; }
+  .cx-story .cm-av.lg { --s: 50px; }
+  .cx-splus { top: 36px; left: 40px; }
+  .cx-nudge { flex-wrap: nowrap; gap: 10px; margin: 0; padding: 8px 6px 8px 12px; }
+  .cx-nudge > .cm-av, .cx-nudge small { display: none; }
+  .cx-nudge > span:not(.cm-av) { flex: 1; }
+  .cx-nudge .btn { order: 0; margin: 0; }
+  .cx-show { gap: 6px; margin: 0 -20px; padding: 2px 20px; }
+  .cx-show .chip { padding: 0 13px; font-size: .88rem; }
+
+  /* Posts run from edge to edge, with buttons big enough for a thumb */
+  .cx-feed { gap: 8px; }
+  .cx-feed > .cx-post, .cx-center > .cx-post { margin-inline: -20px; padding-inline: 20px; border-inline: 0; border-radius: 0; }
+  .cx-feed > .cx-post .cx-car, .cx-center > .cx-post .cx-car { margin-inline: -20px; }
+  .cx-act { min-width: 44px; min-height: 44px; }
+  .cx-icon-btn { width: 44px; height: 44px; }
+  .cx-ph .cx-icon-btn { margin: -4px -10px 0 0; }
+  .cx-ph-who .cm-badge { margin-left: 4px; padding-inline: 6px; }
+  .cm-badge.f + .cm-badge.m { display: none; }   /* a founder is always a member */
+  .cx-follow { min-height: 40px; }
+  .cx-prof-stats { grid-template-columns: none; grid-auto-flow: column; }
+  .cx-prof-stats > * { padding: 6px 2px; }
+  .cx-prof-stats small { font-size: .78rem; }
+
+  /* Topics two by two */
+  .cx-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cx-topic-card { min-height: 84px; padding: 12px; }
+  .cx-topic-card small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+  /* New post: the writing starts at the top and takes the room that is left */
+  .cx-cside { display: none; }
+  .cx-cmain { align-content: start; }
+  .cx-compose .cx-ctext { min-height: 34vh; }
+  .cm-kinds span { padding: 9px 13px; }
+
+  .dm { min-height: calc(100dvh - 240px); }
+  .dm-msg:hover:not(.sel) .dm-tools { opacity: 0; }   /* a tap must not leave the reply icons over the text */
+}
+@media (max-width: 350px) { .is-member .bar .brand { flex: 1 1 0; min-width: 0; } }
