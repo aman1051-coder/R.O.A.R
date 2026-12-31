@@ -31,6 +31,8 @@
   function frame(tab, cur, html) {
     const { sec, item, page } = window.ROAR_MENU.place(tab + (cur ? '/' + cur : ''));
     if (!sec) return html;
+    const inCommunity = sec.key === 'community' && window.ROAR_COMMUNITY && canLearn();
+    if (inCommunity) setTimeout(() => { const b = $('#cx-barhost'); if (b) window.ROAR_COMMUNITY.mountBar(b, ctx).catch(e => console.warn(e)); }, 0);
     setTimeout(() => {   // on phones, bring the open page's link into view
       document.querySelectorAll('.sec-nav, .sec-tabs').forEach(box => {
         const a = box.querySelector('.on');
@@ -38,7 +40,7 @@
       });
     }, 0);
     const link = (to, label, on) => `<a href="#${to}"${on ? ' class="on" aria-current="page"' : ''}>${label}</a>`;
-    return `<div class="sec">${sec.items.length ? `<nav class="sec-nav" aria-label="${sec.label} pages">${sec.items.map(it => link(it[0], it[1], it === item)).join('')}</nav>` : ''}
+    return `<div class="sec">${inCommunity ? '<div id="cx-barhost"></div><a class="cx-backline" href="#community/explore">‹ Explore</a>' : ''}${sec.items.length ? `<nav class="sec-nav" aria-label="${sec.label} pages">${sec.items.map(it => link(it[0], it[1], it === item)).join('')}</nav>` : ''}
       ${item && item[2] ? `<nav class="sec-tabs" aria-label="${item[1]}">${item[2].map(([to, l]) => link(to, l, to === page)).join('')}</nav>` : ''}
       <div class="sec-body">${html}</div></div>`;
   }
