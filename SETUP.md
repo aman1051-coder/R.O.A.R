@@ -147,12 +147,20 @@ Membership, profile and settings are under the photo at the top right. The menu 
 
 - **Font:** IBM Plex Sans everywhere; the home page hero and the certificate keep Fraunces. To try Inter, change `--font` in `website/styles.css` and the Google Fonts link in each page.
 - **Buttons are pills; labels are square.** Navy is for buttons, blue for links, and coral for today, progress and the logo.
-- The new styles are in `website/ui.css`, which every page loads last.
-- **Going back to the old look:** the site as it was on 30 December 2026 is kept on GitHub as the tag `backup-ui-2026-12-30` and the branch `backup/ui-2026-12-30`. From the ROAR folder, on `main`:
+- The styles shared by every page are in `website/ui.css`.
+- **The moving parts (31 December 2026)** are in `website/portal/flow.js` and `website/portal/flow.css`, loaded only in My ROAR:
+  - Home: one panel with today's reading and the last seven days as a curve. A note counts as ten questions for the height of the curve; the words show the real numbers.
+  - Send, Reply and Post buttons fold into a paper plane. If sending fails, the button says Retry and the text stays in the box.
+  - New messages and notifications land at the bottom right as a card; a message can be answered on the card.
+  - The member directory opens as a wall of faces, with a List view beside it. Each member's card and the membership card (turn it over for the details and the check code) are there too.
+  - **Notify me** on a Community post tells the member about every new reply. It uses the `post_follows` table (schema PART 38).
+- **Home page opening:** beams of particles meet and settle into the dose wash. It is in `website/js/hero-shader.js`.
+- People whose device is set to reduce motion see all of this without movement.
+- **Going back to the old look:** the site as it was just before the 31 December changes is kept on GitHub as the tag `backup-ui-2026-12-31` and the branch `backup/ui-2026-12-31`. (The design before that is `backup-ui-2026-12-30`.) From the ROAR folder, on `main`:
 
   ```
   git rm -r -q website
-  git checkout backup-ui-2026-12-30 -- website
+  git checkout backup-ui-2026-12-31 -- website
   git commit -m "Go back to the previous design"
   git push
   ```

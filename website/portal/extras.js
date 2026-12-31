@@ -1055,16 +1055,20 @@
   // Every approved member is listed automatically (schema PART 36); a member can take themselves out
   const KIND = { founder: "Founders' Council", mentor: 'Mentor', founding: 'Founding Member', member: 'Member' };
   const STAGE = { resident: 'Resident', young_ro: 'Young radiation oncologist', senior: 'Senior radiation oncologist', mentor: 'Senior radiation oncologist', honorary: 'Honorary member' };
-  const dirState = { q: '', kind: '', state: '' };
+  const dirState = { q: '', kind: '', state: '', as: localStorage.getItem('roar-dir-view') === 'list' ? 'list' : 'wall' };
   async function directory() {
     const [rows, prof] = await Promise.all([D.directory(), D.myProfile()]);
     const states = [...new Set(rows.map(r => r.state).filter(Boolean))].sort(), kinds = Object.keys(KIND).filter(k => rows.some(r => r.kind === k));
-    const ini = n => String(n).replace(/^dr\.?\s+/i, '').split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+    const FX = window.ROAR_FLOW, ini = FX.initials;
     page('community', 'directory', head('Community', 'Member directory', 'Every approved ROAR member, listed automatically. Only signed-in members can see it.') +
       `<div class="toolbar x-toolbar dir-bar"><input type="search" id="dir-q" placeholder="Search by name, institution, city or interest" aria-label="Search the directory" value="${esc(dirState.q)}">
         <select id="dir-kind" aria-label="Kind of member"><option value="">All members</option>${kinds.map(k => `<option value="${k}"${dirState.kind === k ? ' selected' : ''}>${esc(KIND[k])}</option>`).join('')}</select>
-        <select id="dir-st" aria-label="State"><option value="">All states</option>${states.map(s => `<option${dirState.state === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
-      <p class="muted" id="dir-n" role="status"></p><h2 class="sr-only">Members</h2><div id="dir-list" class="dir-grid"></div>
+        <select id="dir-st" aria-label="State"><option value="">All states</option>${states.map(s => `<option${dirState.state === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        <div class="fl-seg" id="dir-as" role="group" aria-label="How to show members" data-key="dir-as">${[['wall', 'Wall'], ['list', 'List']].map(([k, l]) => `<button type="button" data-as="${k}" aria-pressed="${dirState.as === k}" class="${dirState.as === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <p class="muted" id="dir-n" role="status"></p><h2 class="sr-only">Members</h2>
+      <div class="dir-wall" id="dir-wall" hidden><div class="dome" id="dir-dome" role="group" aria-label="Wall of members. Drag it, or use the left and right arrow keys"></div>
+        <button type="button" class="dome-go l" data-turn="1" aria-label="Earlier members">${FX.svg('M14.500 6l-6 6 6 6', 22)}</button><button type="button" class="dome-go r" data-turn="-1" aria-label="More members">${FX.svg('M9.500 6l6 6-6 6', 22)}</button></div>
+      <div id="dir-list" class="dir-grid"></div>
       ${member ? `<details class="panel glass dir-mine"${member.directory_hidden ? ' open' : ''}><summary>Your entry in the directory</summary><form class="pform" id="dir-me">
           <label class="check"><input type="checkbox" id="dir-listed"${member.directory_hidden ? '' : ' checked'}> Show me in the directory</label>
           <div class="row"><div><label for="dir-city">City</label><input id="dir-city" maxlength="80" value="${esc((prof && prof.city) || member.city || '')}"></div>
@@ -1079,20 +1083,35 @@
           ${(p.interests || []).length ? `<span class="dir-i">${p.interests.slice(0, 4).map(i => tag(i)).join('')}</span>` : ''}</span>`;
       return p.username ? `<a class="dir-card glass" href="#community/u/${esc(p.username)}">${inner}</a>` : `<div class="dir-card glass">${inner}</div>`;
     };
-    let photos = {};
+    let photos = {}, wall = null;
+    const place = p => [...new Set([p.city, p.state].filter(Boolean))].join(', ');
+    const roleOf = p => p.kind === 'founder' ? p.cabinet_role || KIND.founder : p.stage || STAGE[p.category] || KIND[p.kind] || 'Member';
+    const people = rows.map(r => ({ r, name: r.name, sub: [roleOf(r), place(r)].filter(Boolean).join(', '), photo: '' }));
+    const openCard = (p, from) => { const r = p.r; FX.personCard({ name: r.name, me: r.is_me, photo: p.photo, role: roleOf(r) + (r.kind === 'founder' && r.founder_id ? ' · ' + r.founder_id : ''), place: r.institution || place(r),
+      note: [r.institution ? place(r) : '', r.kind === 'mentor' ? 'Mentor' : (r.interests || []).slice(0, 3).join(', ')].filter(Boolean).join('. '),
+      profile: r.username ? '#community/u/' + encodeURIComponent(r.username) : '', message: r.username && !r.is_me ? () => window.ROAR_COMMUNITY.message(ctx, r.username) : null }, from); };
     const draw = () => {
       dirState.q = $('#dir-q').value; dirState.kind = $('#dir-kind').value; dirState.state = $('#dir-st').value;
       const words = dirState.q.toLowerCase().split(/\s+/).filter(Boolean);
       const shown = rows.filter(p => (!dirState.kind || p.kind === dirState.kind) && (!dirState.state || p.state === dirState.state)
         && words.every(w => [p.name, p.institution, p.city, p.state, p.stage, p.cabinet_role, ...(p.interests || [])].join(' ').toLowerCase().includes(w)));
       $('#dir-n').textContent = `${shown.length} ${shown.length === 1 ? 'member' : 'members'}`;
+      const asWall = dirState.as === 'wall' && shown.length > 0;
+      $('#dir-wall').hidden = !asWall; $('#dir-list').hidden = asWall;
+      if (asWall) {
+        if (!wall) wall = FX.dome($('#dir-dome'), people, openCard);
+        const on = new Set(shown.map(p => p.id)); wall.find(shown.length === rows.length ? null : p => on.has(p.r.id));
+        return;
+      }
       $('#dir-list').innerHTML = shown.map(card).join('') || '<div class="card empty-state">Nobody matches. Try fewer words or another state.</div>';
       $$('#dir-list img[data-photo]').forEach(i => { const u = photos[i.dataset.photo]; if (u) i.src = u; });
     };
     ['input', 'change'].forEach(e => ['#dir-q', '#dir-kind', '#dir-st'].forEach(s => $(s).addEventListener(e, draw)));
+    $('#dir-as').addEventListener('click', e => { const b = e.target.closest('[data-as]'); if (!b) return; dirState.as = b.dataset.as; localStorage.setItem('roar-dir-view', b.dataset.as); $$('#dir-as button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); draw(); });
+    $$('#dir-wall [data-turn]').forEach(b => b.addEventListener('click', () => wall && wall.turn(+b.dataset.turn)));
     draw();
     const paths = rows.map(r => r.avatar_path).filter(Boolean);
-    if (paths.length) D.photos(paths).then(m => { photos = m; if ($('#dir-list')) draw(); }).catch(e => console.warn(e));
+    if (paths.length) D.photos(paths).then(m => { photos = m; people.forEach(p => { p.photo = m[p.r.avatar_path] || ''; }); if (wall) wall.photos(); if ($('#dir-list')) draw(); }).catch(e => console.warn(e));
     const f = $('#dir-me');
     if (f) f.addEventListener('submit', async e => {
       e.preventDefault();

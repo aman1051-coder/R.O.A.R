@@ -760,7 +760,6 @@ a.ne-item:hover .ne-title { color: var(--accent); text-decoration: underline; te
 .site-footer .brand-full { color: var(--text); }
 .login-card .brand-full .logo-svg { width: 200px; }
 .sidebar .brand .logo-svg { height: 28px; width: 87px; }
-.mcard .brand .logo-svg, .mc-top .brand .logo-svg { height: 22px; width: 69px; }
 @media (max-width: 1180px) { .bar .brand .logo-svg { height: 26px; width: 81px; } }
 
 /* ---------- Account menu (shown on every page once signed in) */
@@ -1026,7 +1025,7 @@ dialog.popup::backdrop { background: rgba(5, 10, 22, .6); }
 /* ---------- Home page hero: dose-distribution shader (js/hero-shader.js) ---------- */
 .hero-dose { position: relative; overflow: hidden; margin-top: -88px; padding: 150px 0 0; color: #e8edf5; isolation: isolate;
   background: radial-gradient(60% 70% at 74% 50%, rgba(42,100,166,.55), transparent 70%), radial-gradient(18% 22% at 74% 50%, rgba(var(--tint),.55), transparent 70%), #0A1230; }
-#hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; opacity: 0; transition: opacity 1.2s ease; }
+#hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; opacity: 0; transition: opacity .5s ease; }
 #hero-canvas.on { opacity: 1; }
 .hero-dose::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(90deg, rgba(10,18,48,.92) 0%, rgba(10,18,48,.78) 38%, rgba(10,18,48,.15) 68%, rgba(10,18,48,0) 100%), linear-gradient(0deg, rgba(10,18,48,.85), transparent 30%); }

@@ -12,7 +12,7 @@ let cfg: Record<string, string> | null = null;
 
 const WHAT: Record<string, string> = {
   like: 'liked your post', comment: 'commented on your post', reply: 'replied to your comment', follow: 'started following you',
-  mention: 'mentioned you', quote: 'quoted your post', accepted: 'accepted your answer', repost: 'reposted your post',
+  mention: 'mentioned you', quote: 'quoted your post', accepted: 'accepted your answer', repost: 'reposted your post', watch: 'replied on a post you follow',
 };
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 

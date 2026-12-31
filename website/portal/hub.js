@@ -49,6 +49,8 @@
       savePrefs: r => one(sb.from('alert_prefs').upsert({ ...r, user_id: uid, updated_at: new Date().toISOString() })),
       posts: async () => { const [rows, bl] = await Promise.all([get(sb.from('posts').select('id, title, body, kind, created_at, author_id, accepted_comment_id, author:profiles!posts_author_id_fkey(display_name, avatar_path), n:comments!comments_post_id_fkey(count)').eq('hidden', false).order('created_at', { ascending: false }).limit(12)), get(sb.from('user_blocks').select('blocked_id'))]); const no = new Set(bl.map(b => b.blocked_id)); return rows.filter(p => !no.has(p.author_id)).slice(0, 3); },
       photos: async paths => { const { data } = await sb.storage.from('community').createSignedUrls(paths, 3600); return Object.fromEntries((data || []).filter(d => d.signedUrl).map(d => [d.path, d.signedUrl])); },
+      week: from => get(sb.from('academy_activity').select('day, answers, notes').eq('user_id', uid).gte('day', from)),
+      newest: async () => { const [rows, bl] = await Promise.all([get(sb.from('profiles').select('id, username, display_name, avatar_path, stage, institution').order('created_at', { ascending: false }).limit(16)), get(sb.from('user_blocks').select('blocked_id'))]); const no = new Set(bl.map(b => b.blocked_id)); return rows.filter(p => !no.has(p.id)); },
       setPassword: async pw => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; },
       digests: () => get(sb.from('digests').select('id, send_on, title, intro, body, status, queued_at').order('send_on', { ascending: false }).limit(12)),
       start: async () => {
@@ -116,6 +118,8 @@
       prefs: async () => S().alert_prefs.find(p => p.user_id === uid) || null,
       savePrefs: async r => { const s = S(); s.alert_prefs = s.alert_prefs.filter(p => p.user_id !== uid); s.alert_prefs.push({ ...r, user_id: uid }); save(); },
       posts: async () => { const c = S().community || {}; return [...(c.posts || [])].filter(p => !p.hidden).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 3).map(p => ({ ...p, author: (c.profiles || []).find(x => x.id === p.author_id), n: [{ count: (c.comments || []).filter(x => x.post_id === p.id).length }] })); },
+      week: async from => Object.entries((JSON.parse(localStorage.getItem('roar-academy-extra') || '{}').act) || {}).filter(([d]) => d >= from).map(([day, a]) => ({ day, answers: a.answers || 0, notes: a.notes || 0 })),
+      newest: async () => [...(((S().community || {}).profiles) || [])].reverse(),
       setPassword: async () => { throw new Error('Demo mode: passwords are not stored.'); },
       digests: async () => {
         const all = (ctx.Demo.s.digests || []).slice().sort((a, b) => b.send_on.localeCompare(a.send_on));
@@ -156,13 +160,14 @@
   // ---------------------------------------------------------------- Home
   async function home() {
     root().innerHTML = '<div class="card empty-state">Loading your dashboard…</div>';
-    const [member, events, opps, att, entries, out, inn, mine, st, prefs, digests, posts] = await Promise.all([
+    const today = todayIST(), week = [6, 5, 4, 3, 2, 1, 0].map(n => new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10));
+    const [member, events, opps, att, entries, out, inn, mine, st, prefs, digests, posts, acts, newest] = await Promise.all([
       D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(),
-      D.start().catch(() => ({})), D.prefs().catch(() => null), D.digests().catch(() => []), D.posts().catch(() => [])]);
-    const R = window.ROAR_RULES;
+      D.start().catch(() => ({})), D.prefs().catch(() => null), D.digests().catch(() => []), D.posts().catch(() => []),
+      D.week(week[0]).catch(() => []), D.newest().catch(() => [])]);
+    const R = window.ROAR_RULES, F = window.ROAR_FLOW;
     const name = (member && member.full_name) || (JSON.parse(localStorage.getItem('roar-me') || '{}').name) || '';
     const hours = cmeTotal(att, entries, year());
-    const today = todayIST();
     const next = events.filter(e => (e.ends_on || e.starts_on) >= today).slice(0, 3);
     const fresh = opps.filter(o => !o.deadline || o.deadline >= today).slice(0, 3);
     const pendingIn = inn.filter(r => r.status === 'pending').length;
@@ -208,9 +213,12 @@
     const hour = new Date(Date.now() + 5.5 * 36e5).getUTCHours();
     const hello = `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}`;
     const first = name.replace(/^Dr\.?\s+/i, '').split(' ')[0];
+    const inDays = d => { const n = Math.round((Date.parse(d) - Date.parse(today)) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : n + ' days'; };
     const when = (d, title, text, href, extra) => { const x = new Date(d + 'T00:00:00+05:30'), tz = { timeZone: 'Asia/Kolkata' };
-      return `<li class="hm-date"><span class="hm-day"><b>${x.toLocaleDateString('en-IN', { day: 'numeric', ...tz })}</b><small>${x.toLocaleDateString('en-IN', { month: 'short', ...tz })}</small></span>
-        <span class="hm-what">${href ? `<a href="${href}">${esc(title)}</a>` : `<b>${esc(title)}</b>`}<small>${text}</small>${extra || ''}</span></li>`; };
+      return `<li class="hm-date"><span class="hm-day"><b>${x.toLocaleDateString('en-IN', { day: 'numeric', ...tz })}</b>${x.toLocaleDateString('en-IN', { month: 'short', ...tz })}</span>
+        <span class="hm-what">${href ? `<a href="${href}">${esc(title)}</a>` : `<b>${esc(title)}</b>`}<small>${text}</small>${extra || ''}</span><em>${inDays(d)}</em></li>`; };
+    const coming = next.map(e => ({ date: e.starts_on, html: when(e.starts_on, e.title, `${esc(e.kind || 'Event')}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''}${e.city ? ', ' + esc(e.city) : ''}${e.cme_hours ? `. ${num(e.cme_hours)} CME ${+e.cme_hours === 1 ? 'hour' : 'hours'}` : ''}`, '#learning/events') }));
+    const dates = more => { const all = [...coming, ...more].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7); return all.length ? `<ol class="hm-dates">${all.map(x => x.html).join('')}</ol>` : ''; };
     const KIND = { question: ['Question', ''], case: ['Case', ' tag-amber'], article: ['Article', ''], news: ['News', ''] };
     const postRow = p => { const n = (p.n && p.n[0] && p.n[0].count) || 0, ans = p.kind === 'question' && p.accepted_comment_id;
       return `<a class="hub-post" href="#community/p/${esc(p.id)}">
@@ -227,43 +235,70 @@
     const left = S && S.exam ? Math.ceil((Date.parse(S.exam.date) - Date.parse(today)) / 864e5) : null;
     const did = S && S.day === today && S.did ? S.did : { notes: 0, answers: 0 };
     const nNotes = S ? Math.min(6, S.perDay || 2) : 0, studied = S && did.notes >= nNotes && did.answers >= S.goal;
-    const study = S && S.next.length ? `<section class="hm-study" aria-labelledby="hm-study-h">
-        <div class="hm-study-top"><div><p>${studied ? 'Done for today' : S.going ? "Today's study session: carry on with" : "Today's study session"}</p>
-          <h2 id="hm-study-h">${esc(S.next[0].title)}</h2>
-          <p>${esc(S.next[0].subject)}. ${nNotes} ${nNotes === 1 ? 'note' : 'notes'} and ${S.goal} questions${did.notes || did.answers ? `; ${did.notes} ${did.notes === 1 ? 'note' : 'notes'} and ${did.answers} ${did.answers === 1 ? 'question' : 'questions'} done today` : ''}</p></div>
-          <div class="hm-study-go"><a class="btn hm-start" href="#academy/n/${esc(S.next[0].key)}">${studied ? 'Read ahead' : S.going ? 'Continue reading' : 'Start session'}</a><a class="hm-q" href="#academy/quiz${S.due ? '/due' : ''}">${S.due ? `${S.due} questions to review` : 'Practise questions'}</a></div></div>
-        <div class="hm-track" role="progressbar" aria-valuemin="0" aria-valuemax="${S.total}" aria-valuenow="${S.read}" aria-label="Notes read"><i style="width:${Math.max(1, Math.round(S.read / S.total * 100))}%"></i></div>
-        <p class="hm-study-foot"><span>${S.read} of ${S.total} notes read${S.streak > 1 ? `. ${S.streak} days in a row` : ''}</span><a href="#academy/plan">${left !== null && left >= 0 ? `${esc(S.exam.name)}, ${ctx.fmt(S.exam.date)}` : 'Set your exam date'}</a></p></section>`
-      : `<section class="hm-study" aria-labelledby="hm-study-h"><div class="hm-study-top"><div><p>ROAR Academy</p><h2 id="hm-study-h">Plan your study</h2><p>Open the library once and your next note, your questions and your progress show here every day.</p></div>
-          <div class="hm-study-go"><a class="btn hm-start" href="#academy">Open the library</a><a class="hm-q" href="#academy/plan">Set your exam date</a></div></div></section>`;
+    const N = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
+    const read = S && S.next.length ? `<p>${studied ? 'Done for today. Next in your plan' : S.going ? 'Carry on reading' : "Today's reading"}</p>
+        <h2>${esc(S.next[0].title)}</h2>
+        <p>${esc(S.next[0].subject)}. Today: ${N(nNotes, 'note')} and ${N(S.goal, 'question')}</p>
+        <div class="hm-go"><a class="btn hm-start" href="#academy/n/${esc(S.next[0].key)}">${studied ? 'Read ahead' : S.going ? 'Continue reading' : 'Start reading'}</a><a class="btn hm-q" href="#academy/quiz${S.due ? '/due' : ''}">${S.due ? `Review ${N(S.due, 'question')}` : 'Practise questions'}</a></div>`
+      : `<p>ROAR Academy</p><h2>Plan your study</h2><p>Open the library once, and your next note and your week show here every day.</p>
+        <div class="hm-go"><a class="btn hm-start" href="#academy">Open the library</a><a class="btn hm-q" href="#academy/quiz">Practise questions</a></div>`;
+    const exam = left !== null && left >= 0 ? `<a href="#academy/plan">${left === 0 ? `${esc(S.exam.name)} is today` : `${N(left, 'day')} to ${esc(S.exam.name)}`}</a>` : `<a href="#academy/plan">${st.exam ? 'Your exam plan' : 'Set your exam date'}</a>`;
+    const people = newest.filter(p => p.id !== uid && p.display_name).slice(0, 7);
 
     root().innerHTML = `<div class="hm">
-      <header class="hm-top"><div><h1>${first ? `${hello}, Dr. ${esc(first)}` : hello}</h1><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</p></div>
-        <div class="hm-inboxes">${inboxBtn('messages', 'Messages', 'M4 6h16v12H4zM4 7l8 6 8-6')}${inboxBtn('notifications', 'Notifications', 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4')}</div></header>
+      <section class="hm-now" aria-labelledby="hm-hi"><svg class="hm-rose" viewBox="-420 -420 840 840" aria-hidden="true">${F.rosette(330)}</svg>
+        <header class="hm-top"><div><h1 id="hm-hi">${first ? `${hello}, Dr. ${esc(first)}` : hello}</h1><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}. ${exam}</p></div>
+          <div class="hm-inboxes">${inboxBtn('messages', 'Messages', 'M4 6h16v12H4zM4 7l8 6 8-6')}${inboxBtn('notifications', 'Notifications', 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4')}</div></header>
+        <div class="hm-next">${read}</div>
+        <div class="hm-week"><p id="hm-wk"></p><svg role="img"></svg></div>
+        ${S ? `<p class="hm-foot"><span>${S.read} of ${S.total} notes read${S.streak > 1 ? `. ${S.streak} days in a row` : ''}</span><i role="progressbar" aria-valuemin="0" aria-valuemax="${S.total}" aria-valuenow="${S.read}" aria-label="Notes read"><b style="width:${Math.max(1, Math.round(S.read / S.total * 100))}%"></b></i></p>` : ''}</section>
       ${ctx.isFounder ? `<a class="hm-council" href="../council/"><b>Founders' Council</b><span id="hm-council-n">Applications, votes and messages waiting for you</span><em>Open</em></a>${digestNote}` : ''}
-      ${study}
       ${startPanel}
       <div class="hm-cols"><div>
+        <section class="hm-case" id="hm-case" hidden></section>
         <section aria-labelledby="hm-com"><div class="hub-h"><h2 id="hm-com">New in Community</h2><a href="#community">Open Community</a></div>
           <div class="hub-com">${posts.length ? `<div class="hub-posts">${posts.map(postRow).join('')}</div>` : '<p>Ask a question, share a case or an article, and hear from residents and consultants across India.</p>'}</div></section>
-        <section class="hm-case" id="hm-case" hidden></section>
         <section aria-labelledby="hm-open"><div class="hub-h"><h2 id="hm-open">New openings</h2><a href="#careers">All openings</a></div>
           ${fresh.length ? `<ul class="hm-list">${fresh.map(o => `<li><div>${safeUrl(o.url) ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a>` : `<b>${esc(o.title)}</b>`}<small>${[o.organisation, o.location].filter(Boolean).map(esc).join(', ')}${o.deadline ? `. Apply by ${ctx.fmt(o.deadline)}` : ''}</small></div>${tag(o.kind)}</li>`).join('')}</ul>` : '<p class="muted">No open positions right now. <a href="#settings">Get an email when one is posted</a>.</p>'}</section>
         ${digestPanel ? digestPanel.replace('panel glass ', '') : ''}
       </div><div>
-        <section id="hm-due" aria-labelledby="hm-due-h"><div class="hub-h"><h2 id="hm-due-h">Deadlines</h2></div><p class="muted">Checking your deadlines…</p></section>
         ${pendingIn ? `<section class="hm-wait"><h2>Waiting for your reply</h2><p><b>${pendingIn} ${pendingIn === 1 ? 'resident has' : 'residents have'} asked you to be their mentor.</b></p><a class="btn btn-glass small" href="#mentorship">Reply</a></section>` : ''}
-        <section aria-labelledby="hm-up"><div class="hub-h"><h2 id="hm-up">Coming up</h2><a href="#learning/calendar">Calendar</a></div>
-          ${next.length ? `<ul class="hm-list">${next.map(e => when(e.starts_on, e.title, `${esc(e.kind || 'Event')}${window.ROAR_RICH.hours(e) ? ', ' + window.ROAR_RICH.hours(e) : ''}${e.city ? ', ' + esc(e.city) : ''}${e.cme_hours ? `. ${num(e.cme_hours)} CME ${+e.cme_hours === 1 ? 'hour' : 'hours'}` : ''}`, '#learning/events')).join('')}</ul>` : '<p class="muted">Nothing scheduled yet.</p>'}</section>
-        <section aria-labelledby="hm-rec"><div class="hub-h"><h2 id="hm-rec">Your record</h2></div>
-          <dl class="hm-rec">
-            <div><dt>Membership</dt><dd>${esc(memLine)}</dd><a href="${memLink}">${memCta}</a></div>
-            <div><dt>CME in ${year()}</dt><dd>${num(hours)} ${hours === 1 ? 'hour' : 'hours'}, ${att.length} ${att.length === 1 ? 'certificate' : 'certificates'}</dd><a href="#learning">Open</a></div>
-            <div><dt>Mentorship</dt><dd>${openOut ? `${openOut} active ${openOut === 1 ? 'request' : 'requests'}` : mine ? (mine.status === 'approved' ? 'You are mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'No mentor yet'}</dd><a href="#mentorship">${openOut || mine ? 'Open' : 'Find a mentor'}</a></div>
-          </dl></section>
+        <section aria-labelledby="hm-up"><div class="hub-h"><h2 id="hm-up">Your dates</h2><a href="#learning/calendar">Open the calendar</a></div><div id="hm-due">${dates([]) || '<p class="muted">Checking your dates…</p>'}</div></section>
+        ${people.length ? `<section class="hm-ppl" aria-labelledby="hm-new"><div class="hub-h"><h2 id="hm-new">New members</h2><a href="#community/directory">Open the directory</a></div>
+          <div class="hm-stack">${people.map((p, i) => `<button type="button" data-face="${i}" aria-label="${esc(p.display_name)}" title="${esc(p.display_name)}">${F.face({ name: p.display_name })}</button>`).join('')}</div></section>` : ''}
       </div></div>
-      <nav class="hm-more" aria-label="Shortcuts"><a href="#learning">Check in to a session</a><a href="#learning/log">Log CME</a><a href="#welfare/checkin">Monthly check-in</a><a href="#careers">Ask for career help</a><a href="#home/year">Your year with ROAR</a><a href="#settings">Settings</a><button type="button" id="hub-tour">Take the tour again</button></nav>
+      <section class="hm-record" aria-labelledby="hm-rec"><h2 id="hm-rec">Your record</h2>
+        <dl class="hm-rec">
+          <div><dt>Membership</dt><dd>${esc(memLine)}</dd><a href="${memLink}">${memCta}</a></div>
+          <div><dt>CME in ${year()}</dt><dd>${num(hours)} ${hours === 1 ? 'hour' : 'hours'}, ${att.length} ${att.length === 1 ? 'certificate' : 'certificates'}</dd><a href="#learning">Open</a></div>
+          <div><dt>Mentorship</dt><dd>${openOut ? `${openOut} active ${openOut === 1 ? 'request' : 'requests'}` : mine ? (mine.status === 'approved' ? 'You are mentoring' : mine.status === 'pending' ? 'Awaiting approval' : 'Paused') : 'No mentor yet'}</dd><a href="#mentorship">${openOut || mine ? 'Open' : 'Find a mentor'}</a></div>
+        </dl>
+        <nav class="hm-more" aria-label="Shortcuts"><a href="#learning">Check in to a session</a><a href="#learning/log">Log CME</a><a href="#welfare/checkin">Monthly check-in</a><a href="#careers">Ask for career help</a><a href="#home/year">Your year with ROAR</a><a href="#settings">Settings</a><button type="button" id="hub-tour">Take the tour again</button></nav></section>
       </div>`;
+
+    // The week as a curve. Its height counts a note as ten questions; the words beside it give the real numbers.
+    const days = week.map(d => { const a = acts.find(x => x.day === d) || {}; return { d, notes: Math.max(a.notes || 0, d === today ? did.notes : 0), answers: Math.max(a.answers || 0, d === today ? did.answers : 0) }; });
+    const sum = days.reduce((a, d) => ({ notes: a.notes + d.notes, answers: a.answers + d.answers }), { notes: 0, answers: 0 });
+    const amount = d => [d.notes ? N(d.notes, 'note') : '', d.answers ? N(d.answers, 'question') : ''].filter(Boolean).join(' and ');
+    const dayName = (d, weekday) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday, timeZone: 'UTC' });
+    const wk = $('#hm-wk'), plot = root().querySelector('.hm-week svg');
+    const rest = () => { wk.innerHTML = amount(days[6]) ? `<b>${amount(days[6])}</b> today` : amount(sum) ? `<b>${amount(sum)}</b> in the last seven days` : 'Your week of study shows here as you read and answer questions'; };
+    plot.setAttribute('aria-label', 'Study in the last seven days: ' + days.map(d => `${dayName(d.d, 'long')} ${amount(d) || 'none'}`).join(', '));
+    rest();
+    const curve = () => {
+      const w = plot.clientWidth, h = plot.clientHeight; if (!w) return;
+      const v = days.map(d => d.notes * 10 + d.answers), top = Math.max(20, ...v), pad = w < 500 ? 28 : 46, x = i => pad + i * (w - pad * 2) / 6, y = n => h - 40 - n / top * (h - 66), pt = v.map((n, i) => [x(i), y(n)]);
+      let d = `M0 ${pt[0][1]}L${pt[0]}`; for (let i = 0; i < 6; i++) { const m = (pt[i][0] + pt[i + 1][0]) / 2; d += `C${m} ${pt[i][1]} ${m} ${pt[i + 1][1]} ${pt[i + 1]}`; } d += `L${w} ${pt[6][1]}`;
+      const col = (w - pad * 2) / 6;
+      plot.innerHTML = `<path class="wa" d="${d}V${h}H0Z"/><path class="wl" pathLength="1" d="${d}"/>${pt.map((q, i) => `<g data-i="${i}"${i === 6 ? ' class="now"' : ''}><rect x="${q[0] - col / 2}" width="${col}" height="${h}" fill="transparent"/><circle cx="${q[0]}" cy="${q[1]}" r="${i === 6 ? 8 : 5}"/><text x="${q[0]}" y="${h - 12}" text-anchor="middle">${i === 6 ? 'Today' : dayName(days[i].d, 'short')}</text></g>`).join('')}`;
+    };
+    new ResizeObserver((e, o) => plot.isConnected ? curve() : o.disconnect()).observe(plot);
+    ['pointerover', 'pointerdown'].forEach(t => plot.addEventListener(t, e => { const g = e.target.closest('g'); if (!g) return; const i = +g.dataset.i, a = amount(days[i]); if (i === 6) return rest(); wk.innerHTML = a ? `<b>${a}</b> on ${dayName(days[i].d, 'long')}` : `No study on ${dayName(days[i].d, 'long')}`; }));
+    plot.addEventListener('pointerleave', rest);
+
+    root().querySelectorAll('[data-face]').forEach(b => b.addEventListener('click', () => { const p = people[+b.dataset.face]; F.personCard({ name: p.display_name, role: p.stage, place: p.institution, photo: p.photo, profile: '#community/u/' + encodeURIComponent(p.username), message: () => window.ROAR_COMMUNITY.message(ctx, p.username) }, b); }));
+    const faces = people.filter(p => p.avatar_path);
+    if (faces.length) D.photos(faces.map(p => p.avatar_path)).then(m => faces.forEach(p => { p.photo = m[p.avatar_path]; const b = root().querySelector(`[data-face="${people.indexOf(p)}"]`); if (b && p.photo) b.innerHTML = F.face({ name: p.display_name, photo: p.photo }); })).catch(() => { });
     document.dispatchEvent(new CustomEvent('roar:nav'));   // puts the counts on the two buttons
 
     // Deadlines and the case of the week arrive a moment later, so the page never waits for them
@@ -272,7 +307,7 @@
       const box = $('#hm-due'); if (!box) return;
       const conf = ((m && m.due) || []).filter(d => d.follow || Date.parse(d.date) - Date.now() < 45 * 864e5).slice(0, 3);
       const all = [...apps.map(a => ({ date: a.date, html: when(a.date, a.title, `${a.done} of ${a.of} steps done${a.next ? `. Next: ${esc(a.next)}` : ''}`, a.href, `<span class="hm-bar"><i style="width:${a.of ? Math.round(a.done / a.of * 100) : 0}%"></i></span>`) })), ...conf.map(d => ({ date: d.date, html: when(d.date, d.title, d.what, d.href) }))].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
-      box.querySelector('p').outerHTML = all.length ? `<ul class="hm-list">${all.map(x => x.html).join('')}</ul>` : '<p class="muted">Nothing due. <a href="#careers/conferences">Follow a conference</a> or <a href="#careers/fellowships">track a fellowship</a> and its dates appear here.</p>';
+      box.innerHTML = dates(all) + (all.length ? '' : '<p class="muted">No deadlines yet. <a href="#careers/conferences">Follow a conference</a> or <a href="#careers/fellowships">track a fellowship</a> and its dates appear here.</p>');
       if (m && m.open) drawCase(m.open, m.vote);
     });
     function drawCase(c, vote) {
@@ -281,7 +316,7 @@
       box.hidden = false;
       box.innerHTML = `<p class="hm-case-k">Case of the week${c.site ? ', ' + esc(c.site) : ''}</p><h2>${esc(c.title)}</h2><p>${esc(c.question)}</p>
         <div class="hm-opts" role="group" aria-label="Your answer">${c.options.map((o, i) => { const p = voted && c.votes && total ? Math.round(100 * c.votes[i] / total) : null;
-          return `<button type="button" data-i="${i}" aria-pressed="${i === c.my_choice}"><span>${esc(o)}</span>${p !== null ? `<b>${p}%</b>` : ''}</button>`; }).join('')}</div>
+          return `<button type="button" data-i="${i}" aria-pressed="${i === c.my_choice}"${p !== null ? ` style="--n:${p}%"` : ''}><i></i><span>${esc(o)}</span>${p !== null ? `<b>${p}%</b>` : ''}</button>`; }).join('')}</div>
         <p class="hm-case-f"><span>${voted ? `${total} ${total === 1 ? 'vote' : 'votes'}. You can change yours until ${ctx.fmt(c.closes_at)}.` : `Vote to see how others answered. The expert view opens on ${ctx.fmt(c.closes_at)}.`}</span><a href="#learning/case/${esc(c.id)}">Read the case</a></p>`;
       box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', async () => {
         box.querySelectorAll('[data-i]').forEach(x => { x.disabled = true; });

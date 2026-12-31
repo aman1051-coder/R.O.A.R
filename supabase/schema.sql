@@ -5544,3 +5544,53 @@ grant execute on function public.save_directory_entry(boolean, text, text, text[
 alter table public.posts add column if not exists contours boolean not null default false;
 alter table public.posts drop constraint if exists posts_contours_check;
 alter table public.posts add constraint posts_contours_check check (not contours or cardinality(image_paths) = 2);
+
+
+-- =====================================================================================================
+-- PART 38: "Notify me" on a Community post (2026-12-31)
+-- A member can follow the answers on somebody else's post. Each new comment then tells them once.
+-- Who follows a post is private: members see only their own rows.
+-- =====================================================================================================
+create table if not exists public.post_follows (
+  post_id    uuid not null references public.posts(id) on delete cascade,
+  user_id    uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+create index if not exists post_follows_user_idx on public.post_follows (user_id);
+alter table public.post_follows enable row level security;
+revoke all on public.post_follows from anon, authenticated;
+grant select, insert, delete on public.post_follows to authenticated;
+drop policy if exists post_follows_own on public.post_follows;
+drop policy if exists post_follows_add on public.post_follows;
+drop policy if exists post_follows_drop on public.post_follows;
+create policy post_follows_own on public.post_follows for select to authenticated using (user_id = (select auth.uid()));
+create policy post_follows_add on public.post_follows for insert to authenticated with check (user_id = (select auth.uid()) and public.can_learn()
+  and exists (select 1 from public.posts p where p.id = post_id and not p.hidden and not public.blocked_with(p.author_id)));
+create policy post_follows_drop on public.post_follows for delete to authenticated using (user_id = (select auth.uid()));
+
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('like', 'comment', 'reply', 'follow', 'mention', 'quote', 'accepted', 'repost', 'deadline', 'interest', 'watch'));
+
+-- As before (post author, the person replied to, anyone mentioned), then the members who follow the post and were not told already
+create or replace function public.community_on_comment() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare post_author uuid; parent_author uuid; r record;
+begin
+  select author_id into post_author from public.posts where id = new.post_id;
+  if new.parent_id is not null then
+    select author_id into parent_author from public.comments where id = new.parent_id;
+    perform public.community_notify(parent_author, new.author_id, 'reply', new.post_id, new.id);
+  end if;
+  if post_author is distinct from parent_author then
+    perform public.community_notify(post_author, new.author_id, 'comment', new.post_id, new.id);
+  end if;
+  perform public.community_mentions(new.body, new.author_id, new.post_id, new.id);
+  for r in select f.user_id from public.post_follows f where f.post_id = new.post_id and f.user_id is distinct from post_author
+             and not exists (select 1 from public.notifications n where n.user_id = f.user_id and n.comment_id = new.id) loop
+    perform public.community_notify(r.user_id, new.author_id, 'watch', new.post_id, new.id);
+  end loop;
+  return null;
+end $$;
+revoke execute on function public.community_on_comment() from public, anon, authenticated;

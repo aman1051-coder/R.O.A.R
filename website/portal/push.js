@@ -36,21 +36,27 @@
       paint();
       const onNotifs = /^#community\/notifications/.test(location.hash), onChats = /^#community\/messages/.test(location.hash);
       if (started && document.visibilityState === 'visible') {
-        if (last.notifs > was.notifs && !onNotifs) pop('New in Community', last.notifs - was.notifs === 1 ? 'You have a new notification.' : `You have ${last.notifs - was.notifs} new notifications.`, '#community/notifications');
-        else if (last.chats + last.requests > was.chats + was.requests && !onChats) pop('New message', 'Open Messages to read it.', '#community/messages');
+        if (last.chats + last.requests > was.chats + was.requests && !onChats) await landMessage();
+        else if (last.notifs > was.notifs && !onNotifs) await landNote(last.notifs - was.notifs);
       }
       started = true;
     } catch (e) { }
   }
-  function pop(title, text, href) {
-    const old = document.querySelector('.live-pop'); if (old) old.remove();
-    const el = document.createElement('a');
-    el.className = 'live-pop'; el.href = href; el.setAttribute('role', 'status');
-    el.innerHTML = `<b></b><span></span>`;
-    el.querySelector('b').textContent = title; el.querySelector('span').textContent = text;
-    el.addEventListener('click', () => el.remove());
-    document.body.appendChild(el);
-    setTimeout(() => el.classList.add('gone'), 5200); setTimeout(() => el.remove(), 5800);
+  // A new message or notification lands as a paper plane and opens into a card (flow.js); a message can be answered there
+  const photoOf = async path => path ? ((await window.ROAR_COMMUNITY.peek.photos([path]).catch(() => ({})))[path] || '') : '';
+  async function landMessage() {
+    const P = window.ROAR_COMMUNITY.peek, list = (await P.messages()).filter(c => c.last && c.last.sender_id !== P.myId && !c.muted && (c.status === 'request' || +c.unread > 0));
+    const c = list.sort((a, b) => String(b.last.created_at).localeCompare(String(a.last.created_at)))[0]; if (!c) return;
+    const from = (c.members || []).find(m => m.id === c.last.sender_id) || {}, name = c.is_group ? c.title || 'Group' : from.display_name || 'ROAR member', l = c.last;
+    const said = l.deleted ? 'Message deleted' : l.body || (l.post ? 'Shared a post' : 'Sent a photo'), text = c.status === 'request' ? 'Wants to send you a message' : (c.is_group && from.display_name ? from.display_name + ': ' : '') + said;
+    window.ROAR_FLOW.arrive({ name, text: text.length > 140 ? text.slice(0, 139) + '…' : text, photo: await photoOf(from.avatar_path), href: '#community/messages/' + c.id,
+      onReply: c.status === 'request' ? null : async t => { await P.send(c.id, t); setTimeout(refresh, 600); } });
+  }
+  async function landNote(n) {
+    if (n > 1) return window.ROAR_FLOW.arrive({ name: 'ROAR Community', text: `You have ${n} new notifications`, href: '#community/notifications' });
+    const one = (await window.ROAR_COMMUNITY.peek.notifications()).filter(x => !x.read).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; if (!one) return;
+    const d = window.ROAR_PANEL.describe(one);
+    window.ROAR_FLOW.arrive({ name: d.own ? 'ROAR' : d.name, text: d.own ? d.note : d.verb.charAt(0).toUpperCase() + d.verb.slice(1), photo: await photoOf(d.avatar), href: d.href });
   }
   function live(c) {
     ctx = c;

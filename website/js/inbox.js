@@ -13,7 +13,7 @@
 
   // What a notification says and where it leads. Community's own page uses this too.
   const SAYS = { like: ['heart', 'liked your post'], comment: ['comment', 'commented on your post'], reply: ['comment', 'replied to you'], follow: ['users', 'followed you'],
-    mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'], deadline: ['clock', ''], interest: ['users', ''] };
+    mention: ['hash', 'mentioned you'], quote: ['edit', 'quoted your post'], accepted: ['check', 'accepted your answer'], repost: ['quote', 'reposted your post'], deadline: ['clock', ''], interest: ['users', ''], watch: ['bell', 'replied on a post you follow'] };
   function describe(n) {
     const [icon, verb] = SAYS[n.kind] || ['bell', n.kind], a = n.actor || { display_name: 'Someone', username: '' };
     const own = n.kind === 'deadline' || n.kind === 'interest';   // written by ROAR, not by a member

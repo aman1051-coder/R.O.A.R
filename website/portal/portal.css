@@ -99,25 +99,6 @@
 .timeline-steps li.now::before { border-color: var(--beam); box-shadow: inset 0 0 0 3px rgba(91,155,224,.5); }
 .timeline-steps b { color: inherit; }
 
-/* Digital membership card */
-.mcard {
-  position: relative; overflow: hidden; padding: 26px 26px 22px; border-radius: var(--radius); margin-bottom: 20px; aspect-ratio: 1.586; max-width: 520px;
-  background: radial-gradient(120% 90% at 100% 0%, rgba(var(--tint),.55), transparent 55%), radial-gradient(90% 80% at 0% 100%, rgba(47,111,179,.55), transparent 60%), linear-gradient(160deg, #13213c, #0a1224);
-  border: 1px solid rgba(var(--fg),.2);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 30px 60px -24px rgba(0,0,0,.8);
-  display: flex; flex-direction: column; color: #fff;
-}
-.mcard::after { content: ""; position: absolute; right: -60px; top: -60px; width: 260px; height: 260px; border-radius: 50%;
-  background: repeating-radial-gradient(circle, transparent 0 16px, rgba(var(--fg),.14) 17px 18px); opacity: .7; pointer-events: none; }
-.mcard .brand-word { font-size: 1.15rem; }
-.mcard .mc-top { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 1; }
-.mcard .mc-name { font-family: var(--font); font-size: clamp(1.3rem, 3vw, 1.7rem); font-weight: 600; margin-top: auto; position: relative; z-index: 1; }
-.mcard .mc-cat { font-size: .85rem; color: #d4def0; position: relative; z-index: 1; }
-.mcard .mc-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: .78rem; color: #c8d2e2; position: relative; z-index: 1; }
-.mcard .mc-row b { display: block; color: #fff; font-size: .95rem; letter-spacing: .04em; }
-.mcard .fm { font-size: .7rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: rgba(var(--tint),.85); }
-.mcard.pending { filter: grayscale(.7); opacity: .75; }
-
 .ballot { padding: 18px 20px; border-radius: var(--radius); background: rgba(var(--fg),.05); border: 1px solid rgba(var(--fg),.1); margin-bottom: 12px; }
 .ballot h3 { font-size: 1.05rem; margin-bottom: 4px; }
 .ballot .when { font-size: .8rem; color: var(--muted); margin-bottom: 10px; }
@@ -265,14 +246,9 @@ a.hub-tile:hover { border-color: rgba(var(--fg), .28); }
 .hub-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid rgba(var(--tint),.45); font-size: .9rem; }
 
 /* Membership card QR code, receipts and invite link */
-.mcard .mc-qr { position: absolute; right: 22px; bottom: 22px; width: 92px; height: 92px; background: #fff; border-radius: 8px; padding: 4px; z-index: 1; }
-.mcard .mc-qr svg { width: 100%; height: 100%; display: block; }
 .mcard-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 22px; font-size: .88rem; }
 .invite-link { display: flex; gap: 8px; }
 .invite-link input { flex: 1; min-width: 0; font-size: 1rem; padding: 8px 10px; border: 1px solid var(--line, #d5dce6); border-radius: 8px; background: var(--bg, #fff); color: inherit; }
-@media (max-width: 520px) { .mcard .mc-qr { width: 70px; height: 70px; right: 14px; bottom: 14px; } }
-.mcard:has(.mc-qr) .mc-name, .mcard:has(.mc-qr) .mc-cat, .mcard:has(.mc-qr) .mc-row { margin-right: 112px; }
-@media (max-width: 520px) { .mcard:has(.mc-qr) .mc-name, .mcard:has(.mc-qr) .mc-cat, .mcard:has(.mc-qr) .mc-row { margin-right: 84px; } }
 
 /* ---- More for members (extras.js) */
 /* Pages of one area (Learning, Careers, Academy...): a list on the left; on narrow screens a row that scrolls sideways */
@@ -557,10 +533,6 @@ a.fw-trow:hover b { color: var(--accent); }
 }
 
 /* Unread badge on the Community tab, live pop-up and the device notification switch (push.js) */
-.live-pop { position: fixed; right: 18px; bottom: 18px; z-index: 90; display: grid; gap: 2px; max-width: min(340px, calc(100vw - 36px)); padding: 12px 16px; border-radius: 12px; background: var(--option-bg, #13203f); color: var(--text); border: 1px solid rgba(var(--fg), .14); border-left: 4px solid var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,.28); text-decoration: none; transition: opacity .5s, transform .5s; }
-.live-pop b { font-size: .95rem; } .live-pop span { font-size: .88rem; color: var(--muted); }
-.live-pop.gone { opacity: 0; transform: translateY(10px); }
-@media (max-width: 700px) { .live-pop { left: 12px; right: 12px; bottom: 76px; max-width: none; } }
 .push-card { display: grid; gap: 8px; }
 .push-card.compact { margin: 0 0 14px; padding: 14px 16px; border: 1px solid rgba(var(--fg), .12); border-radius: 12px; background: rgba(var(--fg), .03); }
 .push-card > b { font-size: 1rem; } .push-card p { margin: 0; }

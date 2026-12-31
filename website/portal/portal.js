@@ -972,19 +972,19 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       </ol>`}
     </div>`;
 
-    const card = `<div class="mcard${approved ? '' : ' pending'}" aria-label="Membership card">
-      <div class="mc-top"><span class="brand" style="color:#fff"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#F2553A" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#F2553A" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#F2553A" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#F2553A" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#F2553A" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#F2553A" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#F2553A" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#F2553A" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#F2553A" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#F2553A" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#F2553A" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#F2553A"/></svg></span>${m.plan === 'founding' ? '<span class="fm">Founding Member</span>' : ''}</div>
-      <div class="mc-name">${esc(m.full_name)}</div>
-      <div class="mc-cat">${approved ? esc(R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : '')) : 'Pending verification'}${m.institution ? ' · ' + esc(m.institution) : ''}</div>
-      <div class="mc-row">
-        <div>Member no.<b>${esc(m.member_no || '—')}</b></div>
-        <div>Valid until<b>${!approved ? '—' : m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment')}</b></div>
-        <div>Vote<b>${approved && isFounder ? 'For life' : approved && w && today >= w.from && today <= w.until && ['resident', 'young_ro'].includes(m.category) ? 'Yes' : 'No'}</b></div>
-      </div>
-      ${approved ? '<div class="mc-qr" id="mc-qr" aria-hidden="true"></div>' : ''}
+    const facts = [['Member no.', m.member_no || '—'], ['Membership', approved && isFounder ? "Founders' Council" : String(R.PLAN_LABEL[m.plan] || '').split(' (')[0]],
+      ['Valid until', !approved ? '—' : m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment')],
+      ['Vote', approved && isFounder ? 'For life' : approved && w && today >= w.from && today <= w.until && ['resident', 'young_ro'].includes(m.category) ? 'Yes' : 'No'], ...(m.institution ? [['Institution', m.institution]] : [])];
+    const FX = window.ROAR_FLOW, mine = store.get('roar-me') || {}, says = approved ? R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : 'Member') : 'Pending verification';
+    const card = `<div class="flip${approved ? '' : ' pending'}" id="mcard" tabindex="0" role="group" aria-label="Your membership card. Press Enter to turn it over">
+      <div class="flip-in"><div class="mc-front"><svg class="mc-l" viewBox="-160 -190 320 456" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${FX.rosette(212, [1, 1.35, 1.8, 2.4, 3.1, 4, 5, 6.1, 7.4])}</svg><i class="mc-gl" aria-hidden="true"></i>
+          <div class="mc-lg"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#F2553A" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#F2553A" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#F2553A" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#F2553A" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#F2553A" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#F2553A" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#F2553A" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#F2553A" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#F2553A" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#F2553A" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#F2553A" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#F2553A"/></svg></div>
+          <div class="mc-n">${FX.face({ name: m.full_name, photo: mine.avatar })}<h2>${esc(m.full_name)}</h2><p>${esc(says)}</p></div><p class="mc-no">${esc(m.member_no || '')}</p></div>
+        <div class="mc-back"><i class="mc-gl" aria-hidden="true"></i><h2>${esc(m.full_name)}</h2><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          ${approved ? '<div class="mc-q"><div id="mc-qr" aria-hidden="true"></div><span>Scan to check this card on roarin.org</span></div>' : ''}</div></div>
     </div>
-    ${approved ? `<div class="mcard-actions"><button class="btn btn-glass small" type="button" id="card-png">Save card as image</button>
-      <span class="muted">The QR code opens your membership certificate, so anyone can check that the card is genuine.</span></div>` : ''}`;
+    <div class="mcard-actions"><button class="btn btn-glass small" type="button" id="card-turn">Turn the card over</button>${approved ? '<button class="btn btn-glass small" type="button" id="card-png">Save card as image</button>' : ''}
+      ${approved ? '<span class="muted">The code on the back opens your membership certificate, so anyone can check that the card is genuine.</span>' : ''}</div>`;
 
     const payPanel = !approved ? '' : isFounder ? `<div class="panel glass">
       <h2>Membership</h2>
@@ -1130,6 +1130,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     })().catch(err => { const el = $('#invite'); if (el) el.remove(); console.warn('invite', err); });
 
     // QR code on the card, and the card as an image
+    const flip = $('#mcard'); FX.lean(flip, 7, 1.02);
+    const turner = FX.flipCard(flip); $('#card-turn').addEventListener('click', () => turner.turn());
     if (approved) (async () => {
       const no = await API.certificateNo(m);
       if (!no) return;

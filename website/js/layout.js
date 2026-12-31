@@ -157,10 +157,21 @@
     r.innerHTML = `<a class="brand" href="${root}index.html" aria-label="ROAR website" title="Open the ROAR website">${LOGO}</a>
       <div class="rail-nav">${MEMBER_NAV.map(n => {
         const on = at.sec === n;
-        return `<a href="${memberHref(firstOf(n))}" class="rail-top${on ? ' on' : ''}" data-nav="${n.key}"${on && !at.item ? ' aria-current="page"' : ''}>${navIcon(n.key)}<span>${n.label}</span></a>`
+        return `<a href="${memberHref(firstOf(n))}" class="rail-top${on ? ' on' : ''}" data-nav="${n.key}"${on && !at.item ? ' aria-current="page"' : ''}><span>${n.label}</span></a>`
           + (on && n.items.length ? `<div class="rail-sub">${n.items.map(it => `<a href="${memberHref(it[0])}"${it === at.item ? ' class="on" aria-current="page"' : ''}>${it[1]}</a>`).join('')}</div>` : '');
-      }).join('')}${councilLink('rail-top')}</div>`;
+      }).join('')}${councilLink('rail-top')}</div><a class="rail-me" href="${memberHref('membership')}" title="Your membership card"><i aria-hidden="true"></i><span><b></b><small></small></span></a>`;
+    railMe();
     document.dispatchEvent(new CustomEvent('roar:nav'));
+  }
+  function railMe() {   // name, photo and role at the foot of the menu; opens the membership card
+    const a = document.querySelector('.rail-me'); if (!a) return;
+    let m = {}; try { m = JSON.parse(localStorage.getItem('roar-me') || '{}') || {}; } catch (e) { }
+    const name = m.name || m.username || '', pic = a.querySelector('i');
+    a.hidden = !name;
+    a.querySelector('b').textContent = name;
+    a.querySelector('small').textContent = m.founder ? "Founders' Council" : m.username ? '@' + m.username : 'Membership';
+    pic.style.backgroundImage = m.avatar ? `url("${m.avatar}")` : '';
+    pic.textContent = m.avatar ? '' : name.replace(/^dr\.?\s+/i, '').split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   }
   // Which of the five places is open
   function markArea() {
@@ -187,7 +198,7 @@
     document.querySelector('.site-header').classList.toggle('is-member', member);
     // Messages and notifications (js/inbox.js opens their panels)
     document.getElementById('hdr-inbox').innerHTML = member ? [['messages', 'Messages'], ['notifications', 'Notifications']].map(([k, l]) =>
-      `<button class="hdr-btn" type="button" data-panel="${k}" aria-haspopup="dialog" aria-expanded="false" aria-label="${l}" title="${l}">${navIcon(k)}<b class="hdr-n" hidden></b></button>`).join('') : '';
+      `<button class="hdr-btn" type="button" data-panel="${k}" aria-haspopup="dialog" aria-expanded="false" aria-label="${l}" title="${l}"><span class="hdr-i">${navIcon(k)}<b class="hdr-n" hidden></b></span><span class="hdr-t">${l}</span></button>`).join('') : '';
     markArea(); drawRail();
     const cur = quick.querySelector('.active'); if (cur && !member) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
     document.dispatchEvent(new CustomEvent('roar:nav'));   // the unread counts are put back
@@ -373,7 +384,7 @@
   function drawAccount() {
     const box = document.getElementById('acct'); if (!box) return;
     const me = siteAccount();
-    drawNav(me && me.full ? 'member' : 'public');
+    drawNav(me && me.full ? 'member' : 'public'); railMe();
     if (me && me.full === undefined) checkMember(me);
     document.querySelectorAll('[data-guest]').forEach(a => { a.hidden = !!me; });
     document.querySelectorAll('[data-founder-slot]').forEach(li => { li.hidden = !(me && me.founder); li.innerHTML = me && me.founder ? `<a href="${root}council/">Founders' console</a>` : ''; });   // the console link is for signed-in founders only

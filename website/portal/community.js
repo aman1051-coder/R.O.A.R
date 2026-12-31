@@ -10,6 +10,7 @@
 //   #community/messages  #community/messages/requests  #community/messages/<chat id>
 (() => {
   'use strict';
+  const FX = window.ROAR_FLOW;   // the send button, the bell and the tabs (flow.js)
   const KINDS = [['question', 'Question'], ['article', 'Article'], ['case', 'Case discussion'], ['news', 'News'], ['general', 'General']];
   const KIND = Object.fromEntries(KINDS);
   const TOPICS = [
@@ -211,20 +212,21 @@
       if (!rows.length) return [];
       const ids = rows.map(r => r.id);
       const qids = [...new Set(rows.map(r => r.quote_of).filter(Boolean))];
-      const [mine, saved, quotes, quoted, reps] = await Promise.all([
+      const [mine, saved, quotes, quoted, reps, watch] = await Promise.all([
         sb.from('post_likes').select('post_id').eq('user_id', myId).in('post_id', ids).then(unwrap),
         sb.from('bookmarks').select('post_id').eq('user_id', myId).in('post_id', ids).then(unwrap),
         sb.from('posts').select('quote_of').in('quote_of', ids).then(unwrap),
         qids.length ? sb.from('posts').select(`id, kind, topic, title, body, image_paths, created_at, author_id, author:profiles!posts_author_id_fkey(${AUTHOR})`).in('id', qids).then(unwrap) : [],
         sb.from('reposts').select('post_id, user_id').in('post_id', ids).then(unwrap).catch(() => []),
+        sb.from('post_follows').select('post_id').eq('user_id', myId).in('post_id', ids).then(unwrap).catch(() => []),
       ]);
       const rc = {}; reps.forEach(r => { rc[r.post_id] = (rc[r.post_id] || 0) + 1; });
       const myReps = new Set(reps.filter(r => r.user_id === myId).map(r => r.post_id));
-      const liked = new Set(mine.map(r => r.post_id)), sv = new Set(saved.map(r => r.post_id));
+      const liked = new Set(mine.map(r => r.post_id)), sv = new Set(saved.map(r => r.post_id)), wt = new Set(watch.map(r => r.post_id));
       const qc = {}; quotes.forEach(q => { qc[q.quote_of] = (qc[q.quote_of] || 0) + 1; });
       const qm = Object.fromEntries(quoted.map(q => [q.id, q]));
       return rows.map(r => ({ ...r, nlikes: (r.likes && r.likes[0] && r.likes[0].count) || 0, ncomments: (r.ncomments && r.ncomments[0] && r.ncomments[0].count) || 0,
-        nquotes: qc[r.id] || 0, nreposts: rc[r.id] || 0, reposted: myReps.has(r.id), liked: liked.has(r.id), saved: sv.has(r.id), quoted: r.quote_of ? qm[r.quote_of] || { missing: true } : null }));
+        nquotes: qc[r.id] || 0, nreposts: rc[r.id] || 0, reposted: myReps.has(r.id), liked: liked.has(r.id), saved: sv.has(r.id), watched: wt.has(r.id), quoted: r.quote_of ? qm[r.quote_of] || { missing: true } : null }));
     };
     return {
       async myProfile() { return unwrap(await sb.from('profiles').select('*').eq('id', myId).maybeSingle()); },
@@ -276,6 +278,10 @@
       async save(p, on) {
         if (on) { const { error } = await sb.from('bookmarks').insert({ post_id: p.id }); if (error && error.code !== '23505') throw error; }
         else unwrap(await sb.from('bookmarks').delete().eq('post_id', p.id).eq('user_id', myId));
+      },
+      async watch(p, on) {
+        if (on) { const { error } = await sb.from('post_follows').insert({ post_id: p.id }); if (error && error.code !== '23505') throw error; }
+        else unwrap(await sb.from('post_follows').delete().eq('post_id', p.id).eq('user_id', myId));
       },
       async pollResults(ids) { return ids.length ? unwrap(await sb.rpc('post_poll_results', { p_posts: ids })) || {} : {}; },
       async votePoll(pid, option) { unwrap(await sb.from('poll_votes').insert({ post_id: pid, option })); },
@@ -420,7 +426,7 @@
 
   // ------------------------------------------------------------------ demo data layer (this browser only)
   function demoLayer() {
-    const TABLES = ['profiles', 'posts', 'comments', 'likes', 'reports', 'follows', 'bookmarks', 'poll_votes', 'comment_votes', 'stories', 'notifications',
+    const TABLES = ['profiles', 'posts', 'comments', 'likes', 'watches', 'reports', 'follows', 'bookmarks', 'poll_votes', 'comment_votes', 'stories', 'notifications',
       'convs', 'conv_members', 'dms', 'dm_reactions', 'blocks', 'mutes', 'reposts'];
     const S = () => { const s = ctx.Demo.s; s.community = s.community || {}; TABLES.forEach(k => { s.community[k] = s.community[k] || []; }); return s.community; };
     const save = () => { try { localStorage.setItem('roar-cm-probe', JSON.stringify(ctx.Demo.s)); localStorage.removeItem('roar-cm-probe'); } catch (e) { throw new Error('This browser is out of space for demo pictures. Delete a few demo posts or stories and try again.'); } ctx.Demo.save(); };
@@ -441,7 +447,7 @@
         ncomments: s.comments.filter(c => c.post_id === p.id && (!c.hidden || c.author_id === myId || ctx.isFounder)).length,
         nquotes: s.posts.filter(x => x.quote_of === p.id && visible(x)).length,
         nreposts: s.reposts.filter(r => r.post_id === p.id).length, reposted: s.reposts.some(r => r.post_id === p.id && r.user_id === myId),
-        liked: s.likes.some(l => l.post_id === p.id && l.user_id === myId), saved: s.bookmarks.some(b => b.post_id === p.id && b.user_id === myId),
+        liked: s.likes.some(l => l.post_id === p.id && l.user_id === myId), saved: s.bookmarks.some(b => b.post_id === p.id && b.user_id === myId), watched: s.watches.some(w => w.post_id === p.id && w.user_id === myId),
         quoted: p.quote_of ? (q ? { ...q, author: author(q.author_id) } : { missing: true }) : null };
     };
     let lastTs = '';
@@ -510,6 +516,7 @@
       async deletePost(p) { const s = S(); s.posts = s.posts.filter(x => x.id !== p.id); s.comments = s.comments.filter(c => c.post_id !== p.id); s.likes = s.likes.filter(l => l.post_id !== p.id); s.bookmarks = s.bookmarks.filter(b => b.post_id !== p.id); s.notifications = s.notifications.filter(n => n.post_id !== p.id); s.posts.forEach(x => { if (x.quote_of === p.id) x.quote_of = null; }); save(); },
       async setHidden(table, id, hidden, reason) { const r = S()[table].find(x => x.id === id); if (!r) return; r.hidden = hidden; if (table === 'posts') r.hidden_reason = hidden ? (reason || null) : null; save(); },
       async like(p, on) { const s = S(); s.likes = s.likes.filter(l => !(l.post_id === p.id && l.user_id === myId)); if (on) { s.likes.push({ post_id: p.id, user_id: myId, created_at: now() }); notify(p.author_id, myId, 'like', p.id); } save(); },
+      async watch(p, on) { const s = S(); s.watches = s.watches.filter(w => !(w.post_id === p.id && w.user_id === myId)); if (on) s.watches.push({ post_id: p.id, user_id: myId }); save(); },
       async save(p, on) { const s = S(); s.bookmarks = s.bookmarks.filter(b => !(b.post_id === p.id && b.user_id === myId)); if (on) s.bookmarks.push({ post_id: p.id, user_id: myId, created_at: now() }); save(); },
       async pollResults(ids) {
         const out = {}; ids.forEach(id => { const p = S().posts.find(x => x.id === id); if (!p || !p.poll) return; const v = S().poll_votes.filter(x => x.post_id === id);
@@ -529,7 +536,9 @@
         const post = s.posts.find(x => x.id === pid); const par = parent ? s.comments.find(x => x.id === parent) : null;
         if (par) notify(par.author_id, myId, 'reply', pid, c.id);
         if (post && (!par || par.author_id !== post.author_id)) notify(post.author_id, myId, 'comment', pid, c.id);
-        mentions(body, myId, pid, c.id); save();
+        mentions(body, myId, pid, c.id);
+        s.watches.filter(w => w.post_id === pid && post && w.user_id !== post.author_id && !s.notifications.some(n => n.user_id === w.user_id && n.comment_id === c.id)).forEach(w => notify(w.user_id, myId, 'watch', pid, c.id));
+        save();
       },
       async deleteComment(c) { const s = S(); const gone = new Set([c.id]); let grew = true; while (grew) { grew = false; s.comments.forEach(x => { if (x.parent_id && gone.has(x.parent_id) && !gone.has(x.id)) { gone.add(x.id); grew = true; } }); } s.comments = s.comments.filter(x => !gone.has(x.id)); s.posts.forEach(p => { if (gone.has(p.accepted_comment_id)) p.accepted_comment_id = null; }); save(); },
       async voteComment(c, v) { const s = S(); s.comment_votes = s.comment_votes.filter(x => !(x.comment_id === c.id && x.user_id === myId)); if (v) s.comment_votes.push({ comment_id: c.id, user_id: myId, value: v, created_at: now() }); save(); },
@@ -1194,6 +1203,7 @@
         <button type="button" class="cx-act" data-act="send" aria-label="Send in a message">${ic('send')}</button>
         <span class="spacer"></span>
         <button type="button" class="cx-act save${p.saved ? ' on' : ''}" data-act="save" aria-pressed="${!!p.saved}" aria-label="${p.saved ? 'Remove from saved' : 'Save'}">${ic('bookmark', p.saved ? 'fill' : '')}</button>
+        ${p.author_id === myId || p.hidden ? '' : FX.bellHTML(p.watched)}
       </footer>
       ${!full && p.ncomments ? `<a class="cx-viewall" href="#community/p/${esc(p.id)}">View ${p.ncomments === 1 ? 'the' : 'all ' + p.ncomments} ${p.kind === 'question' ? (p.ncomments === 1 ? 'answer' : 'answers') : (p.ncomments === 1 ? 'comment' : 'comments')}</a>` : ''}
     </article>`;
@@ -1258,6 +1268,7 @@
     const a = act.dataset.act;
     if (a === 'like') return toggleLike(p, card);
     if (a === 'save') return toggleSave(p, card);
+    if (a === 'watch') return toggleWatch(p, act);
     if (a === 'quote') return compose({ quote: p, topic: p.topic });
     if (a === 'share') return share(p);
     if (a === 'send') return sendPostDialog(p);
@@ -1294,6 +1305,12 @@
     const btn = card.querySelector('.cx-act.save');
     btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.querySelector('svg').classList.toggle('fill', on);
     try { await D.save(p, on); ctx.toast(on ? 'Saved. Find it under Saved.' : 'Removed from saved'); } catch (e) { ctx.fail(e); }
+  }
+  // "Notify me": hear about new answers and comments on somebody else's post (schema PART 38)
+  async function toggleWatch(p, btn) {
+    const on = !p.watched; p.watched = on; FX.bell(btn, on);
+    try { await D.watch(p, on); if (!btn.querySelector('.bell-t').offsetWidth) ctx.toast(on ? "You'll be notified about new replies" : 'Notifications off for this post'); }
+    catch (e) { p.watched = !on; FX.bell(btn, !on); ctx.fail(e); }
   }
   async function share(p) {
     const url = postUrl(p.id);
@@ -1410,7 +1427,7 @@
         <button type="button" class="cx-icon-btn accent" id="cx-addpoll" aria-label="Add a poll" title="Poll">${ic('poll')}</button>
         <button type="button" class="cx-icon-btn accent" id="cx-addlink" aria-label="Add a link" title="Link or YouTube video">${ic('link')}</button>
         <span class="spacer"></span><span class="cx-count" id="cx-count"></span>
-        <button value="post" class="btn btn-primary small" id="cx-send">Post</button>
+        ${FX.foldHTML('Post', { w: 100, id: 'cx-send', value: 'post' })}
       </footer></form>`);
     const q = s => d.querySelector(s);
     d.querySelector('form').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'cancel') e.preventDefault(); });   // Enter in a field must not close the dialog
@@ -1426,7 +1443,7 @@
       q('#cx-title').value = E.title || ''; text.value = E.body || '';
       if (E.link_url) { q('#cx-link').value = E.link_url; q('#cx-link').hidden = false; }
       ['#cx-addimg', '#cx-addpoll'].forEach(s => { q(s).hidden = true; });
-      q('#cx-send').textContent = 'Save';
+      FX.fold(q('#cx-send')).label('Save');
       if ((E.image_paths || []).length || E.poll) q('#cx-thumbs').innerHTML = '<p class="muted" style="font-size:.86rem;margin:0">Photos and polls can\'t be changed after posting.</p>';
     }
     const grow = () => { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 420) + 'px'; const n = text.value.length; q('#cx-count').textContent = n > 8000 ? `${10000 - n}` : ''; };
@@ -1478,7 +1495,7 @@
       }
       try {
         msg(blobs.length ? 'Uploading photos…' : 'Posting…');
-        const r = await D.createPost({ kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, poll, quote_of: o.quote ? o.quote.id : null, ...(!q('#cx-contl').hidden && q('#cx-cont').checked ? { contours: true } : {}) }, blobs);
+        const r = await FX.fold(btn).play(() => D.createPost({ kind, topic: q('#cx-topic').value, title: title || null, body, link_url: link || null, poll, quote_of: o.quote ? o.quote.id : null, ...(!q('#cx-contl').hidden && q('#cx-cont').checked ? { contours: true } : {}) }, blobs), { done: 'Posted' });
         blobs.forEach(b => URL.revokeObjectURL(b.url));
         try { if (!o.quote) localStorage.removeItem('roar-cm-draft'); } catch (e) { }
         d.close('done');
@@ -1491,7 +1508,7 @@
   // ------------------------------------------------------------------ post page with threaded comments (Reddit)
   async function postView(id) {
     const c = shell('', head('Post', '', '#community') + skeleton(1));
-    const [ps, cs] = await Promise.all([D.posts({ ids: [id], limit: 1 }), D.comments(id)]);
+    let [ps, cs] = await Promise.all([D.posts({ ids: [id], limit: 1 }), D.comments(id)]);
     const p = ps[0];
     if (!p) { c.innerHTML = head('Post', '', '#community') + `<div class="cx-empty">${ic('comment', 'big')}<h2>Post not found</h2><p>It may have been deleted.</p><a class="btn btn-glass small" href="#community">Back to Community</a></div>`; return; }
     await decorate([p]);
@@ -1502,7 +1519,7 @@
       <section class="cx-thread" aria-labelledby="cx-th">
         <div class="cx-thread-head"><h2 id="cx-th">${cs.length ? plural(cs.length, isQ ? 'answer' : 'comment') : (isQ ? 'Answers' : 'Comments')}</h2>
           <label class="cx-select small">${ic('list')}<select id="cx-csort" aria-label="Sort"><option value="best"${state.commentSort === 'best' ? ' selected' : ''}>Best</option><option value="new"${state.commentSort === 'new' ? ' selected' : ''}>Newest</option><option value="old"${state.commentSort === 'old' ? ' selected' : ''}>Oldest</option></select></label></div>
-        ${p.hidden ? '' : `<form class="cx-reply root" data-parent="">${avatar(me, 'sm', false)}<textarea rows="1" maxlength="3000" placeholder="${isQ ? 'Write an answer…' : 'Add a comment…'}" aria-label="${isQ ? 'Answer' : 'Comment'}"></textarea><button class="btn btn-primary small" type="submit">${isQ ? 'Answer' : 'Reply'}</button></form>`}
+        ${p.hidden ? '' : `<form class="cx-reply root" data-parent="">${avatar(me, 'sm', false)}<textarea rows="1" maxlength="3000" placeholder="${isQ ? 'Write an answer…' : 'Add a comment…'}" aria-label="${isQ ? 'Answer' : 'Comment'}"></textarea>${FX.foldHTML(isQ ? 'Answer' : 'Reply')}</form>`}
         <div id="cx-tree">${tree(cs, p)}</div>
       </section>`;
     wireMedia(c); hydrate(c);
@@ -1514,8 +1531,19 @@
       ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) f.requestSubmit(); });
       f.addEventListener('submit', async e => {
         e.preventDefault(); const t = ta.value.trim(); if (!t) return;
-        f.querySelector('button').disabled = true;
-        try { await D.addComment(id, t, f.dataset.parent || null); reload(); } catch (err) { ctx.fail(err); f.querySelector('button').disabled = false; }
+        ta.value = ''; ta.style.height = '';
+        try {
+          await FX.fold(f.querySelector('.fold')).play(() => D.addComment(id, t, f.dataset.parent || null));
+          if (!f.isConnected) return;
+          cs = await D.comments(id);
+          const nb = [...new Set(cs.map(x => x.author_id))].filter(x => !cache.badges[x]); if (nb.length) Object.assign(cache.badges, await D.badges(nb));
+          p.ncomments = cs.length;
+          $('#cx-th').textContent = plural(cs.length, isQ ? 'answer' : 'comment');
+          const n = c.querySelector('.cx-post.full a.cx-act span'); if (n) n.textContent = num(cs.length);
+          const tr = $('#cx-tree'); tr.innerHTML = tree(cs, p); hydrate(tr);
+          const newest = cs.filter(x => x.author_id === myId).sort((x, y) => y.created_at.localeCompare(x.created_at))[0], at = newest && tr.querySelector(`[data-cid="${CSS.escape(newest.id)}"]`);
+          if (at) { at.classList.add('just'); at.scrollIntoView({ block: 'nearest', behavior: FX.calm.matches ? 'auto' : 'smooth' }); }
+        } catch (err) { ctx.fail(err); if (f.isConnected && !ta.value) { ta.value = t; ta.focus(); } }
       });
     };
     const rootForm = c.querySelector('.cx-reply.root'); if (rootForm) wireReply(rootForm);
@@ -1533,7 +1561,7 @@
       if (a === 'reply') {
         const slot = node.querySelector(':scope > .cx-c-main > .cx-c-slot');
         if (slot.innerHTML) { slot.innerHTML = ''; return; }
-        slot.innerHTML = `<form class="cx-reply" data-parent="${esc(cm.id)}">${avatar(me, 'xs', false)}<textarea rows="1" maxlength="3000" aria-label="Reply to ${esc(cm.author ? cm.author.display_name : '')}">${cm.author ? '@' + esc(cm.author.username) + ' ' : ''}</textarea><button class="btn btn-primary small" type="submit">Reply</button></form>`;
+        slot.innerHTML = `<form class="cx-reply" data-parent="${esc(cm.id)}">${avatar(me, 'xs', false)}<textarea rows="1" maxlength="3000" aria-label="Reply to ${esc(cm.author ? cm.author.display_name : '')}">${cm.author ? '@' + esc(cm.author.username) + ' ' : ''}</textarea>${FX.foldHTML('Reply')}</form>`;
         const f = slot.querySelector('form'); wireReply(f); hydrate(f); const ta = f.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return;
       }
       if (a === 'accept') { try { await D.updatePost(p.id, { accepted_comment_id: p.accepted_comment_id === cm.id ? null : cm.id }); ctx.toast(p.accepted_comment_id === cm.id ? 'Answer unmarked' : 'Marked as the accepted answer'); reload(); } catch (err) { ctx.fail(err); } return; }
@@ -1789,6 +1817,8 @@
     Object.assign(dm, { cid: null, conv: null, msgs: [], reply: null, edit: null, blob: null });
     document.documentElement.classList.remove('cx-chat-open');
   }
+  // Leaving a chat for another part of My ROAR closes it at once, so what arrives later stays unread
+  addEventListener('hashchange', () => { if (dm.cid && !/^#community/.test(location.hash)) stopChat(); });
   const others = c => (c.members || []).filter(m => m.id !== myId);
   const convTitle = c => c.is_group ? (c.title || 'Group') : ((others(c)[0] || {}).display_name || 'Former member');
   function convAvatar(c, size) {
@@ -2016,7 +2046,7 @@
       <div class="dm-crow">
         <button type="button" class="cx-icon-btn accent" id="dm-photo" aria-label="Send a photo" title="Photo">${ic('image')}</button>
         <textarea id="dm-text" rows="1" maxlength="4000" placeholder="Message…" aria-label="Message"></textarea>
-        <button type="submit" class="dm-send" id="dm-send" aria-label="Send" disabled>${ic('send')}</button>
+        ${FX.foldHTML('Send', { w: 76, h: 42, id: 'dm-send', disabled: true })}
       </div></form>`;
     const ta = $('#dm-text'), send = $('#dm-send');
     const upd = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 160) + 'px'; ta.style.overflowY = ta.scrollHeight > 160 ? 'auto' : 'hidden'; send.disabled = !ta.value.trim() && !dm.blob; };
@@ -2044,12 +2074,22 @@
         else {
           const blob = dm.blob, reply = dm.reply;
           ta.value = ''; dm.blob = null; drawAttach(); setCtx(null);
-          const m = await D.sendMessage(dm.cid, { body: body || null, reply_to: reply ? reply.id : null }, blob);
-          if (blob && blob.url) URL.revokeObjectURL(blob.url);
-          if (m && !dm.msgs.some(x => x.id === m.id)) dm.msgs.push({ reactions: [], ...m });
-          dm.conv.last = { ...m, image: !!m.image_path, post: !!m.post_id }; dm.conv.last_message_at = m.created_at;
-          drawMsgs(true);
-          dm.inbox = [dm.conv, ...dm.inbox.filter(x => x.id !== dm.cid)]; if (dm.drawList) dm.drawList();
+          const cid = dm.cid; upd(); ta.focus();
+          try {
+            await FX.fold(send).play(async () => {
+              const m = await D.sendMessage(cid, { body: body || null, reply_to: reply ? reply.id : null }, blob);
+              if (blob && blob.url) URL.revokeObjectURL(blob.url);
+              if (dm.cid !== cid) return;   // another chat was opened meanwhile
+              if (m && !dm.msgs.some(x => x.id === m.id)) dm.msgs.push({ reactions: [], ...m });
+              dm.conv.last = { ...m, image: !!m.image_path, post: !!m.post_id }; dm.conv.last_message_at = m.created_at;
+              drawMsgs(true);
+              dm.inbox = [dm.conv, ...dm.inbox.filter(x => x.id !== dm.cid)]; if (dm.drawList) dm.drawList();
+            });
+          } catch (err) {   // nothing is lost: the words and the photo go back where they were
+            if (dm.cid === cid && !ta.value) ta.value = body;
+            if (dm.cid === cid && blob && !dm.blob) { dm.blob = blob; drawAttach(); }
+            throw err;
+          }
         }
       } catch (err) { ctx.fail(err); }
       upd(); ta.focus();
@@ -2067,7 +2107,7 @@
   function setCtx(kind, m) {
     dm.reply = kind === 'reply' ? m : null; dm.edit = kind === 'edit' ? m : null;
     const c = $('#dm-ctx'), ta = $('#dm-text'); if (!c) return;
-    c.hidden = !kind;
+    c.hidden = !kind; const sb = $('#dm-send'); if (sb) FX.fold(sb).label(kind === 'edit' ? 'Save' : 'Send');
     if (!kind) { c.innerHTML = ''; if (ta && ta.dataset.editing) { ta.value = ''; delete ta.dataset.editing; ta.dispatchEvent(new Event('input')); } return; }
     const who = m.sender_id === myId ? 'yourself' : ((dm.conv.members || []).find(x => x.id === m.sender_id) || { display_name: 'them' }).display_name;
     c.innerHTML = `${ic(kind === 'edit' ? 'edit' : 'reply')}<span><b>${kind === 'edit' ? 'Editing message' : 'Replying to ' + esc(who)}</b><small>${esc((m.body || (m.image_path ? 'Photo' : 'Shared post')).slice(0, 100))}</small></span><button type="button" class="cx-icon-btn" aria-label="Cancel">${ic('x')}</button>`;
@@ -2314,6 +2354,13 @@
     get myId() { return myId; },
     notifications: async () => ready().notifications(), messages: async () => ready().inbox(), markRead: async () => ready().markRead(),
     photos: async paths => ready().urls(paths),
+    send: async (cid, text) => { const m = await ready().sendMessage(cid, { body: text, reply_to: null }); ready().dmSet(cid, 'read').catch(() => { }); return m; },
   };
-  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar };
+  // "Message" on a member's card, from the home page or the directory
+  async function message(c, username) {
+    ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
+    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    try { const p = await D.profile(username); if (!p) throw new Error('This member has no Community profile yet.'); await messageUser(p); } catch (e) { ctx.fail(e); }
+  }
+  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar, message };
 })();
