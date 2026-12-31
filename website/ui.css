@@ -118,7 +118,7 @@ h1, h2, h3 { text-wrap: balance; }
 .acct-menu:not([hidden]) { animation: ib-in .2s cubic-bezier(.2,.9,.3,1.06); transform-origin: 95% 0; }
 @media (prefers-reduced-motion: reduce) { .ib, .ib.leaving, .ib-row, .ib-veil, .ring svg, .ring .hdr-n, .ib-wait i, .acct-menu:not([hidden]) { animation: none; } }
 
-/* ---------- My ROAR: the menu on the left (wide screens), rows of pills (narrow ones) ---------- */
+/* ---------- My ROAR: the menu on the left (wide screens), rows of pills (tablets), one button (phones) ---------- */
 .rail { display: none; }
 .sec { display: block; }
 .sec-tabs { display: flex; gap: 4px 26px; margin: 0 0 26px; border-bottom: 1px solid var(--glass-line); overflow: auto hidden; scrollbar-width: none; }
@@ -135,6 +135,31 @@ h1, h2, h3 { text-wrap: balance; }
   .sec-nav a { flex: none; padding: 9px 16px; border: 1px solid var(--edge); background: var(--surface); white-space: nowrap; font-size: .92rem; }
   .sec-nav a.on { background: var(--btn-bg); border-color: var(--btn-bg); color: #fff; }
 }
+/* Phones: one button for all the pages of Learn, Careers or Support, in place of the rows */
+.sec-pick { display: none; }
+@media (max-width: 720px) {
+  .has-pick > :is(.sec-nav, .sec-tabs) { display: none; }
+  .sec-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 20px; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .sec-pick b { flex: 1; font-weight: 600; }
+  .sec-pick span { color: var(--muted); font-size: .94rem; }
+  .sec-pick svg { width: 21px; height: 21px; flex: none; color: var(--accent); }
+}
+.sec-sheet { inset: auto 0 0; width: 100%; max-width: 560px; max-height: 88vh; margin: 0 auto; padding: 0; border: 1px solid var(--glass-line); border-width: 1px 0 0; border-radius: 18px 18px 0 0; background: var(--menu-bg); color: var(--body); overflow: auto; overscroll-behavior: contain; }
+.sec-sheet::backdrop { background: rgba(3,6,14,.6); }
+.sec-sheet[open] { animation: ib-up .25s cubic-bezier(.2,.9,.3,1); }
+.sec-sheet > div { padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
+.sec-sheet header { display: flex; align-items: center; justify-content: space-between; }
+.sec-sheet h2 { margin: 0; font-size: 1.2rem; }
+.sec-sheet header button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.sec-sheet header svg { width: 22px; height: 22px; }
+.sec-sheet section { padding: 8px 0; border-top: 1px solid var(--glass-line); }
+.sec-sheet h3 { margin: 2px 0; font: 500 .88rem var(--font); color: var(--muted); }
+.sec-sheet section > div { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin: 0 -10px; }
+.sec-sheet .one { padding: 4px 0; }
+.sec-sheet .one a { margin: 0 -10px; }
+.sec-sheet a { display: flex; align-items: center; min-height: 44px; padding: 4px 10px; border-radius: 10px; color: var(--text); font-weight: 500; line-height: 1.25; text-decoration: none; }
+.sec-sheet a.on { background: var(--pale); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .sec-sheet[open] { animation: none; } }
 @media (min-width: 1100px) {
   .has-rail { padding-left: 252px; }
   .has-rail .rail { position: fixed; inset: 0 auto 0 0; z-index: 60; width: 252px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px; padding: 22px 16px; overflow-y: auto; background: var(--rail); border-right: 1px solid var(--glass-line); }

@@ -27,23 +27,42 @@
 
   // ---------------------------------------------------------------- navigation within each area
   // Every page shows its neighbours: the other pages of the place as pills (on a wide screen they are in the menu on the
-  // left), and the pages that share its menu item as tabs. Both lists are in js/layout.js.
+  // left), and the pages that share its menu item as tabs. On phones one button opens a list of them all instead (secSheet).
+  // The lists are in js/layout.js.
   function frame(tab, cur, html) {
     const { sec, item, page } = window.ROAR_MENU.place(tab + (cur ? '/' + cur : ''));
     if (!sec) return html;
     const inCommunity = sec.key === 'community' && window.ROAR_COMMUNITY && canLearn();
     if (inCommunity) setTimeout(() => { const b = $('#cx-barhost'); if (b) window.ROAR_COMMUNITY.mountBar(b, ctx).catch(e => console.warn(e)); }, 0);
-    setTimeout(() => {   // on phones, bring the open page's link into view
+    setTimeout(() => {   // if a row is too long for the screen, bring the open page's link into view
       document.querySelectorAll('.sec-nav, .sec-tabs').forEach(box => {
         const a = box.querySelector('.on');
         if (a && box.scrollWidth > box.clientWidth) box.scrollLeft = a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2;
       });
     }, 0);
     const link = (to, label, on) => `<a href="#${to}"${on ? ' class="on" aria-current="page"' : ''}>${label}</a>`;
-    return `<div class="sec">${inCommunity ? '<div id="cx-barhost"></div><a class="cx-backline" href="#community/explore">‹ Explore</a>' : ''}${sec.items.length ? `<nav class="sec-nav" aria-label="${sec.label} pages">${sec.items.map(it => link(it[0], it[1], it === item)).join('')}</nav>` : ''}
+    const picker = sec.key !== 'community' && sec.items.length;
+    return `<div class="sec${picker ? ' has-pick' : ''}">${inCommunity ? '<div id="cx-barhost"></div><a class="cx-backline" href="#community/explore">‹ Explore</a>' : ''}${picker ? `<button type="button" class="sec-pick" data-sec="${sec.key}" data-page="${page || ''}" aria-haspopup="dialog">${window.ROAR_MENU.icon(sec.key)}<b>${sec.label}</b><span>All pages</span>${CHEV}</button>` : ''}${sec.items.length ? `<nav class="sec-nav" aria-label="${sec.label} pages">${sec.items.map(it => link(it[0], it[1], it === item)).join('')}</nav>` : ''}
       ${item && item[2] ? `<nav class="sec-tabs" aria-label="${item[1]}">${item[2].map(([to, l]) => link(to, l, to === page)).join('')}</nav>` : ''}
       <div class="sec-body">${html}</div></div>`;
   }
+  const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  // Phones: every page of Learn, Careers or Support in one list that rises from the foot of the screen
+  function secSheet(btn) {
+    const sec = window.ROAR_MENU.sections.find(s => s.key === btn.dataset.sec), cur = btn.dataset.page;
+    const link = ([to, label]) => `<a href="#${to}"${to === cur ? ' class="on" aria-current="page"' : ''}>${label}</a>`;
+    const d = document.createElement('dialog');
+    d.className = 'sec-sheet'; d.setAttribute('aria-labelledby', 'sec-sheet-h');
+    d.innerHTML = `<div><header><h2 id="sec-sheet-h">${sec.label}</h2><button type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+      ${sec.items.map(it => it[2] ? `<section><h3>${it[1]}</h3><div>${it[2].map(link).join('')}</div></section>` : `<section class="one">${link(it)}</section>`).join('')}</div>`;
+    const close = () => d.close();
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('a, header button')) close(); });
+    window.addEventListener('hashchange', close);
+    d.addEventListener('close', () => { window.removeEventListener('hashchange', close); d.remove(); });
+    document.body.appendChild(d); d.showModal();
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('.sec-pick'); if (b) secSheet(b); });
+
   const HANDLED = {
     learning: ['recordings', 'recording', 'journal-club', 'exam-groups', 'exam-group', 'images', 'calendar'],
     careers: ['fellowships', 'fellowship', 'applications', 'templates', 'cv', 'pay', 'passport', 'reviews'],
