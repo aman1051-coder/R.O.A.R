@@ -54,7 +54,7 @@
   NAV.forEach(n => { n.items = n.cols.flatMap(c => c[1]); });
 
   // Signed-in members get these five places instead, on every page. Inside My ROAR they stand in the menu on the left
-  // (a wide screen) or in the row under the logo; founders get a sixth, the Founders' Council.
+  // (a wide screen), in the row beside the logo (a tablet) or behind the menu button (a phone); founders get a sixth, the Founders' Council.
   // This is the only list of the members' pages. Each item is [address after #, label, tabs]: "tabs" are the pages
   // that share the item, shown as a row at the top of each of them.
   const MEMBER_NAV = [

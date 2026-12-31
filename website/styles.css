@@ -409,7 +409,8 @@ section { padding: 96px 0; position: relative; }
   .nav.open.closing { animation: nav-out .2s ease-in both; }
   .nav a { padding: 12px 14px; font-size: .95rem; }
   .nav .btn { margin: 8px 0 0; }
-  .nav-toggle { display: block; }
+  .nav-toggle { display: block; flex: none; }
+  .header-tools { flex: none; }   /* the row of links gives way, never the menu button */
 }
 @media (min-width: 721px) and (max-width: 1023px) {
   .nav { left: auto; width: 320px; }
@@ -725,11 +726,11 @@ a.ne-item:hover .ne-title { color: var(--accent); text-decoration: underline; te
   .quick-links a.active { color: var(--text); background: rgba(var(--fg),.1); }
   .quick-links a:last-child { margin-right: 24px; }
 }
-/* Phones: the section links get their own row under the logo */
+/* Phones: one row. The menu button has the same links */
 @media (max-width: 720px) {
-  .site-header .bar { height: auto; flex-wrap: wrap; padding: 8px 10px 6px 16px; row-gap: 2px; border-radius: var(--radius); }
+  .site-header .bar { height: auto; min-height: 58px; padding: 6px 10px 6px 16px; border-radius: var(--radius); }
   .site-header .bar .brand { flex: 1 1 auto; }
-  .quick-links { order: 3; flex: 1 1 100%; margin: 0 -4px; padding-bottom: 2px; }
+  .quick-links { display: none; }
   .nav { top: calc(100% + 8px); }
 }
 
