@@ -50,6 +50,7 @@
     ['Research Collective', 'research.html', 'research collective projects multi-centre study authorship protocol ethics publish'],
     ['CME log and certificates', 'portal/#learning', 'CME continuing medical education hours certificate check in log attendance'],
     ['Check a certificate', 'certificate.html', 'verify certificate number genuine attendance'],
+    ['Teaching tools (members)', 'portal/#learning/tools', 'contour contouring plan review case locker evaluator scorer roarcase DICOM workshop my cases'],
     ['Recorded sessions (members)', 'portal/#learning/recordings', 'recordings recorded lectures videos webinars watch chapters CME quiz'],
     ['Journal club (members)', 'portal/#learning/journal-club', 'journal club paper of the month discussion critical appraisal'],
     ['Exam groups (members)', 'portal/#learning/exam-groups', 'exam countdown study group DNB MD final plan leaderboard'],

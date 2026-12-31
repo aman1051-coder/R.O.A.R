@@ -7,7 +7,7 @@
 //   #community/tea             tea break: two members paired each week
 //   #community/treat           how do you treat? dose and fractions, and the spread of answers      (/<id>, /new)
 //   #community/fractions       case in fractions: one part opens a day                              (/<id>, /new)
-// Live: Supabase, schema.sql PART 39 and PART 40 (timer and atlas). Demo: everything stays in this browser. portal.js sends these addresses here;
+// Live: Supabase, schema.sql PART 39 and PART 41 (timer and atlas). Demo: everything stays in this browser. portal.js sends these addresses here;
 // community.js and hub.js use now() for "what is happening", inbox.js knows the notifications.
 (() => {
   'use strict';

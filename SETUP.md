@@ -477,7 +477,7 @@ Eight pages under Community, in `website/portal/together.js` and `together.css`.
 
 - **Study partners** (`#community/partners`): a member puts up a card (exam, date, up to 6 subjects, usual times). Others are sorted by how well they match. Up to 3 partners. Partners see each other's questions answered, notes read and study minutes for the week, against a target they share.
 - **Study hall** (`#community/hall`): sit down for 25 or 50 minutes with a topic; everyone sees who is there. A sitting can be planned; those who join get a reminder about ten minutes before.
-- **Study timer** (`#community/sit`, schema PART 40): any length from 10 minutes to 3 hours, alone or with a study partner, now or planned up to 14 days ahead. The partner gets a notification and can sit down until 5 minutes before the end. Each member is a beam: the minutes they sit are the dose in a drawing of the subject. A sitting counts when the member stays to the end with at least 90% of their own time. Leaving early loses nothing: the missing minutes can be made up within 7 days. A member can choose to have their time stop while they are away from My ROAR (off by default, as many study from books).
+- **Study timer** (`#community/sit`, schema PART 41): any length from 10 minutes to 3 hours, alone or with a study partner, now or planned up to 14 days ahead. The partner gets a notification and can sit down until 5 minutes before the end. Each member is a beam: the minutes they sit are the dose in a drawing of the subject. A sitting counts when the member stays to the end with at least 90% of their own time. Leaving early loses nothing: the missing minutes can be made up within 7 days. A member can choose to have their time stop while they are away from My ROAR (off by default, as many study from books).
 - **Study atlas** (`#community/atlas`): one drawing for each of the 15 subjects, alone and with each partner. It improves at 3, 8 and 20 hours: two fields, four fields, IMRT, arc therapy. SBRT and brachytherapy have their own steps. The drawings are in `website/portal/plans.js`; they are simplified and say so on the page.
 - **Meet-ups** (`#community/meet`): the conferences on the Careers page and ROAR's in-person events appear by themselves. Members say they are going and whether they want to share a room, travel, have dinner or practise a talk. Two people looking for a room are told about each other only when their "anyone, women only, men only" choices fit. Meet-ups can also be arranged in any city.
 - **Tea break** (`#community/tea`): members who join are paired every Monday at 8 am, with someone new where possible. An odd one out joins a pair.
@@ -487,6 +487,43 @@ Eight pages under Community, in `website/portal/together.js` and `together.css`.
 A new case or question also makes a post in the feed (the author can untick this). Removing it removes the post. Founders can remove any case, question, meet-up or study card. Blocked members never see each other on these pages.
 
 Scheduled jobs: `roar-tea` (Mondays 08:00 IST), `roar-parts` (daily 08:02 IST), `roar-hall` (every 5 minutes, reminders for planned sittings in the hall and on the timer). After changing notification kinds, redeploy the `send-push` function with Verify JWT off.
+
+## Teaching tools (schema PART 40)
+
+Contour, Review, Case Locker, Evaluator and Scorer open inside the members' area (Learn → Teaching tools). For education only, not for clinical use.
+
+**Who sees what.** The Founders' Council and faculty with access: all five tools and every case. Other members: only the cases given to them or in an activity, between its opening and closing times. Only the Founders' Council can open their own DICOM folder; it is read in the browser and never uploaded.
+
+**Where things are kept.** The five tool files are in a private Supabase store. The locked cases stay in one folder of ROAR's Google Drive. When someone opens a case, the Edge Function `teaching-case` asks the database whether they may, then passes the locked file on. **Never put tool files, cases or the Google key in this repository: it is public.**
+
+### Set-up, in this order
+
+*A. Database (2 minutes)*
+1. Supabase → **SQL Editor** → New query. Paste the whole of `supabase/schema.sql` and press **Run**. It is safe to run again.
+
+*B. Google Drive (10 minutes, signed in with ROAR's Google account)*
+1. In Google Drive make a folder called `ROAR teaching cases`. Keep its general access on **Restricted**. Don't make a sharing link.
+2. Open https://console.cloud.google.com and create a project called `ROAR website`.
+3. Search for **Google Drive API** at the top, open it and press **Enable**.
+4. Go to **IAM & Admin → Service Accounts → Create service account**. Name it `roar-cases` and press **Done**. It needs no roles.
+5. Copy its email address (it ends in `.iam.gserviceaccount.com`). In Drive, share the folder with that address as **Viewer**.
+6. Back in Service Accounts, open `roar-cases` → **Keys → Add key → Create new key → JSON**. A file downloads. Treat it like a password: don't email it, post it in a chat or put it on GitHub. If Google says key creation is blocked by an organisation policy, stop there and ask for help.
+
+*C. Link the two (5 minutes)*
+1. Supabase → **Edge Functions → Secrets**. Add `GOOGLE_DRIVE_KEY`: open the downloaded file in Notepad and paste everything in it. Add `GOOGLE_DRIVE_FOLDER`: paste the folder's address from the browser.
+2. Delete the downloaded key file and empty the Recycle Bin.
+3. Supabase → **Edge Functions → Deploy a new function → Via editor**. Name it exactly `teaching-case`, replace the sample with the whole of `supabase/functions/teaching-case/index.ts`, and deploy. Turn **Verify JWT** off: the function checks the ROAR sign-in with the database itself.
+
+*D. Tools and cases (in the Founders' Council, Programmes → Teaching tools)*
+1. **Upload tool files**: choose the five website copies together. They are built in the private roar-tools repository with `python tools/website.py`.
+2. Lock a case with the Case Locker on the website, put the `.roarcase` file in the Drive folder, then press **Add a case**. Cases locked before 31 December 2026 are refused, because the older Case Locker left dates and other details in.
+3. **Give access** to a member, or **Plan an activity**.
+
+**If something is wrong.** "The link to Google Drive is not set up yet" means a secret is missing or wrong, the Drive API is off, or the folder is not shared with the service account; the function's log in Supabase says which. "This file was changed in Google Drive" means it was replaced after its check: add it again.
+
+**Monthly data.** Every case opened for the first time in a browser passes through Supabase, and counts towards its monthly data limit (5 GB on the free plan in December 2026, about 110 openings of a 45 MB case). Opening it again in the same browser does not. Check the plan before a workshop.
+
+**Not in this version.** Members still save their answer file and send it to ROAR; sending answers from the website comes next. Members are not emailed when a case is given to them.
 
 ## Community notifications (schema PART 26)
 

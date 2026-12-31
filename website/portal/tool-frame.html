@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The sealed window a teaching tool runs in (portal/tools.js). The page that opens it also sandboxes it: the tool can't
+     reach the network, this browser's storage, the sign-in or the rest of the site. Keep connect-src at 'none'. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<title>ROAR teaching tool</title>
+</head>
+<body style="margin:0;background:#0E1116">
+<script>
+if (window.origin === 'null' && parent !== window) {   // only ever inside the sandbox
+  addEventListener('message', function (e) {
+    if (e.source !== parent || !e.data || e.data.roar !== 'tool') return;
+    window.ROAR_STORE = e.data.store || {};
+    document.open(); document.write(e.data.html); document.close();
+  }, { once: true });
+  parent.postMessage({ roar: 'frame' }, '*');
+}
+</script>
+</body>
+</html>
