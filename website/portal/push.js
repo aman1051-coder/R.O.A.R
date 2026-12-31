@@ -56,7 +56,8 @@
     if (n > 1) return window.ROAR_FLOW.arrive({ name: 'ROAR Community', text: `You have ${n} new notifications`, href: '#community/notifications' });
     const one = (await window.ROAR_COMMUNITY.peek.notifications()).filter(x => !x.read).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; if (!one) return;
     const d = window.ROAR_PANEL.describe(one);
-    window.ROAR_FLOW.arrive({ name: d.own ? 'ROAR' : d.name, text: d.own ? d.note : d.verb.charAt(0).toUpperCase() + d.verb.slice(1), photo: await photoOf(d.avatar), href: d.href });
+    window.ROAR_FLOW.arrive({ name: d.own ? 'ROAR' : d.name, text: d.own ? d.note : d.verb.charAt(0).toUpperCase() + d.verb.slice(1), photo: await photoOf(d.avatar), href: d.href,
+      onOpen: () => window.ROAR_COMMUNITY.peek.markRead(one.id).then(refresh).catch(() => { }) });
   }
   function live(c) {
     ctx = c;

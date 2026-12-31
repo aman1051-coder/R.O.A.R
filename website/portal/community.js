@@ -339,7 +339,7 @@
           .order('created_at', { ascending: false }).limit(80));
       },
       async unread() { const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false); return count || 0; },
-      async markRead() { unwrap(await sb.from('notifications').update({ read: true }).eq('read', false)); },
+      async markRead(id, post) { let q = sb.from('notifications').update({ read: true }).eq('read', false); if (id) q = q.eq('id', id); if (post) q = q.eq('post_id', post); unwrap(await q); },   // one, those about a post, or all
       // ---- messages (schema.sql PART 23; photos in the private 'dm' bucket)
       async inbox() { return unwrap(await sb.rpc('dm_inbox')) || []; },
       async dmUnread() { return unwrap(await sb.rpc('dm_unread')) || { chats: 0, requests: 0 }; },
@@ -590,7 +590,7 @@
           .map(n => ({ ...n, actor: author(n.actor_id), post: n.post_id ? s.posts.find(p => p.id === n.post_id) || null : null, comment: n.comment_id ? s.comments.find(c => c.id === n.comment_id) || null : null }));
       },
       async unread() { return S().notifications.filter(n => n.user_id === myId && !n.read).length; },
-      async markRead() { S().notifications.forEach(n => { if (n.user_id === myId) n.read = true; }); save(); },
+      async markRead(id, post) { S().notifications.forEach(n => { if (n.user_id === myId && (!id || n.id === id) && (!post || n.post_id === post)) n.read = true; }); save(); },
       // ---- messages (demo: kept in this browser; the sample colleagues answer back)
       async inbox() {
         const s = S();
@@ -1525,6 +1525,7 @@
   async function postView(id) {
     const c = shell('', head('Post', '', '#community') + skeleton(1));
     let [ps, cs] = await Promise.all([D.posts({ ids: [id], limit: 1 }), D.comments(id)]);
+    D.markRead(null, id).then(() => window.ROAR_PUSH && window.ROAR_PUSH.refresh()).catch(() => { });   // you have seen what its notifications were about
     const p = ps[0];
     if (!p) { c.innerHTML = head('Post', '', '#community') + `<div class="cx-empty">${ic('comment', 'big')}<h2>Post not found</h2><p>It may have been deleted.</p><a class="btn btn-glass small" href="#community">Back to Community</a></div>`; return; }
     await decorate([p]);
@@ -2368,7 +2369,7 @@
   const ready = () => { if (!D) throw new Error('Still loading. Try again in a moment.'); return D; };
   const peek = {
     get myId() { return myId; },
-    notifications: async () => ready().notifications(), messages: async () => ready().inbox(), markRead: async () => ready().markRead(),
+    notifications: async () => ready().notifications(), messages: async () => ready().inbox(), markRead: async id => ready().markRead(id),
     photos: async paths => ready().urls(paths),
     send: async (cid, text) => { const m = await ready().sendMessage(cid, { body: text, reply_to: null }); ready().dmSet(cid, 'read').catch(() => { }); return m; },
   };
