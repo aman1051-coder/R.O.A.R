@@ -862,7 +862,8 @@
   }
   // Phones: a sheet that rises from the foot of the screen, with a list to choose from
   function sheet(title, items) {
-    const d = dialog('cx-dialog cx-sheet', `<div><h2>${title}</h2>${items.map((it, i) => `<button type="button" data-i="${i}"${it.on ? ' class="on" aria-current="true"' : ''}>${it.svg || ''}<span><b>${it.label}</b>${it.sub ? `<small>${it.sub}</small>` : ''}</span>${it.on ? ic('check') : ''}</button>`).join('')}</div>`);
+    const d = dialog('cx-dialog cx-sheet', `<div><h2 id="cx-sheet-h">${title}</h2>${items.map((it, i) => `<button type="button" data-i="${i}"${it.on ? ' class="on" aria-current="true"' : ''}>${it.svg || ''}<span><b>${it.label}</b>${it.sub ? `<small>${it.sub}</small>` : ''}</span>${it.on ? ic('check') : ''}</button>`).join('')}</div>`);
+    d.setAttribute('aria-labelledby', 'cx-sheet-h');
     d.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { d.close(); items[+b.dataset.i].run(); }));
   }
   // The header's account menu, opened from your own profile (the header has no photo button in Community on phones)

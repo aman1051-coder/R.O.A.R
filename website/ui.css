@@ -437,6 +437,7 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   body:has(.cx-tabbar) .portal-wrap { padding-top: 12px; }
   body:has(.cx-tabbar) .sec-nav { display: none; }
   .cx-backline { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .sec:has(.x-back) .cx-backline { display: none; }   /* a single group has its own way back */
   .cx-center { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 
   /* Feed: groups, experts and the directory in one row, the order of posts in the next */
@@ -469,6 +470,7 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   .cx-center { position: relative; }
   .cx-gear { position: absolute; top: 4px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--text); }
   .cx-gear .ic { width: 21px; height: 21px; }
+  .cx-head:has(+ .cx-gear) { padding-right: 54px; }
   .cx-ptabs button { flex-direction: column; gap: 3px; padding: 8px 2px; letter-spacing: 0; text-transform: none; }
   .cx-ptabs button span { display: inline; font-size: 12px; }
   .cx-dialog.cx-sheet { inset: auto 0 0; margin: 0; height: auto; max-height: 82vh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
@@ -509,4 +511,10 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   .dm { min-height: calc(100dvh - 178px); }
   .dm-msg:hover:not(.sel) .dm-tools { opacity: 0; }   /* a tap must not leave the reply icons over the text */
 }
-@media (max-width: 350px) { .is-member .bar .brand { flex: 1 1 0; min-width: 0; } }
+@media (max-width: 350px) {
+  .is-member .bar .brand { flex: 1 1 0; min-width: 0; }
+  .cx-prof { padding-inline: 12px; }
+  .cx-prof-top { gap: 8px; }
+  .cx-prof-top .cm-av.xxl { --s: 64px; }
+  .cx-prof-stats small { font-size: 12px; }
+}
