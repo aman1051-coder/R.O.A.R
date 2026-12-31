@@ -70,6 +70,7 @@
       ['academy/quiz', 'Questions', [['academy/quiz', 'Practice'], ['academy/cards', 'Flashcards'], ['academy/mock', 'Mock paper'], ['learning/images', 'Image questions']]],
       ['learning', 'Sessions and CME', [['learning', 'Certificates and CME'], ['learning/events', 'Events'], ['learning/journal-club', 'Journal club'], ['learning/cases', 'Case of the week'], ['learning/calendar', 'Calendar']]],
       ['learning/recordings', 'Recordings'],
+      ['learning/tools', 'Teaching tools'],
       ['academy/eqd2', 'Tools', [['academy/eqd2', 'EQD2 and gaps'], ['academy/constraints', 'Dose constraints'], ['academy/guidelines', 'Guidelines']]]] },
     { key: 'careers', label: 'Careers', items: [
       ['careers/fellowships', 'Fellowships'],

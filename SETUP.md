@@ -486,6 +486,43 @@ A new case or question also makes a post in the feed (the author can untick this
 
 Scheduled jobs: `roar-tea` (Mondays 08:00 IST), `roar-parts` (daily 08:02 IST), `roar-hall` (every 5 minutes, only for planned sittings). After changing notification kinds, redeploy the `send-push` function with Verify JWT off.
 
+## Teaching tools (schema PART 40)
+
+Contour, Review, Case Locker, Evaluator and Scorer open inside the members' area (Learn → Teaching tools). For education only, not for clinical use.
+
+**Who sees what.** The Founders' Council and faculty with access: all five tools and every case. Other members: only the cases given to them or in an activity, between its opening and closing times. Only the Founders' Council can open their own DICOM folder; it is read in the browser and never uploaded.
+
+**Where things are kept.** The five tool files are in a private Supabase store. The locked cases stay in one folder of ROAR's Google Drive. When someone opens a case, the Edge Function `teaching-case` asks the database whether they may, then passes the locked file on. **Never put tool files, cases or the Google key in this repository: it is public.**
+
+### Set-up, in this order
+
+*A. Database (2 minutes)*
+1. Supabase → **SQL Editor** → New query. Paste the whole of `supabase/schema.sql` and press **Run**. It is safe to run again.
+
+*B. Google Drive (10 minutes, signed in with ROAR's Google account)*
+1. In Google Drive make a folder called `ROAR teaching cases`. Keep its general access on **Restricted**. Don't make a sharing link.
+2. Open https://console.cloud.google.com and create a project called `ROAR website`.
+3. Search for **Google Drive API** at the top, open it and press **Enable**.
+4. Go to **IAM & Admin → Service Accounts → Create service account**. Name it `roar-cases` and press **Done**. It needs no roles.
+5. Copy its email address (it ends in `.iam.gserviceaccount.com`). In Drive, share the folder with that address as **Viewer**.
+6. Back in Service Accounts, open `roar-cases` → **Keys → Add key → Create new key → JSON**. A file downloads. Treat it like a password: don't email it, post it in a chat or put it on GitHub. If Google says key creation is blocked by an organisation policy, stop there and ask for help.
+
+*C. Link the two (5 minutes)*
+1. Supabase → **Edge Functions → Secrets**. Add `GOOGLE_DRIVE_KEY`: open the downloaded file in Notepad and paste everything in it. Add `GOOGLE_DRIVE_FOLDER`: paste the folder's address from the browser.
+2. Delete the downloaded key file and empty the Recycle Bin.
+3. Supabase → **Edge Functions → Deploy a new function → Via editor**. Name it exactly `teaching-case`, replace the sample with the whole of `supabase/functions/teaching-case/index.ts`, and deploy. Turn **Verify JWT** off: the function checks the ROAR sign-in with the database itself.
+
+*D. Tools and cases (in the Founders' Council, Programmes → Teaching tools)*
+1. **Upload tool files**: choose the five website copies together. They are built in the private roar-tools repository with `python tools/website.py`.
+2. Lock a case with the Case Locker on the website, put the `.roarcase` file in the Drive folder, then press **Add a case**. Cases locked before 31 December 2026 are refused, because the older Case Locker left dates and other details in.
+3. **Give access** to a member, or **Plan an activity**.
+
+**If something is wrong.** "The link to Google Drive is not set up yet" means a secret is missing or wrong, the Drive API is off, or the folder is not shared with the service account; the function's log in Supabase says which. "This file was changed in Google Drive" means it was replaced after its check: add it again.
+
+**Monthly data.** Every case opened for the first time in a browser passes through Supabase, and counts towards its monthly data limit (5 GB on the free plan in December 2026, about 110 openings of a 45 MB case). Opening it again in the same browser does not. Check the plan before a workshop.
+
+**Not in this version.** Members still save their answer file and send it to ROAR; sending answers from the website comes next. Members are not emailed when a case is given to them.
+
 ## Community notifications (schema PART 26)
 
 **On the site:** the Community tab in My ROAR shows a count of new notifications and unread chats, the browser tab title shows it too, e.g. "(3) My ROAR", and a short pop-up appears when something new arrives while the page is open.
