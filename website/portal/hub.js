@@ -120,6 +120,7 @@
       posts: async () => { const c = S().community || {}; return [...(c.posts || [])].filter(p => !p.hidden).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 3).map(p => ({ ...p, author: (c.profiles || []).find(x => x.id === p.author_id), n: [{ count: (c.comments || []).filter(x => x.post_id === p.id).length }] })); },
       week: async from => Object.entries((JSON.parse(localStorage.getItem('roar-academy-extra') || '{}').act) || {}).filter(([d]) => d >= from).map(([day, a]) => ({ day, answers: a.answers || 0, notes: a.notes || 0 })),
       newest: async () => [...(((S().community || {}).profiles) || [])].reverse(),
+      photos: async paths => Object.fromEntries(paths.map(p => [p, p])),   // demo photos are kept as the picture itself
       setPassword: async () => { throw new Error('Demo mode: passwords are not stored.'); },
       digests: async () => {
         const all = (ctx.Demo.s.digests || []).slice().sort((a, b) => b.send_on.localeCompare(a.send_on));
@@ -282,6 +283,7 @@
     const amount = d => [d.notes ? N(d.notes, 'note') : '', d.answers ? N(d.answers, 'question') : ''].filter(Boolean).join(' and ');
     const dayName = (d, weekday) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday, timeZone: 'UTC' });
     const wk = $('#hm-wk'), plot = root().querySelector('.hm-week svg');
+    if (!amount(sum)) root().querySelector('.hm-now').classList.add(S ? 'idle' : 'first');   // nothing studied this week: no flat line, a shorter panel
     const rest = () => { wk.innerHTML = amount(days[6]) ? `<b>${amount(days[6])}</b> today` : amount(sum) ? `<b>${amount(sum)}</b> in the last seven days` : 'Your week of study shows here as you read and answer questions'; };
     plot.setAttribute('aria-label', 'Study in the last seven days: ' + days.map(d => `${dayName(d.d, 'long')} ${amount(d) || 'none'}`).join(', '));
     rest();
@@ -309,6 +311,7 @@
       const all = [...apps.map(a => ({ date: a.date, html: when(a.date, a.title, `${a.done} of ${a.of} steps done${a.next ? `. Next: ${esc(a.next)}` : ''}`, a.href, `<span class="hm-bar"><i style="width:${a.of ? Math.round(a.done / a.of * 100) : 0}%"></i></span>`) })), ...conf.map(d => ({ date: d.date, html: when(d.date, d.title, d.what, d.href) }))].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
       box.innerHTML = dates(all) + (all.length ? '' : '<p class="muted">No deadlines yet. <a href="#careers/conferences">Follow a conference</a> or <a href="#careers/fellowships">track a fellowship</a> and its dates appear here.</p>');
       if (m && m.open) drawCase(m.open, m.vote);
+      else { const p = root().querySelector('.hm-ppl'); if (p) root().querySelector('.hm-cols > div').append(p); }   // no case this week: the new members fill the wider column
     });
     function drawCase(c, vote) {
       const box = $('#hm-case'); if (!box) return;

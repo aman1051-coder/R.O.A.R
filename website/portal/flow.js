@@ -284,7 +284,7 @@
       if (!box.isConnected) return ro.disconnect();
       const w = box.clientWidth, h = box.clientHeight, n = people.length; if (!w || !n) return;
       const small = w < 640, rows = small ? (n <= 6 ? 2 : n <= 15 ? 3 : 4) : n <= 6 ? 1 : n <= 18 ? 2 : 3, gap = small ? 14 : 20;
-      const tile = small ? clamp(h / (rows + 1.1), 100, 132) : clamp(h / (rows + 1.1), 118, 184), cols = Math.ceil(n / rows), r = far = Math.max(small ? 330 : 650, w * 0.74);
+      const fit = (h - 32 - (rows - 1) * gap) / rows - 26, tile = small ? clamp(fit, 94, 132) : clamp(fit, 100, 184), cols = Math.ceil(n / rows), r = far = Math.max(small ? 330 : 650, w * 0.74);
       box.style.perspective = r * 1.9 + 'px'; step = (tile + gap) / r * 57.3; if (cols * step > 120) step = Math.max(step, 172 / cols);
       span = cols * step; loop = span >= 171; max = span / 2 - (small ? 25 : 38); if (max < 4) max = 0;
       const vs = (tile + gap + 26) / r * 57.3;

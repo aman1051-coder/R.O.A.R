@@ -77,6 +77,10 @@
 .hm-week circle { fill: #8DBBEC; transition: r .35s var(--spring); }
 .hm-week g:hover circle { r: 9px; fill: #fff; }
 .hm-week .now circle { fill: #F2553A; stroke: #fff; stroke-width: 3; }
+.hm-now:is(.idle, .first) { min-height: 0; }
+.hm-now:is(.idle, .first) .hm-week svg, .hm-now.first #hm-wk { display: none; }
+.hm-now:is(.idle, .first) .hm-week { padding-bottom: 32px; }
+.hm-now.first .hm-week { margin: 0; }
 .hm-week text { fill: #C5D0EC; font: 500 14px var(--font); }
 .hm-week .now text { fill: #fff; font-weight: 600; }
 .hm-foot { position: relative; display: grid; gap: 8px; font-size: .92rem; background: #1C2C68; padding-top: 12px; }
@@ -196,11 +200,11 @@
 .bell-i svg { overflow: visible; }
 .bell-b { transform-origin: 12px 4px; }
 .bell-w { opacity: 0; transform-origin: 12px 8px; }
-.bell-t { display: grid; }
+.bell-t { position: relative; display: grid; }
 .bell-t span { grid-area: 1 / 1; justify-self: start; white-space: nowrap; transition: opacity .2s, transform .3s; }
-.bell-t span:last-child, .bell.on .bell-t span:first-child { opacity: 0; transform: translateY(7px); }
+.bell-t span:last-child, .bell.on .bell-t span:first-child { position: absolute; left: 0; top: 0; opacity: 0; transform: translateY(7px); }
 .bell.on .bell-t span:first-child { transform: translateY(-7px); }
-.bell.on .bell-t span:last-child { opacity: 1; transform: none; }
+.bell.on .bell-t span:last-child { position: static; opacity: 1; transform: none; }
 @media (max-width: 720px) { .bell-t { display: none; } .bell { min-width: 44px; min-height: 44px; margin-left: 2px; padding: 0 11px; } }
 
 /* ---------- Something new: the plane lands and opens into a card ---------- */
