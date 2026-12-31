@@ -94,6 +94,8 @@
     reply: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v6"/>',
     smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.18V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.18l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   };
   const ic = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -827,14 +829,7 @@
       </nav>
       <section class="cx-center" id="cx-center">${center}</section>
       <aside class="cx-right" id="cx-right" aria-label="Trending and suggestions"></aside>
-      <nav class="cx-tabbar" aria-label="Community">
-        <a href="#community" class="${active === 'home' ? 'on' : ''}" aria-label="Home">${ic('home')}</a>
-        <a href="#community/explore" class="${active === 'explore' ? 'on' : ''}" aria-label="Explore">${ic('explore')}</a>
-        <button type="button" class="cx-tab-post" data-compose aria-label="New post">${ic('plus')}</button>
-        <a href="#community/notifications" class="${active === 'notifications' ? 'on' : ''}" aria-label="Notifications">${ic('bell')}<b class="cx-dot" data-unread hidden></b></a>
-        <a href="#community/messages" class="${active === 'messages' ? 'on' : ''}" aria-label="Messages">${ic('send')}<b class="cx-dot" data-dmunread hidden></b></a>
-        <a href="#community/u/${esc(me.username)}" class="${active === 'profile' ? 'on' : ''}" aria-label="Profile">${avatar(me, 'xs', false)}</a>
-      </nav>
+      ${tabbar(active)}
     </div>`;
     root().querySelectorAll('[data-compose]').forEach(b => b.addEventListener('click', () => compose({ topic: shell.topic })));
     const center_ = $('#cx-center');
@@ -846,6 +841,33 @@
     window.scrollTo({ top: 0 });
     return center_;
   }
+  // The bar at the foot of a phone. Groups, Ask an expert and the Directory (extras.js) show it too.
+  const tabbar = active => `<nav class="cx-tabbar" aria-label="Community">
+      <a href="#community" class="${active === 'home' ? 'on' : ''}" aria-label="Home">${ic('home')}</a>
+      <a href="#community/explore" class="${active === 'explore' ? 'on' : ''}" aria-label="Explore">${ic('explore')}</a>
+      <button type="button" class="cx-tab-post" data-compose aria-label="New post">${ic('plus')}</button>
+      <a href="#community/notifications" class="${active === 'notifications' ? 'on' : ''}" aria-label="Notifications">${ic('bell')}<b class="cx-dot" data-unread hidden></b></a>
+      <a href="#community/messages" class="${active === 'messages' ? 'on' : ''}" aria-label="Messages">${ic('send')}<b class="cx-dot" data-dmunread hidden></b></a>
+      <a href="#community/u/${esc(me.username)}" class="${active === 'profile' ? 'on' : ''}" aria-label="Profile">${avatar(me, 'xs', false)}</a>
+    </nav>`;
+  async function mountBar(box, c) {
+    ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
+    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    me = me || await D.myProfile();
+    if (!me || !box.isConnected) return;
+    box.innerHTML = tabbar('explore');
+    box.querySelector('[data-compose]').addEventListener('click', () => compose({}));
+    refreshDmBadge(); hydrate(box);
+    D.unread().then(n => box.querySelectorAll('[data-unread]').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; })).catch(() => { });
+  }
+  // Phones: a sheet that rises from the foot of the screen, with a list to choose from
+  function sheet(title, items) {
+    const d = dialog('cx-dialog cx-sheet', `<div><h2>${title}</h2>${items.map((it, i) => `<button type="button" data-i="${i}"${it.on ? ' class="on" aria-current="true"' : ''}>${it.svg || ''}<span><b>${it.label}</b>${it.sub ? `<small>${it.sub}</small>` : ''}</span>${it.on ? ic('check') : ''}</button>`).join('')}</div>`);
+    d.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { d.close(); items[+b.dataset.i].run(); }));
+  }
+  // The header's account menu, opened from your own profile (the header has no photo button in Community on phones)
+  const accountSheet = () => sheet('Your account', [...document.querySelectorAll('.acct-menu [role="menuitem"]')].filter(x => !/My profile/.test(x.textContent))
+    .map(x => ({ label: esc(x.textContent.trim()), svg: x.querySelector('svg').outerHTML, run: () => x.click() })));
   const head = (title, sub, backHref) => `<header class="cx-head">${backHref ? `<a class="cx-back" href="${backHref}" aria-label="Back">${ic('back')}</a>` : ''}<div><h1>${title}</h1>${sub ? `<small>${sub}</small>` : ''}</div></header>`;
 
   async function rightRail() {
@@ -991,8 +1013,9 @@
     const only = state.show === 'all' ? {} : state.show === 'open' ? { kind: 'question', open: true } : { kind: state.show };
     const c = shell('home', `
       <header class="cx-head cx-head-tabs"><h1>Community</h1>
-        <nav class="sec-nav cx-places" aria-label="Community pages">${window.ROAR_MENU.place('community').sec.items.map((it, i) => `<a href="#${it[0]}"${i ? '' : ' class="on" aria-current="page"'}>${it[1]}</a>`).join('')}</nav>
-        <div class="cx-tabs" role="tablist">${TABS.map(([k, l, i]) => `<button type="button" role="tab" data-home="${k}" aria-selected="${state.home === k}" class="${state.home === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div></header>
+        <div class="cx-tabs" role="tablist">${TABS.map(([k, l, i]) => `<button type="button" role="tab" data-home="${k}" aria-selected="${state.home === k}" class="${state.home === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>
+        <button type="button" class="cx-filter${state.show === 'all' ? '' : ' on'}" id="cx-filter" aria-label="Filter posts" aria-haspopup="dialog">${ic('filter')}</button></header>
+      ${state.show === 'all' ? '' : `<p class="cx-showing">Showing: <b>${SHOW.find(x => x[0] === state.show)[1]}</b><button type="button" class="linklike" data-show="all">Show everything</button></p>`}
       <div class="cx-stories" id="cx-stories" aria-label="Stories"></div>
       <div class="cx-quick" data-act="compose">${avatar(me, 'md', false)}<span class="cx-qtext">Ask a question or share a case</span>
         <i>${ic('image')}${ic('poll')}</i></div>
@@ -1001,6 +1024,8 @@
       <div id="cx-feed" class="cx-feed"></div><div id="cx-more"></div>`);
     const nx = $('#cx-nudge-x'); if (nx) nx.addEventListener('click', () => { setPref('nophoto', '1'); $('#cx-nudge').remove(); });
     drawStories();
+    const ABOUT = { all: 'Every post', question: 'Posts asking something', open: 'Questions with no accepted answer yet', case: 'Case discussions' };
+    $('#cx-filter').addEventListener('click', () => sheet('Show', SHOW.map(([k, l]) => ({ label: l, sub: ABOUT[k], on: state.show === k, run: () => { state.show = k; homeView(); } }))));
     c.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => { state.show = b.dataset.show; homeView(); }));
     c.querySelectorAll('[data-home]').forEach(b => b.addEventListener('click', () => { state.home = b.dataset.home; setPref('home', state.home); homeView(); }));
     await feedInto($('#cx-feed'), $('#cx-more'), async before => {
@@ -1572,7 +1597,7 @@
     const blocked = !self && cache.blocked.has(p.id), muted = !self && cache.muted.has(p.id);
     if (state.profileTab === 'pubs' && !pubs.length && !self) state.profileTab = 'grid';
     const tabs = [['grid', 'Posts', 'grid'], ['list', 'Threads', 'list'], ...(pubs.length || self ? [['pubs', 'Publications', 'edit']] : []), ...(self ? [['saved', 'Saved', 'bookmark']] : [])];
-    const c = shell(self ? (state.profileTab === 'saved' ? 'saved' : 'profile') : '', `${head(esc(p.display_name), plural(n, 'post'), '#community')}
+    const c = shell(self ? (state.profileTab === 'saved' ? 'saved' : 'profile') : '', `${head(esc(p.display_name), plural(n, 'post'), '#community')}${self ? `<button type="button" class="cx-gear" id="cx-gear" aria-label="Settings and account" aria-haspopup="dialog">${ic('gear')}</button>` : ''}
       <section class="cx-prof">
         <div class="cx-prof-top">
           <button type="button" class="cx-prof-av${hasStory ? ' story' : ''}" ${hasStory ? 'data-pstory' : 'disabled'} aria-label="${hasStory ? 'View story' : 'Profile picture'}">${hasStory ? '<span class="cx-sring big">' : ''}${avatar(p, 'xxl', false)}${hasStory ? '</span>' : ''}</button>
@@ -1603,6 +1628,7 @@
     wireFollow(c);
     c.querySelectorAll('[data-ptab]').forEach(t => t.addEventListener('click', () => { state.profileTab = t.dataset.ptab; profileView(username); }));
     c.querySelectorAll('[data-flist]').forEach(t => t.addEventListener('click', () => followDialog(p, t.dataset.flist)));
+    const gr = $('#cx-gear'); if (gr) gr.addEventListener('click', accountSheet);
     const ps = c.querySelector('[data-pstory]');
     if (ps) ps.addEventListener('click', () => { const g = storyGroups(); openStories(g, g.findIndex(x => x.author.id === p.id)); });
     const as = $('#cx-addstory'); if (as) as.addEventListener('click', addStory);
@@ -1686,7 +1712,8 @@
       wireFollow(box); box.querySelectorAll('.cx-post').forEach(wireMedia); hydrate(box);
       return;
     }
-    box.innerHTML = `<section class="cx-sec"><h2>Topics</h2><div class="cx-topics">${TOPICS.map(t => `<a class="cx-topic-card" href="#community/t/${t[0]}" style="--h:${t[2]}"><b>${esc(t[1])}</b><small>${esc(t[3])}</small></a>`).join('')}</div></section>
+    box.innerHTML = `<nav class="cx-doors" aria-label="Community pages">${[['groups', 'Groups', 'users'], ['ama', 'Ask an expert', 'comment'], ['directory', 'Directory', 'user']].map(([k, l, i]) => `<a href="#community/${k}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
+      <section class="cx-sec"><h2>Topics</h2><div class="cx-topics">${TOPICS.map(t => `<a class="cx-topic-card" href="#community/t/${t[0]}" style="--h:${t[2]}"><b>${esc(t[1])}</b><small>${esc(t[3])}</small></a>`).join('')}</div></section>
       <section class="cx-sec" id="cx-etrend"></section><section class="cx-sec" id="cx-etop"></section><section class="cx-sec" id="cx-epics"></section><section class="cx-sec" id="cx-epeople"></section>`;
     if (D.topContributors) D.topContributors().then(top => { const el = $('#cx-etop'); if (el && top.length) el.innerHTML = `<h2>Top contributors this month</h2><p class="muted x-small" style="margin:-4px 0 8px">Points for likes, upvoted answers, reposts and accepted answers.</p>${top.map((u, i) => `<a class="cx-toprow" href="#community/u/${esc(u.username)}"><span class="cx-rank">${i + 1}</span>${avatar(u, 'sm')}<span><b>${esc(u.display_name)}</b> <small class="muted">@${esc(u.username)}</small></span><b class="cx-pts">${num(u.points)}</b></a>`).join('')}`; hydrate(el); }).catch(() => { });
     const [tr, pics, people] = await Promise.all([D.trending(), D.posts({ imagesOnly: true, limit: 30 }), D.people({ limit: 12 })]);
@@ -2286,5 +2313,5 @@
     notifications: async () => ready().notifications(), messages: async () => ready().inbox(), markRead: async () => ready().markRead(),
     photos: async paths => ready().urls(paths),
   };
-  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek };
+  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar };
 })();

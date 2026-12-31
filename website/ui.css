@@ -426,19 +426,30 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
 .explore-card .eyebrow { font-size: 13px; }
 
 /* ---------- Community on phones ---------- */
-.cx-places { display: none; }
+.cx-filter, .cx-showing, .cx-doors, .cx-gear, .cx-backline { display: none; }
 .cx-tabs button i { font-style: normal; }
 @media (max-width: 720px) {
   /* The bar at the foot stays in view, so the header scrolls away and leaves the screen to the posts */
-  body:has(.cx-tabbar) .site-header { position: relative; top: 0; margin-top: 8px; }
+  body:has(.cx-tabbar) .site-header { position: relative; top: 0; padding: 0; border-bottom: 1px solid var(--glass-line); }
+  body:has(.cx-tabbar) .site-header .bar { flex-wrap: nowrap; max-width: none; padding: 6px 12px 6px 20px; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+  /* one row: the menu button lists every section; messages, notifications and your profile are in the bar at the foot */
+  body:has(.cx-tabbar) :is(.quick-links, .hdr-inbox, .acct, .hdr-search) { display: none; }
+  body:has(.cx-tabbar) .portal-wrap { padding-top: 12px; }
+  body:has(.cx-tabbar) .sec-nav { display: none; }
+  .cx-backline { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
   .cx-center { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 
   /* Feed: groups, experts and the directory in one row, the order of posts in the next */
   .cx-head-tabs { gap: 10px; min-height: 0; }
   .cx-head-tabs h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .cx-places { display: flex; width: calc(100% + 40px); margin: 0 -20px; padding: 2px 20px; }
-  .cx-places a { padding: 9px 14px; }
-  .cx-head-tabs .cx-tabs { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+  .cx-head-tabs { flex-wrap: nowrap; }
+  .cx-head-tabs .cx-tabs { display: grid; grid-template-columns: 1fr 1.15fr .9fr .7fr; flex: 1; }
+  .cx-filter { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--edge); background: var(--surface); color: var(--text); }
+  .cx-filter .ic { width: 22px; height: 22px; }
+  .cx-filter.on { background: var(--btn-bg); border-color: var(--btn-bg); color: #fff; }
+  .cx-showing { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: .92rem; }
+  .cx-showing b { margin-right: auto; padding-left: 5px; }
+  .cx-showing .linklike { min-height: 40px; }
   .cx-tabs button { min-height: 40px; }
   .cx-head-tabs .cx-tabs button { justify-content: center; padding: 0 4px; }
   .cx-head-tabs .cx-tabs button .ic, .cx-head-tabs .cx-tabs button i { display: none; }
@@ -451,8 +462,24 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   .cx-nudge > .cm-av, .cx-nudge small { display: none; }
   .cx-nudge > span:not(.cm-av) { flex: 1; }
   .cx-nudge .btn { order: 0; margin: 0; }
-  .cx-show { gap: 6px; margin: 0 -20px; padding: 2px 20px; }
-  .cx-show .chip { padding: 0 13px; font-size: .88rem; }
+  .cx-show { display: none; }   /* the round button beside the tabs opens the same choices */
+  .cx-doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .cx-doors a { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 78px; padding: 8px 4px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); color: var(--text); font-size: .88rem; font-weight: 600; text-align: center; text-decoration: none; }
+  .cx-doors .ic { width: 24px; height: 24px; color: var(--accent); }
+  .cx-center { position: relative; }
+  .cx-gear { position: absolute; top: 4px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--text); }
+  .cx-gear .ic { width: 21px; height: 21px; }
+  .cx-ptabs button { flex-direction: column; gap: 3px; padding: 8px 2px; letter-spacing: 0; text-transform: none; }
+  .cx-ptabs button span { display: inline; font-size: 12px; }
+  .cx-dialog.cx-sheet { inset: auto 0 0; margin: 0; height: auto; max-height: 82vh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .cx-sheet > div { height: auto; padding: 18px 12px 14px; overflow-y: auto; }
+  .cx-sheet h2 { padding: 0 10px 8px; }
+  .cx-sheet button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; }
+  .cx-sheet button.on { background: var(--pale); }
+  .cx-sheet button span { flex: 1; display: grid; }
+  .cx-sheet button b { font-weight: 600; }
+  .cx-sheet button small { color: var(--muted); font-size: .84rem; }
+  .cx-sheet svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
 
   /* Posts run from edge to edge, with buttons big enough for a thumb */
   .cx-feed { gap: 8px; }
@@ -479,7 +506,7 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   .cx-compose .cx-ctext { min-height: 34vh; }
   .cm-kinds span { padding: 9px 13px; }
 
-  .dm { min-height: calc(100dvh - 240px); }
+  .dm { min-height: calc(100dvh - 178px); }
   .dm-msg:hover:not(.sel) .dm-tools { opacity: 0; }   /* a tap must not leave the reply icons over the text */
 }
 @media (max-width: 350px) { .is-member .bar .brand { flex: 1 1 0; min-width: 0; } }
