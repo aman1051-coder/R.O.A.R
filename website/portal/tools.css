@@ -10,16 +10,12 @@
 .tt-sec { display: grid; gap: 14px; }
 .tt-btns { display: flex; flex-wrap: wrap; gap: 10px; }
 .tt-small { font-size: .9rem; }
-.tt-two, .tt-three { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.tt-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tt-opt, .tt-card > div { display: grid; gap: 10px; justify-items: start; align-content: start; }
+.tt-two { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tt-opt { display: grid; gap: 10px; justify-items: start; align-content: start; }
 .tt-opt { border: 1px solid var(--edge); border-radius: 14px; padding: 20px; }
 .tt-lib { display: flex; flex-wrap: wrap; gap: 8px; }
 .tt-lib .btn { text-align: left; }
 .tt-lib small { color: var(--muted); font-weight: 400; margin-left: 6px; }
-.tt-card { border: 1px solid var(--edge); border-radius: 14px; overflow: hidden; background: var(--surface); display: grid; grid-template-rows: auto 1fr; }
-.tt-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 7.4; object-fit: cover; object-position: top left; background: #0E1116; }
-.tt-card > div { padding: 18px 20px 20px; grid-template-rows: auto 1fr auto; align-content: stretch; }
 .tt-own { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); border-radius: 14px; overflow: hidden; background: #0A1230; color: #C3CDDC; }
 .tt-own > div { padding: 28px; display: grid; gap: 16px; align-content: center; }
 .tt-own h2, .tt-big h2 { color: #fff; }
@@ -33,6 +29,12 @@
 .tt-row + .tt-row { border-top: 1px solid var(--edge); }
 .tt-row small { display: block; color: var(--muted); }
 .tt-row > :last-child { justify-self: end; }
+.tt-tools { list-style: none; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 14px; background: var(--surface); }
+.tt-tools li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; margin: 0; padding: 12px 20px; }
+.tt-tools li + li { border-top: 1px solid var(--edge); }
+.tt-tools h3 { font-size: 1.05rem; line-height: 1.35; }
+.tt-tools p { font-size: .95rem; line-height: 1.4; }
+.tt-ic { display: grid; place-content: center; width: 44px; height: 44px; border-radius: 10px; background: #24151A; color: #E3C79B; }
 .tt .tag { margin: 0; }
 .tt-big { background: #0A1230; color: #C3CDDC; border-radius: 14px; padding: 24px; display: grid; gap: 12px; justify-items: start; max-width: 620px; }
 .tt-none { border: 1px solid var(--edge); border-radius: 14px; padding: 28px; display: grid; gap: 14px; justify-items: start; max-width: 680px; }
@@ -43,7 +45,7 @@
 .tt-dialog p { margin: 0 0 14px; overflow-wrap: anywhere; }
 .tt-dialog input { width: 100%; margin-bottom: 14px; }
 @media (max-width: 760px) {
-  .tt-two, .tt-three, .tt-own { grid-template-columns: minmax(0, 1fr); }
+  .tt-two, .tt-own { grid-template-columns: minmax(0, 1fr); }
   .tt-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .tt-row > :last-child { justify-self: start; }
 }
@@ -63,9 +65,7 @@ html.tw-on .tw { visibility: visible; }
 @media (max-width: 1099px) { .tw-small { display: grid; } }   /* a little below the 1180 needed to open, so a scroll bar or a small nudge doesn't hide the work */
 
 /* ---------- The hand-over ---------- */
-@property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.tw-go { position: fixed; inset: 0; z-index: 950; color: #fff; text-align: center; overflow: hidden; --r: 0px;
-  -webkit-mask: radial-gradient(circle at var(--cx, 50%) var(--cy, 42%), #0000 var(--r), #000 calc(var(--r) + 2px)); mask: radial-gradient(circle at var(--cx, 50%) var(--cy, 42%), #0000 var(--r), #000 calc(var(--r) + 2px)); }
+.tw-go { position: fixed; inset: 0; z-index: 950; color: #fff; text-align: center; overflow: hidden; }
 .tw-go .nv, .tw-go .mr, .tw-go canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tw-go .nv { background: #0A1230; }
 .tw-go .mr { background: radial-gradient(60% 70% at 50% 42%, #7A1C24 0, #3B1A20 45%, #24151A 80%); }
