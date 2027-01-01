@@ -209,7 +209,7 @@ html.cx-chat-open .p-bar, .p-type .p-bar { transform: translateY(130%); opacity:
 .ph .cx-topic-card b { color: #fff; font-size: 1.0625rem; } .ph .cx-topic-card small { color: rgba(255,255,255,.88); font-size: .8125rem; }
 .ph .cx-hashchip { min-height: 42px; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--pale); color: var(--text); }
 .ph .cx-toprow { display: flex; align-items: center; gap: 13px; min-height: 60px; padding: 8px 0; border: 0; text-decoration: none; }
-.ph .cx-toprow > span:not(.cm-av, .cx-rank) { flex: 1; min-width: 0; }
+.ph .cx-toprow > :nth-child(3) { flex: 1; min-width: 0; }
 .ph .cx-toprow .cm-av { --s: 46px; }
 .ph .cx-grid { margin: 0 -20px; gap: 2px; }
 .ph .cx-grid.mosaic { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -421,5 +421,7 @@ body.ph:has(.rd) .site-header { position: sticky; top: 0; padding-top: env(safe-
 .ph .p-home .td-list { margin-top: 8px; }
 .ph #portal-root .tag:is(.tag-quiet, .tag-roar) { color: var(--text); }
 /* Explore: topics and people start at the page's own margin */
-.ph .cx-sec > .cx-topics { padding-inline: 0; } .ph .cx-sec > .cx-person { padding-inline: 0; }
+.ph .cx-sec > :is(.cx-topics, .cx-topic-cloud) { padding-inline: 0; } .ph .cx-sec > .cx-person { padding-inline: 0; }
 .ph .cx-pname .cm-badge:first-of-type { margin-left: 0; }
+/* a few photos only: small squares inside the margins; the edge-to-edge wall starts at six */
+.ph .cx-grid.mosaic:not(:has(> :nth-child(6))) { margin: 0; gap: 8px; border-radius: 0; overflow: visible; } .ph .cx-grid.mosaic:not(:has(> :nth-child(6))) .cx-tile { grid-column: auto; grid-row: auto; border-radius: 16px; }
