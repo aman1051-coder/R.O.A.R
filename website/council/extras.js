@@ -158,7 +158,7 @@
     const [apps, obs] = await Promise.all([DB.list('observership_apps', ['created_at', false]), DB.list('observerships')]);
     view().insertAdjacentHTML('beforeend', `<h2 style="margin-top:28px">Applications</h2><div class="table-wrap glass"><table class="data"><thead><tr><th>Applicant</th><th>Centre</th><th>From</th><th>Weeks</th><th>Status</th></tr></thead><tbody>
       ${apps.map(a => `<tr data-app="${esc(a.id)}" tabindex="0"><td class="strong">${esc(a.name)}</td><td>${esc((obs.find(o => o.id === a.observership_id) || {}).centre || '')}</td><td>${fmtDate(a.from_date)}</td><td>${a.weeks}</td><td>${pill(a.status)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No applications yet.</td></tr>'}</tbody></table></div>
-      <p class="note">Changing the status emails the applicant (once the email service is on).</p>`);
+      <p class="note">Changing the status emails the applicant.</p>`);
     view().querySelectorAll('[data-app]').forEach(tr => tr.addEventListener('click', () => {
       const a = apps.find(x => x.id === tr.dataset.app);
       openEditor({ title: a.name, info: `<p><b>From</b> ${fmtDate(a.from_date)} for ${a.weeks} weeks</p><p style="white-space:pre-line">${esc(a.statement)}</p>`,
@@ -327,13 +327,16 @@
   C.register('signing', async () => {
     const [ms, sigs] = await Promise.all([DB.list('meetings', ['starts_at', false]), DB.list('minute_signatures')]);
     setHeader('Council', 'Signed minutes', []);
+    const ini = n => String(n || '').replace(/^Dr\.?\s*/i, '').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase(), first = n => String(n || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0];
+    // Who has signed: the whole council in a row, with a tick on those who have
+    const faces = ss => `<ul class="sg">${C.founders.map(f => { const s = ss.find(x => x.founder === f.email); return `<li${s ? ' class="on"' : ''} title="${esc(f.name)}: ${s ? 'signed ' + fmtDate(s.signed_at) : 'not signed yet'}"><span class="avatar sm"${f.founder_id ? ` data-founder="${esc(f.founder_id)}"` : ''}>${esc(ini(f.name))}</span><small>${esc(first(f.name))}<span class="sr-only">: ${s ? 'signed ' + fmtDate(s.signed_at) : 'not signed yet'}</span></small></li>`; }).join('')}</ul>`;
     const hash = async t => { if (!t) return ''; const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16); };
-    view().innerHTML = `<p class="lead" style="margin-top:-6px">Founders sign the minutes of each meeting here. A signature records the exact text signed; once anyone has signed, the minutes can't be changed unless they are reopened, which removes the signatures and is recorded in the activity log. Write minutes in <a href="#/meetings">Meetings &amp; minutes</a>.</p>
-      ${ms.filter(m => m.minutes).map(m => { const ss = sigs.filter(s => s.meeting_id === m.id); const mine = ss.some(s => s.founder === C.me.email);
-        return `<div class="panel glass" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(m.title)}</b> <span class="note">${fmtDate(m.starts_at)}</span></div>${pill(m.minutes_status === 'final' ? 'final' : 'draft')}</div>
-          <details><summary>Minutes</summary><p style="white-space:pre-line">${esc(m.minutes)}</p></details>
-          <p class="note">Signed by ${ss.length ? ss.map(s => `${esc(s.name)} (${fmtDate(s.signed_at)})`).join(', ') : 'nobody yet'}.</p>
-          <p style="margin:8px 0 0">${mine ? '' : `<button class="btn btn-primary small" data-sign="${esc(m.id)}">Sign</button> `}${m.minutes_status !== 'final' && ss.length ? `<button class="btn btn-glass small" data-final="${esc(m.id)}">Mark final</button> ` : ''}${ss.length ? `<button class="btn btn-glass small" data-reopen="${esc(m.id)}">Reopen</button> ` : ''}<button class="btn btn-glass small" data-print="${esc(m.id)}">Print</button></p></div>`; }).join('') || '<div class="panel glass empty">No meetings have minutes yet.</div>'}`;
+    view().innerHTML = `<p class="lead" style="margin-top:-6px">Every founder signs the minutes of each meeting. Once anyone has signed, the text can only change if the minutes are reopened, which removes every signature.</p>
+      ${ms.filter(m => m.minutes).map(m => { const ss = sigs.filter(s => s.meeting_id === m.id), mine = ss.some(s => s.founder === C.me.email), final = m.minutes_status === 'final';
+        return `<article class="panel glass mn"><header><div><h2>${esc(m.title)}</h2><p class="note">${fmtDate(m.starts_at)} · signed by ${ss.length} of ${C.founders.length}</p></div>${pill(final ? 'final' : 'draft')}</header>
+          <details${mine || final ? '' : ' open'}><summary>Minutes</summary><div class="mn-text">${esc(m.minutes)}</div></details>
+          ${faces(ss)}
+          <div class="mn-do">${mine ? '' : `<button class="btn btn-primary" data-sign="${esc(m.id)}">Sign</button>`}${!final && ss.length ? `<button class="btn btn-glass" data-final="${esc(m.id)}">Mark final</button>` : ''}${ss.length ? `<button class="btn btn-glass" data-reopen="${esc(m.id)}">Reopen</button>` : ''}<button class="btn btn-glass" data-print="${esc(m.id)}">Print</button></div></article>`; }).join('') || '<div class="panel glass empty">No meetings have minutes yet.</div>'}`;
     const by = id => ms.find(m => m.id === id);
     view().querySelectorAll('[data-sign]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('Sign these minutes as a true record of the meeting?')) return;

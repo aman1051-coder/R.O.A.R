@@ -394,9 +394,9 @@
 @keyframes cv-in { from { transform: scale(.55) rotate(-14deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cx-cover .cv, .cx-cvp .cv { animation: none; } }
 .cx-pin { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "av . btns ic" "who who who who" "stats stats stats stats" "note note note note"; align-items: end; gap: 0 10px; padding: 0 26px 24px; }
-.cx-prof-av { grid-area: av; justify-self: start; margin-top: -66px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: default; }
+.cx-prof-av { grid-area: av; justify-self: start; margin-top: -66px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; } .cx-prof-av:disabled { cursor: default; }
 .cx-prof-av > .cm-av { box-shadow: 0 0 0 5px var(--surface); }
-.cx-prof-av.story { cursor: pointer; } .cx-prof-av .cx-sring { box-shadow: 0 0 0 5px var(--surface); }
+.cx-prof-av .cx-sring { box-shadow: 0 0 0 5px var(--surface); }
 .cx-prof-ic { grid-area: ic; display: flex; gap: 8px; }
 .cx-rb { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; color: var(--text); cursor: pointer; transition: background .2s, transform .4s var(--spring); }
 .cx-rb:hover { background: var(--pale); } .cx-rb:active { transform: scale(.92); } .cx-rb .ic { width: 20px; height: 20px; }
@@ -795,3 +795,4 @@
 .cm-pick legend { font-weight: 600; margin-bottom: 6px; }
 .cm-pick label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(var(--fg),.04); font-weight: 400; cursor: pointer; overflow-wrap: anywhere; }
 .cm-pick input { margin-top: 4px; flex: 0 0 auto; }
+.dm-pic { padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }

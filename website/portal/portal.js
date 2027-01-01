@@ -305,7 +305,9 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   let scrollT = null;
   addEventListener('scroll', () => { if (scrollT) return; scrollT = setTimeout(() => { scrollT = null; const p = Trail.list[Trail.at]; if (p && p.h === (location.hash || '#home') && !Trail.busy) { p.y = scrollY; Trail.save(); } }, 150); }, { passive: true });
   document.addEventListener('click', () => { const p = Trail.list[Trail.at]; if (p && !Trail.busy) { p.y = scrollY; Trail.save(); } }, true);   // the exact place, at the moment a link is followed
+  const known = () => { const t = route()[0]; if (t && !t.includes('=') && ALIAS[t] === undefined && !TABS.some(x => x[0] === t)) history.replaceState(history.state, '', '#home'); };   // an address that leads nowhere opens Home
   async function openPage() {
+    known();
     const y = Trail.stamp();
     Trail.busy = true;
     const jump = top => window.scrollTo({ top, behavior: 'instant' });
@@ -511,29 +513,38 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       ['Grievance cell', 'Duty hours, unpaid or delayed stipends, senior-resident pay, contracts and bonds, leave, and radiation safety. ROAR advises you, helps you prepare a representation, and links you with legal and contract advisers.'],
       ['Dignity at work desk', 'Bullying, humiliation, harassment or discrimination, including on grounds of gender, caste, religion, region, language or where you trained. ROAR listens, keeps it confidential, and explains your options, including POSH and anti-ragging routes.'],
     ];
+    const shown = (window.ROAR_CONFIG || {}).concernsPhone || '', num = shown.replace(/[^+\d]/g, ''), mail = window.ROAR_CONCERNS.mail;
     root.innerHTML = window.ROAR_EXTRAS.frame('welfare', '', `
       <div class="dash-head"><div><span class="eyebrow">Welfare</span><h1>Welfare</h1></div></div>
-      <p class="lead" style="margin-top:-8px">Confidential support on training, working conditions and wellbeing. ROAR never names you or your institution without your written consent.</p>
-      <div class="panel glass" id="raise"><h2>Raise a concern</h2>${window.ROAR_CONCERNS()}<p class="muted" style="margin:12px 0 0">The three desks below open in full once ROAR is registered.</p></div>
-      <div class="dash">
+      <p class="lead" style="margin-top:-8px">Confidential support on training, working conditions and wellbeing.</p>
+      <section class="wf-now help-now"><div><h2>Need help right now?</h2><p>Tele-MANAS is India's free mental health helpline, open 24 hours. For harassment, you can also go straight to your institution's Internal Committee under the POSH Act, or its anti-ragging committee.</p></div>
+        <div class="wf-call"><a class="btn btn-primary" href="tel:14416">Call 14416</a><a class="btn btn-glass" href="tel:112">Emergency: 112</a></div></section>
+      <div class="dash wf">
         <div>
-          ${desks.map(([t, d]) => `<div class="panel glass"><h2>${t}</h2><p style="margin:0">${d}</p></div>`).join('')}
+          <section class="panel glass" id="raise"><h2>Raise a concern</h2>
+            <ol class="wf-steps">
+              <li><b>${num ? 'Call or text ROAR' : 'Send your phone number'}</b><span>${num ? '' : 'By email. '}You don't need to describe the problem${num ? ' in a text' : ' in the email'}.</span></li>
+              <li><b>${num ? 'Tell us what happened' : 'ROAR texts or calls you'}</b><span>Please leave out patient details.</span></li>
+              <li><b>You decide what happens next</b><span>You and your institution are never named without your written consent.</span></li>
+            </ol>
+            <div class="wf-call">${num ? `<a class="btn btn-primary" href="tel:${num}">Call ${shown}</a><a class="btn btn-glass" href="sms:${num}">Send a text</a>` : `<a class="btn btn-primary" href="mailto:${mail}?subject=Please%20call%20me">Email ROAR</a>`}</div>
+            ${num ? '' : `<p class="muted wf-mail">${mail}</p>`}
+          </section>
+          <section class="panel glass"><h2>What you can bring to ROAR</h2><p class="muted" style="margin:0 0 6px">These three desks open in full once ROAR is registered.</p>
+            <div class="wf-desks">${desks.map(([t, d]) => `<details><summary>${t}</summary><p>${d}</p></details>`).join('')}</div></section>
         </div>
         <div>
-          <div class="panel glass"><h2>Our promise to you</h2>
+          <section class="panel glass"><h2>Our promise to you</h2>
             <ul class="promise">
               <li><b>Anonymised.</b> Concerns and survey answers are anonymised (Article 8G).</li>
               <li><b>Never named without consent.</b> No member or institution is named in connection with a concern without written consent.</li>
               <li><b>No exposure.</b> An office-bearer who reveals a reporter's identity is removed from office (Article 8K).</li>
             </ul>
-          </div>
-          <div class="panel glass"><h2>National survey</h2>
-            <p style="margin:0 0 10px">Help build the first national picture of training, pay, hours and wellbeing. It's anonymous and takes about 15 minutes.</p>
-            <a class="btn btn-glass small" href="../survey/">Go to the survey</a>
-          </div>
-          <div class="panel glass help-now"><h2>Need help right now?</h2>
-            <p style="margin:0">Call <b>Tele-MANAS on 14416</b> (or 1-800-891-4416), India's free 24-hour mental health helpline. For harassment, you can go directly to your institution's Internal Committee under the POSH Act or its anti-ragging committee.</p>
-          </div>
+          </section>
+          <section class="panel glass"><h2>National survey</h2>
+            <p style="margin:0 0 14px">Help build the first national picture of training, pay, hours and wellbeing. It's anonymous and takes about 15 minutes.</p>
+            <a class="btn btn-glass" href="../survey/">Go to the survey</a>
+          </section>
         </div>
       </div>`);
   }

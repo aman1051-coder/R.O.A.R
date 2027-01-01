@@ -390,11 +390,6 @@ body.ph:has(.rd) .site-header { position: sticky; top: 0; padding-top: env(safe-
 .ph #portal-root .empty-state { margin-bottom: 16px; }
 .ph #portal-root .tag { margin-left: 0; }
 /* on and off: a switch */
-.ph :is(.hub-switch, .hub-checks.stack label) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 56px; padding: 10px 0; font-size: 1rem; }
-.ph .hub-switch > span { font-size: 1rem; line-height: 1.35; } .ph .hub-switch small { font-size: .875rem; font-weight: 400; }
-.ph :is(.hub-switch, .hub-checks.stack label) input[type=checkbox] { order: 2; appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 32px; margin: 0; border: 0; border-radius: 999px; background: radial-gradient(circle at 16px 50%, #fff 0 12px, transparent 12.6px) no-repeat, var(--edge); transition: background-color .2s, background-position .25s var(--spring, ease); cursor: pointer; }
-.ph :is(.hub-switch, .hub-checks.stack label) input[type=checkbox]:checked { background-color: #2F67B8; background-position: 20px 0; }
-.ph :is(.hub-switch, .hub-checks.stack label) input[type=checkbox]:focus-visible { outline: 3px solid #5B9BE0; outline-offset: 2px; }
 /* folded parts open from a full-width row */
 .ph #portal-root details:not([class]) > summary, .ph #portal-root .x-apply > summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; }
 .ph .wb-scale label span { align-items: center; }
@@ -432,3 +427,4 @@ body.ph:has(.rd) .site-header { position: sticky; top: 0; padding-top: env(safe-
 .ph .cx-grid.mosaic:not(:has(> :nth-child(6))) { margin: 0; gap: 8px; border-radius: 0; overflow: visible; } .ph .cx-grid.mosaic:not(:has(> :nth-child(6))) .cx-tile { grid-column: auto; grid-row: auto; border-radius: 16px; }
 /* home: what is happening keeps its coloured cards */
 .ph .p-now .tg-now > a::before, .ph .p-now .tg-now > a::after { content: none; } .ph .p-now .tg-now .tg-ld { width: 50px; height: 50px; margin-bottom: 18px; background: rgba(255,255,255,.16); color: #fff; }
+.ph :is(.mt, .wf-now) { border: 0; background: var(--panel, var(--pale)); border-radius: 24px; } .ph .mt dl { border-color: var(--line); }

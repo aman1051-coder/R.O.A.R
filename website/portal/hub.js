@@ -38,6 +38,7 @@
       addCme: r => one(sb.from('cme_entries').insert(r)),
       delCme: id => one(sb.from('cme_entries').delete().eq('id', id)),
       mentors: () => get(sb.from('mentors').select('*').eq('status', 'approved').order('updated_at', { ascending: false })),
+      profilesOf: ids => get(sb.from('profiles').select('id, username, avatar_path').in('id', ids)),
       myMentor: () => one(sb.from('mentors').select('*').eq('user_id', uid).maybeSingle()),
       saveMentor: async (row, exists) => exists ? one(sb.from('mentors').update(row).eq('user_id', uid)) : one(sb.from('mentors').insert(row)),
       requestsOut: () => get(sb.from('mentorship_requests').select('*, mentor:mentors(display_name, headline)').eq('mentee_id', uid).order('created_at', { ascending: false })),
@@ -105,6 +106,7 @@
       addCme: async r => { S().cme_entries.push({ id: ctx.uid(), user_id: uid, created_at: new Date().toISOString(), ...r }); save(); },
       delCme: async id => { const s = S(); s.cme_entries = s.cme_entries.filter(e => e.id !== id); save(); },
       mentors: async () => S().mentors.filter(m => m.status === 'approved'),
+      profilesOf: async ids => (((S().community || {}).profiles) || []).filter(p => ids.includes(p.id)),
       myMentor: async () => S().mentors.find(m => m.user_id === uid) || null,
       saveMentor: async (row, exists) => {
         const s = S();
@@ -466,6 +468,7 @@
   // ---------------------------------------------------------------- Mentorship
   let mentorFilter = { area: '', offer: '' };
   async function mentorship() {
+    const F = window.ROAR_FLOW;
     ctx.loading();
     const [mentors, out, inn, mine] = await Promise.all([D.mentors(), D.requestsOut(), D.requestsIn(), D.myMentor()]);
     const others = mentors.filter(m => m.user_id !== uid);
@@ -481,21 +484,18 @@
       ${out.length ? `<div class="panel glass"><h2>My requests</h2>${out.map(r => `<div class="hub-req" data-req="${esc(r.id)}"><div><div class="meta-row">${tag(r.topic)}<span class="pill ${esc(r.status)}">${esc(ST[r.status])}</span></div>
           <b>${esc(r.mentor ? r.mentor.display_name : 'Mentor')}</b>${r.mentor && r.mentor.headline ? `<span class="when"> · ${esc(r.mentor.headline)}</span>` : ''}${r.mentor_note ? `<p>“${esc(r.mentor_note)}”</p>` : ''}<div class="hub-contact"></div></div>
         <div class="hub-req-acts">${r.status === 'pending' ? '<button class="btn btn-glass small" data-act="withdrawn">Withdraw</button>' : r.status === 'accepted' ? '<button class="btn btn-primary small" data-act="contact">Contact details</button><button class="btn btn-glass small" data-act="closed">Mark done</button>' : ''}</div></div>`).join('')}</div>` : ''}
-      <div class="panel glass"><div class="hub-h"><h2>Find a mentor</h2>
+      <section class="mt-find"><div class="hub-h"><h2>Find a mentor</h2>
           <div class="hub-filters"><select id="mf-area" aria-label="Area"><option value="">All areas</option>${AREAS.map(a => `<option${mentorFilter.area === a ? ' selected' : ''}>${a}</option>`).join('')}</select>
           <select id="mf-offer" aria-label="Help with"><option value="">Any help</option>${OFFERS.map(a => `<option${mentorFilter.offer === a ? ' selected' : ''}>${a}</option>`).join('')}</select></div></div>
-        <div class="hub-mentors">${list.length ? list.map(m => `<article class="hub-mentor">
-            <div class="hub-mentor-top"><span class="hub-av">${esc(m.display_name.replace(/^Dr\.?\s*/i, '').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span>
-              <div><b>${esc(m.display_name)}</b><span>${esc(m.headline || '')}</span><span class="when">${[m.institution, m.city].filter(Boolean).map(esc).join(' · ')}</span></div></div>
-            ${m.bio ? `<p>${esc(m.bio)}</p>` : ''}
-            <div class="meta-row">${(m.areas || []).map(a => tag(a, 'tag-quiet')).join('')}</div>
-            <div class="meta-row">${(m.offers || []).map(a => tag(a)).join('')}</div>
-            <button class="btn btn-primary small" data-ask="${esc(m.user_id)}">Ask for help</button>
-          </article>`).join('') : `<p class="muted" style="margin:0">${others.length ? 'No mentor matches those filters yet.' : 'The first mentors are being approved. Check back soon, or offer to mentor below.'}</p>`}</div>
-      </div>
-      <form class="panel glass pform" id="mentor-form">
-        <h2>${mine ? 'My mentor profile' : 'Offer to mentor'}</h2>
-        <p class="muted" style="margin:-4px 0 12px;font-size:.92rem">${mine ? 'Changes are saved straight away. You can pause new requests at any time.' : 'Senior residents, consultants and alumni can offer an hour a month. The Founders\' Council approves each mentor before they appear here.'}</p>
+        ${list.length ? `<div class="mt-grid">${list.map(m => `<article class="mt">
+            <header><span class="mt-face" data-mface="${esc(m.user_id)}">${F.face({ name: m.display_name })}</span><div><h3>${esc(m.display_name)}</h3>${m.headline ? `<p>${esc(m.headline)}</p>` : ''}<small>${[m.institution, m.city].filter(Boolean).map(esc).join(' · ')}</small></div></header>
+            ${m.bio ? `<p class="mt-bio">${esc(m.bio)}</p>` : ''}
+            <dl>${(m.offers || []).length ? `<div><dt>Helps with</dt><dd>${m.offers.map(esc).join(', ')}</dd></div>` : ''}${(m.areas || []).length ? `<div><dt>Areas</dt><dd>${m.areas.map(esc).join(', ')}</dd></div>` : ''}</dl>
+            <button type="button" class="btn btn-primary" data-ask="${esc(m.user_id)}">Ask for help</button>
+          </article>`).join('')}</div>` : `<p class="mt-none">${others.length ? 'No mentor matches those filters yet.' : 'The first mentors are being approved. You can offer to mentor below.'}</p>`}
+      </section>
+      <details class="panel glass mt-offer"><summary><span><b>${mine ? 'My mentor profile' : 'Offer to mentor'}</b><small>${mine ? 'Change your details, or pause new requests.' : 'For senior residents, consultants and alumni: an hour a month. The Founders\' Council approves each mentor.'}</small></span></summary>
+      <form class="pform" id="mentor-form">
         <div class="row"><div><label for="mt-name">Name shown to members</label><input id="mt-name" required minlength="2" maxlength="80" value="${esc(mine ? mine.display_name : (JSON.parse(localStorage.getItem('roar-me') || '{}').name || ''))}"></div>
           <div><label for="mt-head">Headline</label><input id="mt-head" maxlength="160" placeholder="e.g. Consultant · thoracic and SBRT" value="${esc(mine && mine.headline || '')}"></div></div>
         <div class="row"><div><label for="mt-inst">Institution</label><input id="mt-inst" maxlength="200" value="${esc(mine && mine.institution || '')}"></div>
@@ -506,7 +506,14 @@
           ${mine && mine.status !== 'pending' ? `<div><label for="mt-status">Taking new requests?</label><select id="mt-status"><option value="approved"${mine.status === 'approved' ? ' selected' : ''}>Yes</option><option value="paused"${mine.status === 'paused' ? ' selected' : ''}>Pause for now</option></select></div>` : '<div></div>'}</div>
         <div class="row one"><div><label for="mt-bio">About you</label><textarea id="mt-bio" maxlength="1200" rows="3" placeholder="Your experience, and what kind of help you enjoy giving.">${esc(mine && mine.bio || '')}</textarea></div></div>
         <button class="btn btn-primary" type="submit">${mine ? 'Save' : 'Offer to mentor'}</button><p class="msg" id="mt-msg" role="status"></p>
-      </form>`);
+      </form></details>`);
+    // Their Community pictures arrive a moment later; pressing one opens it large
+    if (list.length) D.profilesOf(list.map(m => m.user_id)).then(async ps => {
+      const pics = ps.filter(p => p.avatar_path), m = pics.length ? await D.photos(pics.map(p => p.avatar_path)) : {};
+      pics.forEach(p => { const src = m[p.avatar_path], el = src && root().querySelector(`[data-mface="${CSS.escape(p.id)}"]`), who = el && list.find(x => x.user_id === p.id); if (!who) return;
+        el.innerHTML = `<button type="button" aria-label="Show ${esc(who.display_name)}'s picture">${F.face({ name: who.display_name, photo: src })}</button>`;
+        el.firstElementChild.addEventListener('click', e => window.ROAR_POPUP?.photo({ src, name: who.display_name, sub: who.headline, from: e.currentTarget })); });
+    }).catch(() => { });
     $('#mf-area').addEventListener('change', e => { mentorFilter.area = e.target.value; mentorship(); });
     $('#mf-offer').addEventListener('change', e => { mentorFilter.offer = e.target.value; mentorship(); });
     root().querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => askDialog(others.find(m => m.user_id === b.dataset.ask))));
@@ -579,7 +586,6 @@
             <div class="row one" style="margin-top:12px"><div><label for="p-kw">Keywords (optional, separated by commas)</label><input id="p-kw" maxlength="200" value="${esc(p.job_keywords || '')}" placeholder="e.g. SBRT, brachytherapy, Delhi"></div></div>
           </div>
           <button class="btn btn-primary" type="submit">Save settings</button><p class="msg" id="p-msg" role="status"></p>
-          <p class="muted" style="font-size:.84rem;margin:12px 0 0">Emails start once ROAR connects its email service. Your choices are saved now and apply from then.</p>
         </form>
         <div>
           ${ctx.LIVE && !founderLogin ? `<form class="panel glass pform" id="pw"><h2>Change password</h2>

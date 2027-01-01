@@ -21,11 +21,12 @@ window.ROAR_CONFIG = {
 window.ROAR_CONFIG.concernsPhone = '';
 window.ROAR_CONCERNS = () => {
   const shown = window.ROAR_CONFIG.concernsPhone, num = shown.replace(/[^+\d]/g, '');
-  const mail = 'rising.oncologistsalliance@gmail.com';
+  const mail = window.ROAR_CONCERNS.mail;
   return `<p style="margin:0 0 12px">ROAR is taking concerns by text and phone call. You and your institution are never named without your written consent. Please leave out patient details.</p>`
     + (num ? `<div style="display:flex;flex-wrap:wrap;gap:10px"><a class="btn btn-primary small" href="tel:${num}">Call ${shown}</a><a class="btn btn-glass small" href="sms:${num}">Send a text</a></div>`
       : `<p style="margin:0">Email <a href="mailto:${mail}?subject=Please%20call%20me">${mail}</a> with your phone number, and we will text or call you. You don't need to describe the problem in the email.</p>`);
 };
+window.ROAR_CONCERNS.mail = 'rising.oncologistsalliance@gmail.com';
 
 // Demo mode (sample data kept in the browser) runs only on your own computer, or on the hosted site
 // when someone opens a page with ?demo in the address, e.g. https://…/council/?demo

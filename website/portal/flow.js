@@ -248,7 +248,7 @@
       d.classList.add('leaving'); c.animate([{ transform: 'none', opacity: 1 }, { transform: mv, opacity: 0 }], { duration: 240, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).onfinish = end; setTimeout(() => d.isConnected && end(), 400);
     };
     d.addEventListener('cancel', e => { e.preventDefault(); close(); });
-    d.addEventListener('click', e => { if (e.target === d || e.target.closest('.pcd-x')) return close(); if (e.target.closest('.pc-see')) { d.close(); d.remove(); } if (e.target.closest('.pc-msg')) { d.close(); d.remove(); p.message(); } });
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('.pcd-x')) return close(); const pic = p.photo && e.target.closest('.pc-pic'); if (pic) return window.ROAR_POPUP?.photo({ src: p.photo, name: p.name, sub: p.role, from: pic }); if (e.target.closest('.pc-see')) { d.close(); d.remove(); } if (e.target.closest('.pc-msg')) { d.close(); d.remove(); p.message(); } });
     addEventListener('hashchange', () => { if (d.isConnected) { d.close(); d.remove(); } }, { once: true });
     (d.querySelector('.pc-msg, .pc-see') || d.querySelector('.pcd-x')).focus({ preventScroll: true });
   }

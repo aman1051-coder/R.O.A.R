@@ -1687,7 +1687,7 @@
       <section class="cx-prof">
         <div class="cx-cover p-hero">${coverHtml(p, bd.founder)}${self ? `<button type="button" class="cx-cvb" id="cx-cover">${ic('image')}<span>Change cover</span></button>` : ''}</div>
         <div class="cx-pin">
-          <button type="button" class="cx-prof-av${hasStory ? ' story' : ''}" ${hasStory ? 'data-pstory' : 'disabled'} aria-label="${hasStory ? 'View story' : 'Profile picture'}">${hasStory ? '<span class="cx-sring big">' : ''}${avatar(p, 'xxl', false)}${hasStory ? '</span>' : ''}</button>
+          <button type="button" class="cx-prof-av" id="cx-pic"${p.avatar_path || self ? '' : ' disabled'} aria-label="${p.avatar_path ? 'Show the profile picture' : self ? 'Add a profile picture' : 'No profile picture'}">${hasStory ? '<span class="cx-sring big">' : ''}${avatar(p, 'xxl', false)}${hasStory ? '</span>' : ''}</button>
           <div class="cx-prof-ic"><button type="button" class="cx-rb" id="cx-pshare" aria-label="Copy the link to this profile" title="Copy link">${ic('share')}</button>${self ? '' : `<button type="button" class="cx-rb" id="cx-pmore" aria-label="More options" title="More">${ic('more')}</button>`}</div>
           <div class="cx-who">
             <div class="cx-prof-name"><h2 data-title>${esc(p.display_name)}</h2>${badges(bd)}</div>
@@ -1721,8 +1721,13 @@
     window.ROAR_FLOW.rubber(c.querySelector('.cx-ptabs'));
     c.querySelectorAll('[data-flist]').forEach(t => t.addEventListener('click', () => followDialog(p, t.dataset.flist)));
     const gr = $('#cx-gear'); if (gr) gr.addEventListener('click', accountSheet);
-    const ps = c.querySelector('[data-pstory]');
-    if (ps) ps.addEventListener('click', () => { const g = storyGroups(); openStories(g, g.findIndex(x => x.author.id === p.id)); });
+    // The picture opens large; someone's story is one tap further, from there
+    $('#cx-pic').addEventListener('click', e => {
+      if (!p.avatar_path) return go('#community/edit');
+      const img = e.currentTarget.querySelector('img');
+      if (img && img.src) window.ROAR_POPUP?.photo({ src: img.src, name: p.display_name, sub: '@' + p.username, from: img.parentElement,
+        act: hasStory ? { label: self ? 'View your story' : 'View story', run: () => { const g = storyGroups(); openStories(g, g.findIndex(x => x.author.id === p.id)); } } : null });
+    });
     const as = $('#cx-addstory'); if (as) as.addEventListener('click', addStory);
     const mb = $('#cx-msg'); if (mb) mb.addEventListener('click', () => messageUser(p));
     const ub = $('#cx-unblock'); if (ub) ub.addEventListener('click', async () => { try { await setBlock(p, false); profileView(username); } catch (e) { ctx.fail(e); } });
@@ -2357,7 +2362,7 @@
     const other = !conv.is_group ? others(conv)[0] : null;
     const d = dialog('cx-dialog dm-info', `<div><div class="cx-dhead"><span></span><h2>Details</h2><button class="cx-icon-btn" data-x aria-label="Close">${ic('x')}</button></div>
       <div class="dm-info-body">
-        <div class="dm-info-top">${convAvatar(conv, 'lg')}<b>${esc(convTitle(conv))}</b>${other ? `<a href="#community/u/${esc(other.username)}" data-close>@${esc(other.username)} · View profile</a>` : `<small>${(conv.members || []).length} people</small>`}</div>
+        <div class="dm-info-top">${other && other.avatar_path ? `<button type="button" class="dm-pic" aria-label="Show ${esc(other.display_name)}'s picture">${convAvatar(conv, 'lg')}</button>` : convAvatar(conv, 'lg')}<b>${esc(convTitle(conv))}</b>${other ? `<a href="#community/u/${esc(other.username)}" data-close>@${esc(other.username)} · View profile</a>` : `<small>${(conv.members || []).length} people</small>`}</div>
         ${conv.is_group ? `<form class="dm-rename" id="dm-rename"><input id="dm-title" maxlength="80" value="${esc(conv.title || '')}" aria-label="Group name"><button class="btn btn-glass small">Rename</button></form>` : ''}
         <label class="dm-switch"><input type="checkbox" id="dm-pin"${conv.pinned ? ' checked' : ''}><span>Pin to the top</span><small>Keep it above your other chats (up to 5)</small></label>
         <label class="dm-switch"><input type="checkbox" id="dm-mute"${conv.muted ? ' checked' : ''}><span>Mute this chat</span><small>No unread count for it</small></label>
@@ -2377,6 +2382,7 @@
     q('#dm-pin').addEventListener('change', async e => { try { await D.dmSet(conv.id, e.target.checked ? 'pin' : 'unpin'); conv.pinned = e.target.checked; const i = dm.inbox.find(x => x.id === conv.id); if (i) i.pinned = conv.pinned; dm.inbox.sort((a, b) => (b.pinned - a.pinned) || b.last_message_at.localeCompare(a.last_message_at)); if (dm.drawList) dm.drawList(); } catch (err) { e.target.checked = !e.target.checked; ctx.fail(err); } });
     q('#dm-mute').addEventListener('change', async e => { try { await D.dmSet(conv.id, e.target.checked ? 'mute' : 'unmute'); conv.muted = e.target.checked; if (dm.drawList) dm.drawList(); refreshDmBadge(); } catch (err) { ctx.fail(err); } });
     const rn = q('#dm-rename'); if (rn) rn.addEventListener('submit', async e => { e.preventDefault(); try { await D.dmRename(conv.id, q('#dm-title').value); d.close(); poll(); ctx.toast('Group renamed'); const t = root().querySelector('.dm-who b'); if (t) t.textContent = q('#dm-title').value.trim(); } catch (err) { ctx.fail(err); } });
+    const pic = d.querySelector('.dm-pic'); if (pic) pic.addEventListener('click', () => { const i = pic.querySelector('img'); if (i && i.src) window.ROAR_POPUP?.photo({ src: i.src, name: other.display_name, sub: '@' + other.username, from: pic }); });
     d.querySelectorAll('[data-person]').forEach(b => b.addEventListener('click', () => {
       const m = conv.members.find(x => x.id === b.dataset.person);
       menu(b, [

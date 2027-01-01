@@ -1,7 +1,8 @@
 // Pop-ups for small things that don't need their own page. Loaded on every page by js/layout.js.
 //   [data-popup="help"]       helplines and where to raise a concern
 //   members-only links        a link into My ROAR (portal/...) while signed out explains what it is and how to get in
-//   [data-founder-card]       a founder's profile on the About page
+//   [data-founder-card]       a founder's profile, on the home page and the About page
+//   ROAR_POPUP.photo(...)     a profile picture, large
 // Uses the native <dialog> element: Escape and the close button close it, focus returns to the link.
 (() => {
   'use strict';
@@ -28,7 +29,34 @@
     dlg.showModal();
     dlg.querySelector('.popup-x').focus();
   }
-  window.ROAR_POPUP = { open, close: () => dlg.close() };
+
+  // A profile picture, large: it grows out of the small one (from) and goes back into it. A tap anywhere, Escape or the
+  // cross closes it. act = { label, run }: one more thing to do with it, such as opening the person's story.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  function photo({ src, name, sub, from, act }) {
+    if (!src || document.querySelector('dialog.pv')) return;
+    const d = document.createElement('dialog'); d.className = 'pv'; d.setAttribute('aria-label', `${name}: profile picture`);
+    d.innerHTML = `<figure><img alt="${esc(name)}" src="${esc(src)}"><figcaption><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${act ? `<button type="button" class="btn pv-act">${esc(act.label)}</button>` : ''}</figcaption></figure>
+      <button type="button" class="pv-x" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+    document.body.appendChild(d); d.showModal();
+    const img = d.querySelector('img'), b = img.getBoundingClientRect();
+    const small = () => { const a = from && from.isConnected && from.getBoundingClientRect(); return a && a.width ? { transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})`, borderRadius: '50%' } : { transform: 'scale(.9)', opacity: 0 }; };
+    const big = { transform: 'none', borderRadius: getComputedStyle(img).borderRadius, opacity: 1 };
+    if (!calm.matches) img.animate([small(), big], { duration: 380, easing: 'cubic-bezier(.2,1,.3,1)' });
+    let going = false;
+    const close = after => {
+      if (going) return; going = true;
+      const end = () => { if (!d.isConnected) return; d.close(); d.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); if (typeof after === 'function') after(); };
+      if (calm.matches) return end();
+      d.classList.add('leaving'); img.animate([big, small()], { duration: 220, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = end; setTimeout(end, 400);
+    };
+    d.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    d.addEventListener('click', e => close(act && e.target.closest('.pv-act') ? act.run : null));
+    img.addEventListener('error', () => close());
+    addEventListener('hashchange', () => close(), { once: true });
+    d.querySelector('.pv-x').focus({ preventScroll: true });
+  }
+  window.ROAR_POPUP = { open, photo, close: () => dlg.close() };
 
   const POPUPS = {
     help: () => ({
@@ -61,15 +89,16 @@
     const name = card.querySelector('b')?.textContent || '';
     const role = card.querySelector('span')?.textContent || '';
     const av = card.querySelector('.avatar');
-    const photo = av && av.style.backgroundImage && av.style.backgroundImage !== 'none' ? av.style.backgroundImage : '';
+    const bg = av && av.style.backgroundImage && av.style.backgroundImage !== 'none' ? av.style.backgroundImage : '';
     open({
       eyebrow: "Founders' Council · " + esc(id),
       title: esc(name),
-      body: `<div class="popup-person"><div class="avatar avatar-lg"${photo ? ` style="background-image:${esc(photo)};background-size:cover;background-position:center"` : ''}>${photo ? '' : esc(av ? av.textContent : '')}</div>
+      body: `<div class="popup-person">${bg ? `<button type="button" class="avatar avatar-lg pv-from" aria-label="Show ${esc(name)}'s picture" style="background-image:${esc(bg)}"></button>` : `<div class="avatar avatar-lg">${esc(av ? av.textContent : '')}</div>`}
         <div><p class="popup-role">${esc(role)}</p><p>${esc(ROLE_NOTE[id] || '')}</p></div></div>
         <p class="note">The Founders' Council runs ROAR until the first election. <a href="${root}about.html#governance">How ROAR is governed</a></p>`,
       actions: [{ label: 'Contact ROAR', href: root + 'contact.html', primary: true }],
     }, card);
+    const pic = dlg.querySelector('.pv-from'); if (pic) pic.onclick = () => photo({ src: bg.replace(/^url\((['"]?)(.*)\1\)$/, '$2'), name, from: pic });
   }
   document.querySelectorAll('[data-founder-card]').forEach(c => {
     c.setAttribute('role', 'button'); c.tabIndex = 0;
@@ -96,7 +125,7 @@
     const p = e.target.closest('[data-popup]');
     if (p && POPUPS[p.dataset.popup]) { e.preventDefault(); document.querySelectorAll('.nav-group.open').forEach(g => g.classList.remove('open')); open(POPUPS[p.dataset.popup](), p); return; }
     const f = e.target.closest('[data-founder-card]');
-    if (f) { founderPopup(f); return; }
+    if (f) { e.preventDefault(); founderPopup(f); return; }   // on the home page the card is also a link, for browsers without scripts
     const a = e.target.closest('a[href]');
     if (!a || page === 'portal' || page === 'council' || dlg.contains(a)) return;
     if (a.matches('[data-guest], [data-signup], .gate-actions a, .acct-menu a, [data-no-popup]')) return;

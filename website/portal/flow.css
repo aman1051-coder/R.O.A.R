@@ -265,6 +265,7 @@
 .pc-l { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 1.1; opacity: .5; }
 .pc-foil { position: absolute; inset: 0; z-index: -2; opacity: .82; background: radial-gradient(circle at var(--mx) var(--my), #F2553A 0 92px, #E8963A 132px, rgba(92,168,120,.85) 172px, rgba(47,103,184,.75) 224px, transparent 330px); }
 .pc-gl { position: absolute; inset: 0; background: radial-gradient(circle at var(--mx) var(--my), rgba(255,255,255,.32), transparent 46%); mix-blend-mode: overlay; opacity: .5; pointer-events: none; }
+.pc .pc-pic:has(img) { cursor: zoom-in; }
 .pc .pc-pic { position: absolute; left: 50%; bottom: 132px; width: 216px; height: 216px; border: 5px solid #fff; font-size: 4rem; translate: -50% 0; transform: translate(calc((50% - var(--mx)) * .08), calc((50% - var(--my)) * .06)); }
 .pc-h { position: relative; z-index: 1; padding: 22px 22px 26px; text-align: center; background: linear-gradient(#14225A 55%, transparent); }
 .pc-h h2 { margin: 0; color: #fff; font-size: 1.5rem; line-height: 1.2; }

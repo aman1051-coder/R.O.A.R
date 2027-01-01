@@ -280,6 +280,8 @@
     heroWrap.classList.add('has-aside');
     heroWrap.insertAdjacentHTML('beforeend', `<nav class="hero-aside" aria-label="In this section">${area.cols.map(([title, links]) => `<p class="mega-h">${title === area.cols[0][0] ? 'In this section' : title}</p><div class="aside-links">${links.map(link).join('')}</div>`).join('')}</nav>`);
   }
+  // On a phone each row of a table is read from top to bottom, so every cell carries its column's name
+  document.querySelectorAll('.compare-table').forEach(t => { const h = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); t.querySelectorAll('tbody tr').forEach(r => [...r.children].forEach((c, i) => { if (c.tagName === 'TD') { c.dataset.l = h[i] || ''; c.innerHTML = `<span>${c.innerHTML}</span>`; } })); });
   const mainEl = document.querySelector('main');
   if (heroWrap && mainEl && !document.querySelector('.explore')) {
     const others = NAV.filter(n => n !== area && n.blurb);

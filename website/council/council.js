@@ -483,13 +483,19 @@
     shareAccount();
     const link = ([k, label]) => `<a href="#/${k}" data-view="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>${label}<span class="count" hidden></span></a>`;
     $('#side-nav').innerHTML = GROUPS.map(([name, pages], i) => `<details class="side-group"${!i ? ' open' : ''}><summary>${name}<span class="count" hidden></span></summary><div>${pages.map(link).join('')}</div></details>`).join('') + '<p class="side-none" hidden>No page with that name.</p>';
+    // Phones: the four pages founders open most, and the whole menu
+    $('#c-bar').innerHTML = [['overview', 'Overview'], ['members', 'Members'], ['motions', 'Votes'], ['inbox', 'Inbox']].map(([k, label]) => `<a href="#/${k}" data-view="${k}"><span class="c-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="count" hidden></span></span><small>${label}</small></a>`).join('')
+      + '<button type="button" id="c-menu" aria-controls="sidebar" aria-expanded="false"><span class="c-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="count" hidden></span></span><small>Menu</small></button>';
+    $('#c-menu').addEventListener('click', () => menu());
     route();
   }
 
   const sidebar = $('#sidebar');
-  $('#side-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
-  $('#side-nav').addEventListener('click', e => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
-  document.addEventListener('click', e => { if (sidebar.classList.contains('open') && !e.target.closest('#sidebar, #side-toggle')) sidebar.classList.remove('open'); });
+  const menu = (open = !sidebar.classList.contains('open')) => { sidebar.classList.toggle('open', open); const b = $('#c-menu'); if (b) b.setAttribute('aria-expanded', open); };
+  $('#side-toggle').addEventListener('click', () => menu());
+  $('#side-nav').addEventListener('click', e => { if (e.target.closest('a')) menu(false); });
+  document.addEventListener('click', e => { if (sidebar.classList.contains('open') && !e.target.closest('#sidebar, #side-toggle, #c-menu')) menu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && sidebar.classList.contains('open')) { menu(false); $('#c-menu').focus(); } });
   // Find a page by name: shows matches from every heading
   $('#side-find').addEventListener('input', e => {
     const q = e.target.value.trim().toLowerCase(); let n = 0;
@@ -502,7 +508,7 @@
     $('.side-none').hidden = !!n;
   });
   $('#side-find').addEventListener('keydown', e => {
-    if (e.key === 'Enter') { const a = document.querySelector('.side-group:not([hidden]) a:not([hidden])'); if (a && e.target.value.trim()) { location.hash = a.getAttribute('href'); clearFind(); sidebar.classList.remove('open'); } }
+    if (e.key === 'Enter') { const a = document.querySelector('.side-group:not([hidden]) a:not([hidden])'); if (a && e.target.value.trim()) { location.hash = a.getAttribute('href'); clearFind(); menu(false); } }
     if (e.key === 'Escape') clearFind();
   });
   function clearFind() { const f = $('#side-find'); f.value = ''; f.dispatchEvent(new Event('input')); }
@@ -537,6 +543,15 @@
       const on = a.dataset.view === view; a.classList.toggle('active', on);
       if (on) { a.setAttribute('aria-current', 'page'); a.closest('details').open = true; } else a.removeAttribute('aria-current');
     });
+    const group = GROUPS.find(([, pages]) => pages.some(p => p[0] === view)), seg = $('#c-seg');
+    seg.hidden = !group || view === 'overview';
+    if (!seg.hidden) {
+      if (seg.dataset.g !== group[0]) { seg.dataset.g = group[0]; seg.setAttribute('aria-label', group[0]); seg.innerHTML = group[1].filter(p => p[0] !== 'overview').map(([k, label]) => `<a href="#/${k}" data-view="${k}">${label}<span class="count" hidden></span></a>`).join(''); if (lastCounts) paintBadges(lastCounts); }
+      seg.querySelectorAll('a').forEach(a => { const on = a.dataset.view === view; a.classList.toggle('on', on); if (on) { a.setAttribute('aria-current', 'page'); seg.scrollLeft = a.offsetLeft - (seg.clientWidth - a.offsetWidth) / 2; } else a.removeAttribute('aria-current'); });
+    }
+    let held = false;
+    document.querySelectorAll('#c-bar a').forEach(a => { const on = a.dataset.view === (['signing', 'meetings'].includes(view) ? 'motions' : view); held = held || on; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    $('#c-menu').classList.toggle('on', !held);
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
     // One section at a time: a slow one must not land on top of the section opened after it
     const n = ++asked, before = turn; let over; turn = new Promise(r => { over = r; });
@@ -549,7 +564,7 @@
     if (n === asked) updateBadges();
   }
 
-  // Everything waiting for a founder. `you`: only this founder can settle it; `any`: any founder can.
+  // Everything waiting for a founder. `you`: every founder votes and signs, and this founder hasn't yet; `any`: one founder is enough.
   async function queue() {
     const get = (table, order) => DB.list(table, order).catch(() => []);
     const reported = LIVE ? get('post_reports') : Promise.resolve(((Demo.s.community || {}).reports) || []);
@@ -561,7 +576,7 @@
     const plan = { founding: 'Founding Member application', mentor: 'Mentor registration' };
     const you = [
       ...motions.filter(m => m.status === 'open' && !voted.has(m.id)).map(m => ({ view: 'motions', kind: 'Vote', title: m.title, text: motionResult(m, tallies[m.id]).text, act: 'Vote' })),
-      ...meetings.filter(m => m.minutes && m.minutes_status !== 'final' && !sigs.some(s => s.meeting_id === m.id && s.founder === me.email)).map(m => ({ view: 'signing', kind: 'Minutes to sign', title: m.title, text: fmtDate(m.starts_at), act: 'Read and sign' })),
+      ...meetings.filter(m => m.minutes && m.minutes_status !== 'final' && !sigs.some(s => s.meeting_id === m.id && s.founder === me.email)).map(m => { const k = sigs.filter(s => s.meeting_id === m.id).length; return { view: 'signing', kind: 'Minutes to sign', title: m.title, text: `${fmtDate(m.starts_at)} · ${k ? `signed by ${k} of ${founders.length} founders` : 'no signatures yet'}`, act: 'Sign' }; }),
     ];
     const apps = mem.filter(m => ['submitted', 'under_review'].includes(m.status));
     const open = { inbox: msgs.filter(m => m.status === 'new').length, help: help.filter(r => r.status === 'new').length, mentors: mentors.filter(m => m.status === 'pending').length,
@@ -576,14 +591,20 @@
       ...(open.passport ? [{ view: 'passport', kind: 'Observerships', title: n(open.passport, 'application', 'applications'), text: 'Waiting for a decision', act: 'Review' }] : []),
       ...(open.registrations ? [{ view: 'registrations', kind: 'Interest list', title: n(open.registrations, 'new name', 'new names'), text: 'From the form on the website', act: 'Open' }] : []),
     ];
-    return { you, any, counts: { ...open, members: apps.length, motions: you.filter(x => x.view === 'motions').length, signing: you.filter(x => x.view === 'signing').length } };
+    return { you, any, members: mem, counts: { ...open, members: apps.length, motions: you.filter(x => x.view === 'motions').length, signing: you.filter(x => x.view === 'signing').length } };
   }
+  let lastCounts = null;
   function paintBadges(counts) {
+    lastCounts = counts;
+    document.querySelectorAll('#c-seg a').forEach(a => { const el = a.querySelector('.count'), n = counts[a.dataset.view]; el.hidden = !n; el.textContent = n || ''; });
     Object.entries(counts).forEach(([k, n]) => setBadge(k, n));
     document.querySelectorAll('.side-group').forEach(g => {   // a folded heading shows the total of its pages
       const n = [...g.querySelectorAll('a')].reduce((s, a) => s + (counts[a.dataset.view] || 0), 0), el = g.querySelector('summary .count');
       el.hidden = !n; el.textContent = n;
     });
+    // On a phone: Votes holds the minutes too, and the menu shows what its other pages are waiting for
+    const bar = { members: counts.members, motions: (counts.motions || 0) + (counts.signing || 0), inbox: counts.inbox }, rest = Object.values(counts).reduce((s, n) => s + n, 0) - Object.values(bar).reduce((s, n) => s + (n || 0), 0);
+    document.querySelectorAll('#c-bar .count').forEach(el => { const a = el.closest('a'), n = a ? bar[a.dataset.view] || 0 : rest; el.hidden = !n; el.textContent = n; });
   }
   async function updateBadges() { try { paintBadges((await queue()).counts); } catch (e) { /* badges are optional */ } }
   function setBadge(view, n) {
@@ -794,30 +815,27 @@
     // ---------------- Overview ----------------
     async overview() {
       setHeader(LIVE ? "Founders' Council" : "Founders' Council · demo", `Welcome, ${me.name.replace(/^Dr\.?\s*/, 'Dr. ').split(' ').slice(0, 2).join(' ')}`);
-      const [tasks, regs, insts, motions, meetings, tallies] = await Promise.all([
-        DB.list('tasks'), DB.list('registrations', ['created_at', false]), DB.list('institutions'),
-        DB.list('motions', ['created_at', false]), DB.list('meetings', ['starts_at']), DB.tallies(),
+      const [tasks, regs, insts, meetings, Q] = await Promise.all([
+        DB.list('tasks'), DB.list('registrations', ['created_at', false]), DB.list('institutions'), DB.list('meetings', ['starts_at']), queue(),
       ]);
-      const Q = await queue();
+      const approved = Q.members.filter(m => m.status === 'approved').length;
+      const fact = (view, n, label, sub) => `<a class="kpi glass" href="#/${view}"><span class="n">${n}</span><span class="l">${label}</span><span class="sub">${sub}</span></a>`;
       const row = x => `<li><a href="#/${x.view}"><span class="q-kind">${esc(x.kind)}</span><span class="q-what"><b>${esc(x.title)}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span><span class="btn btn-glass small" aria-hidden="true">${x.act}</span></a></li>`;
       const list = (title, sub, xs, none) => `<section class="q"><h2>${title}${xs.length ? ` <span class="count">${xs.length}</span>` : ''}</h2><p class="muted">${sub}</p>${xs.length ? `<ul>${xs.map(row).join('')}</ul>` : `<p class="q-none">${none}</p>`}</section>`;
-      const votes = await DB.votes(motions);
-      const mine = new Set(votes.filter(v => v.voter_email === me.email).map(v => v.motion_id));
       const done = tasks.filter(t => t.status === 'done').length;
       const pct = tasks.length ? Math.round(done / tasks.length * 100) : 0;
       const appointed = insts.filter(i => i.status === 'appointed').length;
-      const pending = motions.filter(m => m.status === 'open' && !mine.has(m.id));
       const now = Date.now();
       const next = meetings.find(m => new Date(m.starts_at).getTime() > now - 3 * 3600e3);
 
       $('#view').innerHTML = `
-        <div class="q-cols">${list('For you', 'Only you can settle these.', Q.you, 'Nothing is waiting for you.')}${list('For any founder', 'Whoever gets there first.', Q.any, 'No applications, messages or reports are waiting.')}</div>
+        <div class="q-cols">${list('Your votes and signatures', 'Every founder is asked for these.', Q.you, 'You have voted on and signed everything.')}${list('Applications and messages', 'Any one founder can handle these.', Q.any, 'No applications, messages or reports are waiting.')}</div>
         <div id="digest-notice" style="margin:0 0 18px"></div>
         <div class="grid k4">
-          <div class="kpi glass"><div class="n">${pct}%</div><div class="l">Launch tasks done</div><div class="sub">${done} of ${tasks.length}</div></div>
-          <div class="kpi glass"><div class="n">${regs.length}</div><div class="l">Interest registrations</div><div class="sub">${regs.filter(r => r.status === 'new').length} new</div></div>
-          <div class="kpi glass"><div class="n">${regs.filter(r => r.ambassador).length}</div><div class="l">Ambassador volunteers</div><div class="sub">${appointed} appointed of ${insts.length} institutions</div></div>
-          <div class="kpi glass"><div class="n">${pending.length}</div><div class="l">Motions awaiting your vote</div><div class="sub">${motions.filter(m => m.status === 'open').length} open in total</div></div>
+          ${fact('members', approved, approved === 1 ? 'Approved member' : 'Approved members', Q.counts.members ? `${Q.counts.members} waiting for approval` : 'Nobody is waiting')}
+          ${fact('registrations', regs.length, 'On the interest list', `${regs.filter(r => r.status === 'new').length} new`)}
+          ${fact('ambassadors', regs.filter(r => r.ambassador).length, 'Ambassador volunteers', `${appointed} appointed of ${insts.length} institutions`)}
+          ${fact('tracker', pct + '%', 'Launch tasks done', `${done} of ${tasks.length}`)}
         </div>
         <div class="grid k2" style="margin-top:18px">
           <div>
@@ -829,10 +847,6 @@
               }).join('')}
               <p style="margin:14px 0 0"><a href="#/tracker">Open the launch tracker →</a></p>
             </div>
-            <div class="panel glass">
-              <h2>Latest registrations</h2>
-              ${regs.length ? `<table class="data"><tbody>${regs.slice(0, 5).map(r => `<tr data-go="#/registrations" tabindex="0"><td class="strong">${esc(r.name)}</td><td>${esc(r.institution)}</td><td>${r.ambassador ? pill('ambassador') : ''} ${pill(r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No registrations yet. They arrive from the form on the public website.</p>'}
-            </div>
           </div>
           <div>
             <div class="panel glass">
@@ -840,8 +854,8 @@
               ${next ? `<div class="crumb">${fmtDate(next.starts_at, true)}</div><h3>${esc(next.title)}</h3><p>${esc(next.agenda || 'No agenda yet.')}</p><a href="#/meetings">All meetings →</a>` : '<p class="muted">No upcoming meeting. <a href="#/meetings">Schedule one</a>.</p>'}
             </div>
             <div class="panel glass">
-              <h2>Your vote is needed</h2>
-              ${pending.length ? pending.map(m => `<p style="margin:0 0 10px"><a href="#/motions">${esc(m.title)}</a><br><span class="muted" style="font-size:.85rem">${motionResult(m, tallies[m.id]).text}</span></p>`).join('') : '<p class="muted">You have voted on every open motion.</p>'}
+              <h2>Newest on the interest list</h2>
+              ${regs.length ? `<ul class="ov-new">${regs.slice(0, 4).map(r => `<li><a href="#/registrations"><span><b>${esc(r.name)}</b><small>${esc(r.institution || '')}</small></span><span>${r.ambassador ? pill('ambassador') : ''} ${pill(r.status)}</span></a></li>`).join('')}</ul>` : '<p class="muted">No names yet. They arrive from the form on the public website.</p>'}
             </div>
           </div>
         </div>`;
