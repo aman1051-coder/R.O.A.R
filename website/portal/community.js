@@ -812,20 +812,38 @@
   }
 
   // ------------------------------------------------------------------ entry
-  async function view(c, route) {
-    ctx = c;
-    myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
-    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
-    me = await D.myProfile();
-    const [what, arg] = route;
-    stopChat();
-    if (!me) return setupView(false);
-    shareMe();
-    const [fol, st, bl, mu] = await Promise.all([D.followingIds(), D.stories(), D.blocks().catch(() => []), D.mutes().catch(() => [])]);
+  // Badges, stories, poll results and trending tags are extras: a page without one of them is still worth showing
+  const EXTRAS = { badges: () => ({}), pollResults: () => ({}), trending: () => [], stories: () => cache.stories || [] };
+  function layer() {
+    const d = ctx.LIVE ? liveLayer(ctx.sb) : demoLayer();
+    for (const k in EXTRAS) { const f = d[k].bind(d); d[k] = (...a) => ctx.soft(f(...a), EXTRAS[k]); }
+    return d;
+  }
+  // Your profile, the people you follow, mute or block, and the stories: needed by every page here
+  let keptAt = 0, changes = 0;
+  async function account() {
+    keptAt = Date.now(); const n = changes;
+    let r;
+    try { r = await Promise.all([D.myProfile(), D.followingIds(), D.stories(), D.blocks().catch(() => []), D.mutes().catch(() => [])]); }
+    catch (e) { keptAt = 0; throw e; }
+    if (n !== changes) return;   // you followed or blocked someone while this was on its way
+    const [p, fol, st, bl, mu] = r;
+    me = p;
     cache.following = new Set(fol);
     cache.blocked = new Set(bl); cache.muted = new Set(mu);
     cache.stories = st;
     cache.storyAuthors = new Set(st.map(s => s.author_id));
+  }
+  async function view(c, route) {
+    ctx = c;
+    myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
+    D = D || layer();
+    const [what, arg] = route;
+    if (!ctx.quick || !me || me.id !== myId || Date.now() - keptAt > 12e4) await account().catch(e => { if (!me || me.id !== myId) throw e; ctx.missing(); });
+    else if (Date.now() - keptAt > 3e4) account().catch(() => { });   // moving about: what is known is shown at once, and read again for the next page
+    stopChat();
+    if (!me) return setupView(false);
+    shareMe();
     if (what === 'edit') return setupView(true);
     if (what === 'p' && arg) return postView(arg);
     if (what === 'u' && arg) { if (state.profileTab === 'saved') state.profileTab = 'grid'; return profileView(decodeURIComponent(arg)); }
@@ -890,7 +908,7 @@
   async function mountBar(box, c) {
     if (phone()) return;
     ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
-    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    D = D || layer();
     me = me || await D.myProfile();
     if (!me || !box.isConnected) return;
     box.innerHTML = tabbar('explore');
@@ -943,9 +961,9 @@
     scope.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', async e => {
       e.stopPropagation();
       const id = b.dataset.follow, on = !cache.following.has(id);
-      on ? cache.following.add(id) : cache.following.delete(id);
-      root().querySelectorAll(`[data-follow="${CSS.escape(id)}"]`).forEach(x => { x.classList.toggle('on', on); x.textContent = on ? 'Following' : 'Follow'; });
-      try { await D.follow(id, on); const el = b.dataset.counts && $('#cx-nfollowers'); if (el) { el.dataset.n = +el.dataset.n + (on ? 1 : -1); el.textContent = num(+el.dataset.n); } } catch (err) { ctx.fail(err); }
+      const show = on => { on ? cache.following.add(id) : cache.following.delete(id); document.querySelectorAll(`[data-follow="${CSS.escape(id)}"]`).forEach(x => { x.classList.toggle('on', on); x.textContent = on ? 'Following' : 'Follow'; }); };   // also in a list that is open above the page
+      changes++; show(on);
+      try { await D.follow(id, on); const el = b.dataset.counts && $('#cx-nfollowers'); if (el) { el.dataset.n = +el.dataset.n + (on ? 1 : -1); el.textContent = num(+el.dataset.n); } } catch (err) { show(!on); ctx.fail(err); }
     }));
   }
 
@@ -1036,7 +1054,7 @@
       try {
         msg(avBlob && avBlob !== 'remove' ? 'Uploading your photo…' : 'Saving…');
         if (await D.usernameTaken(username)) return msg(`@${username} is taken. Try another.`, 'err');
-        me = await D.saveProfile({ username, display_name: $('#cm-name').value.trim(), stage: $('#cm-stage').value.trim() || null, institution: $('#cm-inst').value.trim() || null, bio: $('#cm-bio').value.trim() || null, dm_policy: $('#cm-dm').value }, avBlob);
+        changes++; me = await D.saveProfile({ username, display_name: $('#cm-name').value.trim(), stage: $('#cm-stage').value.trim() || null, institution: $('#cm-inst').value.trim() || null, bio: $('#cm-bio').value.trim() || null, dm_policy: $('#cm-dm').value }, avBlob);
         shareMe();
         ctx.toast(editing ? 'Profile saved' : 'Welcome to ROAR Community');
         go(editing ? '#community/u/' + me.username : '#community');
@@ -1111,6 +1129,7 @@
     };
     btn();
   }
+  const rowsWait = n => `<div class="cx-rwait" role="status"><span class="sr-only">Loading</span>${'<div class="cx-skel"><span class="cm-av"></span><span><i class="cx-sk-line"></i><i class="cx-sk-line"></i></span></div>'.repeat(n)}</div>`;   // a list of people or chats
   const skeleton = n => Array.from({ length: n }, () => '<div class="cx-post cx-skel"><div class="cx-ph"><span class="cm-av"></span><span class="cx-sk-line" style="width:40%"></span></div><span class="cx-sk-line"></span><span class="cx-sk-line" style="width:80%"></span><span class="cx-sk-line" style="width:60%"></span></div>').join('');
 
   // ------------------------------------------------------------------ stories (Instagram)
@@ -1776,7 +1795,7 @@
         if ('save' in b.dataset) {
           b.disabled = true; msg(blob ? 'Uploading your photo…' : 'Saving…');
           try {
-            me = await D.saveCover(cover, photo() ? y : 50, blob);
+            changes++; me = await D.saveCover(cover, photo() ? y : 50, blob);
             document.querySelectorAll('.cx-prof .cx-cv, .cx-cvx .cx-cv').forEach(v => { v.outerHTML = coverHtml(me, founder); }); wireCover(root(), me, founder); hydrate();
             ctx.toast('Cover changed'); close();
           } catch (err) { b.disabled = false; msg(err.message || 'That did not work. Try again.', 'err'); }
@@ -1829,14 +1848,18 @@
     </a>`;
   }
   async function followDialog(p, which) {
-    const d = dialog('cx-dialog', `<div class="cx-dhead"><span></span><h2>${which === 'followers' ? 'Followers' : 'Following'}</h2><button class="cx-icon-btn" data-x aria-label="Close">${ic('x')}</button></div><div class="cx-dlist">${skeleton(1)}</div>`);
+    const d = dialog('cx-dialog cx-people', `<div><div class="cx-dhead"><span></span><h2>${which === 'followers' ? 'Followers' : 'Following'}</h2><button type="button" class="cx-icon-btn" data-x aria-label="Close">${ic('x')}</button></div><div class="cx-dlist">${rowsWait(4)}</div></div>`);
     d.querySelector('[data-x]').onclick = () => d.close();
-    const list = await D.followList(p.id, which);
-    const nb = list.map(x => x.id).filter(x => !cache.badges[x]); if (nb.length) Object.assign(cache.badges, await D.badges(nb));
     const box = d.querySelector('.cx-dlist');
+    let list;
+    try {
+      list = await D.followList(p.id, which);
+      const nb = list.map(x => x.id).filter(x => !cache.badges[x]); if (nb.length) Object.assign(cache.badges, await D.badges(nb));
+    } catch (e) { box.innerHTML = '<p class="muted cx-pad">The list could not be loaded. Close it and try again.</p>'; return ctx.fail(e); }
     box.innerHTML = list.length ? list.map(personRow).join('') : `<p class="muted cx-pad">${which === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</p>`;
     box.querySelectorAll('a').forEach(a => a.addEventListener('click', () => d.close()));
     wireFollow(box); hydrate(box);
+    if (which === 'following' && p.id === myId) d.addEventListener('close', () => { const n = $('[data-flist=following] b'); if (n) n.textContent = num(cache.following.size); });
   }
 
   // ------------------------------------------------------------------ explore (Instagram explore + search)
@@ -1976,38 +1999,67 @@
     } catch (e) { return { chats: 0, requests: 0 }; }
   }
 
+  const NOCHAT = () => `<div class="dm-empty">${ic('send', 'big')}<h2>Your messages</h2><p>Send private messages, photos and posts to colleagues, or start a group for your department or study circle.</p><button type="button" class="btn btn-primary small" data-dmnew>New message</button></div>`;
+  function listTab(req) {
+    dm.reqs = req;
+    root().querySelectorAll('.dm-ltabs a').forEach((a, i) => { const on = !!i === req; a.classList.toggle('on', on); a.setAttribute('aria-selected', on); });
+  }
   async function messagesView(arg) {
     shell.topic = null;
-    const requests = arg === 'requests';
-    const cid = arg && !requests ? arg : null;
+    const cid = arg && arg !== 'requests' ? arg : null, P = phone();
+    if (!cid || !dm.reqs) dm.reqs = arg === 'requests';   // a chat opened from Requests leaves Requests in the list beside it
+    const open = root().querySelector('.dm');
+    if (open) {   // the messages page is already open: only what changes is drawn
+      open.classList.toggle('has-chat', !!cid); listTab(dm.reqs);
+      if (!cid) { $('#dm-chat').innerHTML = NOCHAT(); $('#dm-chat [data-dmnew]').addEventListener('click', () => newMessageDialog()); }
+      dm.drawList();
+      if (P) P.enter(cid ? $('#dm-chat') : null);
+      D.inbox().then(l => { dm.inbox = l; if (dm.drawList) dm.drawList(); }).catch(() => { });
+      if (cid) await openChat(cid);
+      return;
+    }
+    const requests = dm.reqs;
     const c = shell('messages', `<div class="dm${cid ? ' has-chat' : ''}">
       <aside class="dm-list" aria-label="Chats">
         <header class="dm-lhead"><h1>Messages</h1><button type="button" class="cx-icon-btn" id="dm-new" aria-label="New message" title="New message">${ic('compose')}</button></header>
-        <div class="dm-ltabs" role="tablist"><a role="tab" href="#community/messages" class="${requests ? '' : 'on'}"${requests ? '' : ' aria-selected="true"'}>Chats</a><a role="tab" href="#community/messages/requests" class="${requests ? 'on' : ''}"${requests ? ' aria-selected="true"' : ''}>Requests <b id="dm-nreq" hidden></b></a></div>
+        <div class="dm-ltabs" role="tablist"><a role="tab" href="#community/messages" class="${requests ? '' : 'on'}" aria-selected="${!requests}">Chats</a><a role="tab" href="#community/messages/requests" class="${requests ? 'on' : ''}" aria-selected="${requests}">Requests <b id="dm-nreq" hidden></b></a></div>
         <label class="cx-search dm-find">${ic('search')}<input type="search" id="dm-q" placeholder="Search chats" aria-label="Search chats" autocomplete="off"></label>
-        <div class="dm-rows" id="dm-rows">${skeleton(1)}</div>
+        <div class="dm-rows" id="dm-rows">${rowsWait(5)}</div>
       </aside>
-      <section class="dm-chat" id="dm-chat" aria-label="Chat">${cid ? '' : `<div class="dm-empty">${ic('send', 'big')}<h2>Your messages</h2><p>Send private messages, photos and posts to colleagues, or start a group for your department or study circle.</p><button type="button" class="btn btn-primary small" data-dmnew>New message</button></div>`}</section>
+      <section class="dm-chat" id="dm-chat" aria-label="Chat">${cid ? '' : NOCHAT()}</section>
     </div>`);
     root().querySelector('.cx').classList.add('cx-wide');
     c.querySelectorAll('#dm-new, [data-dmnew]').forEach(b => b.addEventListener('click', () => newMessageDialog()));
     const draw = () => {
       const q = ($('#dm-q') || {}).value ? $('#dm-q').value.trim().toLowerCase() : '';
-      const list = dm.inbox.filter(x => (requests ? x.status === 'request' : x.status !== 'request') && (!q || (convTitle(x) + ' ' + others(x).map(m => m.username).join(' ')).toLowerCase().includes(q)));
+      const requests = dm.reqs, list = dm.inbox.filter(x => (requests ? x.status === 'request' : x.status !== 'request') && (!q || (convTitle(x) + ' ' + others(x).map(m => m.username).join(' ')).toLowerCase().includes(q)));
       const nreq = dm.inbox.filter(x => x.status === 'request').length;
       const b = $('#dm-nreq'); if (b) { b.hidden = !nreq; b.textContent = nreq; }
       const box = $('#dm-rows'); if (!box) return;
-      box.innerHTML = list.length ? list.map(x => {
+      const html = list.length ? list.map(x => {
         const unread = +x.unread > 0 && x.status !== 'request';
         return `<a class="dm-row${x.id === dm.cid ? ' on' : ''}${unread ? ' unread' : ''}" href="#community/messages/${esc(x.id)}">
           ${convAvatar(x, 'md')}<span class="dm-row-main"><b>${esc(convTitle(x))}</b><small>${lastLine(x)}</small></span>
           <span class="dm-row-side"><small>${x.pinned ? ic('pin', 'tiny') + ' ' : ''}${x.last ? ago(x.last.created_at) : ''}</small>${x.muted ? ic('mute', 'tiny') : unread ? `<i class="dm-badge">${+x.unread > 9 ? '9+' : +x.unread}</i>` : ''}</span></a>`;
       }).join('') : `<p class="muted dm-none">${q ? 'No chats match.' : requests ? 'No message requests. Messages from people you don\'t follow wait here until you accept them.' : 'No chats yet. Start one with the pencil button.'}</p>`;
-      hydrate(box);
+      if (box._is === html) return;   // nothing new: the photos stay as they are
+      box._is = box.innerHTML = html; hydrate(box);
     };
     dm.drawList = draw;
     $('#dm-q').addEventListener('input', draw);
-    dm.inbox = await D.inbox();
+    // Chats and Requests: the list changes at once, the page stays
+    c.querySelector('.dm-ltabs').addEventListener('click', e => {
+      const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+      const req = /requests$/.test(a.getAttribute('href')); if (req === dm.reqs && !dm.cid) return;
+      if (dm.cid) return go(a.getAttribute('href'));   // on a wide screen, with a chat open beside the list
+      listTab(req); ctx.trail.swap(a.getAttribute('href')); draw(); $('#dm-rows').scrollTop = 0;
+      if (!FX.calm.matches) $('#dm-rows').animate([{ opacity: 0, transform: `translateX(${req ? 22 : -22}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      D.inbox().then(l => { dm.inbox = l; if (dm.drawList) dm.drawList(); }).catch(() => { });
+    });
+    if (dm.inbox.length) draw();   // the chats seen last, until the new list is here
+    const inbox = D.inbox();
+    if (cid && dm.inbox.some(x => x.id === cid)) { inbox.then(l => { dm.inbox = l; draw(); }).catch(() => { }); return await openChat(cid); }
+    dm.inbox = await inbox;
     draw();
     if (cid) await openChat(cid);
   }
@@ -2021,6 +2073,7 @@
     if (!conv) conv = await D.conversation(cid);   // a chat you just opened, with no messages yet
     if (!conv) { box.innerHTML = `<div class="dm-empty">${ic('send', 'big')}<h2>Chat not found</h2><p>You may have left it.</p><a class="btn btn-glass small" href="#community/messages">All chats</a></div>`; return; }
     dm.conv = conv;
+    if (dm.reqs !== (conv.status === 'request')) listTab(conv.status === 'request');
     document.documentElement.classList.add('cx-chat-open');
     if (dm.drawList) dm.drawList();
     const other = !conv.is_group ? others(conv)[0] : null;
@@ -2029,7 +2082,7 @@
       <header class="dm-head"><a class="cx-icon-btn dm-back" href="#community/messages${conv.status === 'request' ? '/requests' : ''}" aria-label="Back to chats">${ic('back')}</a>
         <a class="dm-who" ${other ? `href="#community/u/${esc(other.username)}"` : 'href="javascript:void 0" data-info'}>${convAvatar(conv, 'sm')}<span><b>${esc(convTitle(conv))}</b><small id="dm-sub">${sub}</small></span></a>
         <button type="button" class="cx-icon-btn" data-info aria-label="Chat details" title="Details">${ic('info')}</button></header>
-      <div class="dm-scroll" id="dm-scroll"><div class="dm-earlier" id="dm-earlier"></div><div class="dm-msgs" id="dm-msgs">${skeleton(1)}</div><div class="dm-typing" id="dm-typing" hidden><span></span><i></i><i></i><i></i></div></div>
+      <div class="dm-scroll" id="dm-scroll"><div class="dm-earlier" id="dm-earlier"></div><div class="dm-msgs" id="dm-msgs">${'<div class="dm-wait cx-skel"></div>'.repeat(4)}</div><div class="dm-typing" id="dm-typing" hidden><span></span><i></i><i></i><i></i></div></div>
       <div id="dm-foot"></div>`;
     box.querySelectorAll('[data-info]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); chatInfo(); }));
     hydrate(box.querySelector('.dm-head'));
@@ -2424,7 +2477,7 @@
     const d = dialog('cx-dialog dm-new', `<form method="dialog" novalidate><div class="cx-dhead"><button value="cancel" class="cx-icon-btn" aria-label="Close" formnovalidate>${ic('x')}</button><h2>Send</h2><span></span></div>
       <div class="dm-new-body">
         <label class="cx-search">${ic('search')}<input id="dm-search" placeholder="Search people" aria-label="Search people" autocomplete="off"></label>
-        <div class="dm-sendgrid" id="dm-targets">${skeleton(1)}</div>
+        <div class="dm-sendgrid" id="dm-targets">${rowsWait(3)}</div>
         <input id="dm-note" class="dm-note" maxlength="1000" placeholder="Write a message (optional)" aria-label="Message">
         <p class="msg" id="dm-msg" role="status"></p>
       </div>
@@ -2461,12 +2514,12 @@
 
   // Block and mute (Twitter): blocking works both ways; muting is private
   async function setBlock(p, on, quiet) {
-    await D.block(p.id, on);
+    changes++; await D.block(p.id, on);
     if (on) { cache.blocked.add(p.id); cache.following.delete(p.id); } else cache.blocked.delete(p.id);
     if (!quiet) ctx.toast(on ? `Blocked ${p.display_name}` : `Unblocked ${p.display_name}`);
   }
   async function setMute(p, on) {
-    await D.mute(p.id, on);
+    changes++; await D.mute(p.id, on);
     if (on) cache.muted.add(p.id); else cache.muted.delete(p.id);
     ctx.toast(on ? `Muted ${p.display_name}. You won't see their posts or notifications.` : `Unmuted ${p.display_name}`);
   }
@@ -2477,7 +2530,7 @@
   // Unread counts for the badge on the Community tab (used by push.js on every page of My ROAR)
   async function unread(c) {
     if (!ctx) { ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email; }
-    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    D = D || layer();
     const [n, d] = await Promise.all([D.unread().catch(() => 0), D.dmUnread().catch(() => ({ chats: 0, requests: 0 }))]);
     return { notifs: n || 0, chats: (d && d.chats) || 0, requests: (d && d.requests) || 0 };
   }
@@ -2492,19 +2545,19 @@
   // "Message" on a member's card, from the home page or the directory
   async function message(c, username) {
     ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
-    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    D = D || layer();
     try { const p = await D.profile(username); if (!p) throw new Error('This member has no Community profile yet.'); await messageUser(p); } catch (e) { ctx.fail(e); }
   }
   // What the pages in together.js need from here: your profile, signed photo links, pictures and a new post
   async function kit(c) {
     ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
-    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    D = D || layer();
     return { profile: () => D.myProfile(), photos: paths => D.urls(paths), pickFiles, shrink, upload: b => D.putPicture(b), createPost: f => D.createPost(f, []) };
   }
   // The plus button and the "Go to" list of the phone (phone.js) work from any page of My ROAR
   async function enter(c) {
     ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
-    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    D = D || layer();
     me = me && me.id === myId ? me : await D.myProfile();
     if (!me) { ctx.toast('Choose a name for Community first.'); go('#community'); return false; }
     return true;

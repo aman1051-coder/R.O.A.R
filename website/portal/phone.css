@@ -246,7 +246,6 @@ html.cx-chat-open .p-bar, .p-type .p-bar { transform: translateY(130%); opacity:
 .ph .dm-rows { margin: 8px -20px 0; }
 .ph .dm-row { min-height: 72px; padding: 9px 20px; border-radius: 0; gap: 13px; }
 .ph .dm-row .cm-av { --s: 52px; } .ph .dm-row .dm-stack .cm-av { --s: 70%; }
-.ph .dm-ltabs { padding: 0; }
 .ph .dm-find { margin: 10px 0 0; }
 
 /* ---------- Learn ---------- */
@@ -379,7 +378,9 @@ body.ph:has(.rd) .site-header { position: sticky; top: 0; padding-top: env(safe-
 .ph .tg { gap: 24px; } .ph .tg-hd { gap: 10px; } .ph .tg > .dash-head, .ph .tg-hd > .dash-head { margin: 0; } .ph .tg > .dash-head + .tg-lead { margin: -16px 0 0 !important; } .ph .tg-hd > .tg-lead { margin: 0 !important; } .ph .tg-hd > .btn { margin-top: 8px; }
 .ph #eq-f td:last-child * { color: inherit; }
 /* chats and requests: the same switch as Today and Tomorrow */
-.ph .dm-ltabs { padding: 4px; border: 0; border-radius: 999px; background: var(--rail); } .ph .dm-ltabs a { min-height: 40px; border-radius: 999px; color: var(--text); font-size: .9375rem; } .ph .dm-ltabs a.on { background: var(--btn-bg); color: #fff; }
+.ph .dm-ltabs { margin: 0; background: var(--rail); } .ph .dm-ltabs a { min-height: 42px; color: var(--text); font-size: .9375rem; } .ph .dm-ltabs a.on { color: #fff; }
+.ph dialog.cx-people { inset: auto 0 0; width: 100%; max-width: none; height: auto; max-height: 86dvh; margin: 0; border: 0; border-radius: 30px 30px 0 0; background: var(--sheet, #101A40); padding-bottom: env(safe-area-inset-bottom); } .ph dialog.cx-people[open] { animation: p-up .36s cubic-bezier(.2,1,.3,1); }
+.ph dialog.cx-people > div { height: auto; max-height: 86dvh; } .ph .cx-people .cx-dlist { min-height: 40dvh; max-height: none; }
 /* the card on You leaves room for what is under it */
 .ph #portal-root .p-you .mcard-actions .btn { background: var(--pale); border: 0; }
 /* every button is big enough for a thumb */
@@ -399,7 +400,7 @@ body.ph:has(.rd) .site-header { position: sticky; top: 0; padding-top: env(safe-
 .ph .wb-scale label span { align-items: center; }
 .ph .yr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .ph .yr-grid .hub-tile { padding: 14px 16px; border: 0; border-radius: 20px; background: var(--pale); } .ph .yr-grid .hub-tile b { display: block; margin-top: 4px; font-size: 1.75rem; line-height: 1.1; }
 /* the fellowship directory */
-.ph .fw-tabs { display: flex; border-radius: 999px; background: var(--rail); } .ph .fw-tabs a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--text); } .ph .fw-tabs a.on { background: var(--btn-bg); color: #fff; box-shadow: none; }
+.ph .fw-tabs { display: flex; border-radius: 999px; background: var(--rail); } .ph .fw-tabs a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--text); } .ph .fw-tabs a.on { color: #fff; }
 .ph .fw-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; } .ph .fw-stats > div { padding: 0 6px 0 0; border: 0; background: none; } .ph .fw-stats b { color: var(--text); font-size: 1.5rem; } .ph .fw-stats span { display: block; font-size: .8125rem; line-height: 1.25; }
 /* membership: the card itself is on You */
 .ph .p-noflip .flip, .ph .p-noflip .mcard-actions { display: none; }

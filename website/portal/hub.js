@@ -165,10 +165,10 @@
 
   // ---------------------------------------------------------------- Home
   async function home() {
-    root().innerHTML = '<div class="card empty-state">Loading your dashboard…</div>';
+    ctx.loading('Loading your dashboard…');
     const today = todayIST(), week = [6, 5, 4, 3, 2, 1, 0].map(n => new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10));
     const [member, events, opps, att, entries, out, inn, mine, st, prefs, digests, posts, acts, newest] = await Promise.all([
-      D.member(), D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn(), D.myMentor(),
+      D.member(), ...[D.events(), D.opportunities(), D.attendance(), D.cme(), D.requestsOut(), D.requestsIn()].map(p => ctx.soft(p, () => [])), ctx.soft(D.myMentor(), () => null),
       D.start().catch(() => ({})), D.prefs().catch(() => null), D.digests().catch(() => []), D.posts().catch(() => []),
       D.week(week[0]).catch(() => []), D.newest().catch(() => [])]);
     const R = window.ROAR_RULES, F = window.ROAR_FLOW;
@@ -374,7 +374,7 @@
 
   // ---------------------------------------------------------------- Learning: check-in, certificates, CME log, library
   async function learning(route) {
-    root().innerHTML = '<div class="card empty-state">Loading…</div>';
+    ctx.loading();
     const [att, entries, sessions, res] = await Promise.all([D.attendance(), D.cme(), D.recentRoarEvents(), D.resources()]);
     const y = year();
     const name = JSON.parse(localStorage.getItem('roar-me') || '{}').name || '';
@@ -466,7 +466,7 @@
   // ---------------------------------------------------------------- Mentorship
   let mentorFilter = { area: '', offer: '' };
   async function mentorship() {
-    root().innerHTML = '<div class="card empty-state">Loading…</div>';
+    ctx.loading();
     const [mentors, out, inn, mine] = await Promise.all([D.mentors(), D.requestsOut(), D.requestsIn(), D.myMentor()]);
     const others = mentors.filter(m => m.user_id !== uid);
     const ST = { pending: 'Waiting for reply', accepted: 'Accepted', declined: 'Declined', closed: 'Closed', withdrawn: 'Withdrawn' };

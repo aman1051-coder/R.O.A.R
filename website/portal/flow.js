@@ -54,7 +54,7 @@
 
   // ---------------------------------------------------------------- tabs: the marker slides from where it was
   // Rows are redrawn when a page changes, so the last place is remembered by name and the marker starts from there.
-  const ROWS = '.cx-tabs, .cx-tabbar, .sec-tabs, .sec-nav, .fl-seg', was = {};
+  const ROWS = '.cx-tabs, .cx-tabbar, .sec-tabs, .sec-nav, .fl-seg, .fw-tabs, .dm-ltabs', was = {};
   function rubber(box) {
     if (box.dataset.rb) return; box.dataset.rb = '1';
     const key = box.dataset.key || box.className.split(' ')[0] + (box.getAttribute('aria-label') || '');
@@ -322,6 +322,11 @@
   }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] });
   document.addEventListener('roar:nav', dress);
   dress();
+  // A tab that opens another page answers the touch at once: the marker goes there while the page is fetched
+  document.addEventListener('click', e => {
+    const a = e.target.closest('.sec-tabs a, .fw-tabs a'); if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || a.classList.contains('on')) return;
+    a.parentElement.querySelectorAll('a').forEach(x => { x.classList.toggle('on', x === a); ['aria-current', 'aria-selected'].forEach(k => x.removeAttribute(k)); });
+  });
 
   window.ROAR_FLOW = { calm, esc, svg, initials, wait, rosette, rosettePaths, rubber, foldHTML, fold, arrive, bellHTML, bell, face, lean, flipCard, personCard, dome };
 })();

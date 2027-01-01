@@ -522,6 +522,7 @@
     });
   }
 
+  let asked = 0, turn = Promise.resolve();
   async function route() {
     const m = location.hash.match(/^#\/([\w-]+)(?:\/(.+))?/);
     const key = (m && m[1]) || 'overview';
@@ -537,8 +538,15 @@
       if (on) { a.setAttribute('aria-current', 'page'); a.closest('details').open = true; } else a.removeAttribute('aria-current');
     });
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
-    try { await RENDER[view](arg); } catch (e) { fail(e); $('#view').innerHTML = `<div class="panel glass empty">Couldn't load this section: ${esc(e.message || e)}</div>`; }
-    updateBadges();
+    // One section at a time: a slow one must not land on top of the section opened after it
+    const n = ++asked, before = turn; let over; turn = new Promise(r => { over = r; });
+    await Promise.race([before, new Promise(r => setTimeout(r, 4000))]);
+    try { if (n === asked) await RENDER[view](arg); }
+    catch (e) {
+      fail(e);
+      if (n === asked) { $('#view').innerHTML = `<div class="panel glass empty"><p>This section could not be loaded: ${esc(e.message || e)}</p><button type="button" class="btn btn-primary small">Try again</button></div>`; $('#view button').addEventListener('click', () => route()); }
+    } finally { over(); }
+    if (n === asked) updateBadges();
   }
 
   // Everything waiting for a founder. `you`: only this founder can settle it; `any`: any founder can.

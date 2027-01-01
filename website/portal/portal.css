@@ -391,8 +391,8 @@ a.x-card:hover { border-color: rgba(var(--tint),.5); }
 .fw-similar small { display: block; color: var(--muted); font-size: .8rem; }
 
 /* ---------- Fellowship directory: countries, country pages, combined list ---------- */
-.fw-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(var(--fg), .06); margin: 0 0 18px; }
-.fw-tabs a { padding: 8px 16px; border-radius: 9px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .92rem; }
+.fw-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(var(--fg), .06); margin: 0 0 18px; }
+.fw-tabs a { padding: 8px 18px; border-radius: 999px; color: var(--body); text-decoration: none; font-weight: 500; font-size: .95rem; transition: color .2s; }
 .fw-tabs a b { font-weight: 600; opacity: .7; margin-left: 4px; }
 .fw-tabs a.on { background: var(--surface, rgba(var(--fg), .1)); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .fw-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 22px; }
@@ -614,3 +614,6 @@ a.dir-card:hover { border-color: var(--accent); }
 .dir-mine summary { cursor: pointer; font-weight: 600; color: var(--text); }
 .dir-mine form { margin-top: 14px; }
 @media (max-width: 560px) { .dir-bar input[type=search] { flex: 1 1 100%; } .dir-bar select { flex: 1 1 40%; max-width: none; min-width: 0; } }
+/* the page that is leaving, while the next one is fetched (phones show an outline instead: phone.js) */
+body:not(.ph) #portal-root { transition: opacity .25s; } body:not(.ph) #portal-root.is-waiting { opacity: .45; }
+#not-loaded { display: grid; justify-items: center; gap: 10px; padding: 40px 20px; } #not-loaded h2 { margin: 0; font-size: 1.25rem; } #not-loaded p { margin: 0 0 6px; }

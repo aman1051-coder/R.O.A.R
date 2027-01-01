@@ -49,14 +49,26 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && /[?&]offline
 // is then renewed by the device's own clock: on a computer whose clock is a few minutes slow, the database refused
 // the sign-in ("JWT expired") before the computer thought it was time to renew it. So:
 //   1. a new sign-in is timed from the moment it arrives, on the device's clock, not by the server's time of day;
-//   2. if the database still says it has expired, it is renewed and the request is sent once more.
+//   2. if the database still says it has expired, it is renewed and the request is sent once more;
+//   3. a connection that drops for a moment (common on phones) is no reason for an empty page: a request that only
+//      reads is sent up to twice more. Nothing that writes is ever repeated. READS: functions marked stable in schema.sql.
 window.ROAR_CLIENT = () => {
   const cfg = window.ROAR_CONFIG;
   if (window.ROAR_CLIENT.sb) return window.ROAR_CLIENT.sb;
   const EXPIRED = /jwt expired|invalid jwt|token is expired|exp\W+claim/i;
   const say = (res, message) => new Response(JSON.stringify({ message, code: 'signed_out' }), { status: res.status, headers: { 'content-type': 'application/json' } });
+  const READS = new Set('am_i_founder can_learn can_message case_list community_badges_for community_now community_reputation community_trending council_report dept_review_summary dm_inbox dm_unread election_stats exam_group_board founding_places_left frac_get frac_list group_counts hall_view image_question_list member_directory mentor_registration_open mentorship_contacts my_membership_certificate my_referrals my_tools my_year pair_home pay_survey_results pay_trend post_poll_results recording_quiz registration_mode rsvp_counts sit_home sit_now sit_view tea_home top_contributors treat_get treat_list'.split(' '));
+  async function ask(url, init = {}) {
+    const how = (init.method || 'GET').toUpperCase(), fn = /\/rest\/v1\/rpc\/([a-z_0-9]+)/.exec(url), safe = how === 'GET' || how === 'HEAD' || (fn && READS.has(fn[1])) || String(url).includes('/storage/v1/object/sign/');
+    for (let n = 1; ; n++) {
+      const last = !safe || n > 2;
+      try { const res = await fetch(url, init); if (last || ![502, 503, 504, 520, 522, 524].includes(res.status)) return res; }
+      catch (e) { if (last || (init.signal && init.signal.aborted)) throw e; }
+      await new Promise(r => setTimeout(r, 500 * n));
+    }
+  }
   async function send(url, init) {
-    const res = await fetch(url, init), at = String(url);
+    const res = await ask(url, init), at = String(url);
     if (at.includes('/auth/v1/token') && res.ok) {
       const { expires_at, ...session } = await res.json();   // left out, so the library works it out from expires_in
       return new Response(JSON.stringify(session), { status: res.status, headers: res.headers });

@@ -44,7 +44,7 @@
     const top = h === 'home' || h in SEGS || ['academy', 'careers', 'you'].includes(h);
     const tab = YOU.test(h) ? 'you' : a === 'community' ? (/^(messages|notifications)$/.test(b) ? '' : 'community') : h === 'learning/exam-groups' || b === 'exam-group' ? 'community' : a === 'academy' || a === 'learning' ? 'learn' : a === 'careers' || a === 'mentorship' ? 'careers' : 'home';
     let up = 'home';
-    if (a === 'community') up = b === 'group' ? 'community/groups' : b === 'messages' && c ? 'community/messages' : /^(messages|notifications)$/.test(b) ? 'home' : /^(saved|edit)$/.test(b) ? 'you' : /^(p|u)$/.test(b) ? 'community' : /^(t|tag)$/.test(b) ? 'community/explore' : c ? `community/${b}` : 'community/explore';
+    if (a === 'community') up = b === 'group' ? 'community/groups' : b === 'messages' && c && c !== 'requests' ? 'community/messages' : /^(messages|notifications)$/.test(b) ? 'home' : /^(saved|edit)$/.test(b) ? 'you' : /^(p|u)$/.test(b) ? 'community' : /^(t|tag)$/.test(b) ? 'community/explore' : c ? `community/${b}` : 'community/explore';
     else if (a === 'academy') up = b === 'n' ? 'academy/s/' + c : b === 'guidelines' && c ? 'academy/guidelines' : 'academy';
     else if (a === 'learning') up = b === 'exam-group' ? 'learning/exam-groups' : b === 'recording' ? 'learning/recordings' : b === 'case' ? 'learning/cases' : b === 'tools' && c ? 'learning/tools' : 'academy';
     else if (a === 'careers') up = b === 'fellowship' || (b === 'fellowships' && c) ? 'careers/fellowships' : b === 'applications' && c ? 'careers/applications' : 'careers';
@@ -209,7 +209,7 @@
   // A page has been drawn. portal.js calls this after every one.
   function page(c) {
     ctx = c; if (!P.on) return;
-    clearTimeout(skT); place();
+    clearTimeout(skT); place(); shown = now ? now.h : ''; entering = false;
     h1 = $('[data-title]', root) || $('h1', root); hero = $('.p-hero', root); if (now && now.over && !hero) body.classList.remove('p-over');   // no picture: the bar needs its own colour
     const t = h1 && h1.textContent.trim(); if (t && now && !now.top && !now.chat) { seen[now.h] = t; $('.p-t', header).textContent = t; }
     if (now && now.read) { drawSave(); const r = noteBack(); if (r) { $('.p-back span', header).textContent = r.textContent.trim(); $('.p-back', header).setAttribute('aria-label', 'Back to ' + r.textContent.trim()); } }
@@ -219,20 +219,31 @@
     onScroll();
   }
   // A page is being fetched: after a moment, its outline stands in for the page that is leaving
-  let skT = null, entering = false;
+  // (between two tabs of one row only what is under the tabs changes; the tabs stay where they are)
+  let skT = null, entering = false, shown = '', kin = false, grey = false;
+  const tabRow = h => { h = clean(h); if (/^careers\/fellowships(\/all)?$/.test(h)) return 'fellowships'; try { const it = window.ROAR_MENU.place('#' + h).item; return it && it[2] && it[2].some(([to]) => to === h) ? it[0] : ''; } catch (e) { return ''; } };
   function leaving(c) {
-    ctx = c; if (!P.on) return; entering = true; h1 = hero = null; clearTimeout(skT);
-    const was = root.firstElementChild, i = info(location.hash);
-    skT = setTimeout(() => { if (root.firstElementChild === was) root.innerHTML = wait(i.over, /^community/.test(i.h)); }, was && was.matches('.card') ? 0 : 140);
+    ctx = c; if (!P.on) return; entering = true; grey = false; h1 = hero = null; clearTimeout(skT);
+    const was = root.firstElementChild, i = info(location.hash), part = $('.sec-body', root); kin = !!part && !!tabRow(shown) && tabRow(shown) === tabRow(i.h); shown = i.h;
+    if (i.chat || (/^community\/messages/.test(i.h) && $('.dm', root))) return;   // the messages page draws itself in place (community.js)
+    skT = setTimeout(() => { if (root.firstElementChild !== was) return; grey = true; if (kin) part.innerHTML = wait(false); else root.innerHTML = wait(i.over, /^community/.test(i.h)); }, was && was.matches('.card') ? 0 : 220);
   }
+  // The new page moves in: from the side when it lies deeper, back from the other side, softly between tabs or after its outline
+  function enter(el) {
+    entering = false; clearTimeout(skT);
+    if (!P.on || calm.matches || !ctx) return;
+    const i = info(location.hash), T = ctx.trail, soft = kin || grey || (i.top && !T.back), side = T.back ? 'translateX(-26px)' : 'translateX(34px)';
+    const a = el || (kin && $('.sec-body', root)) || root; grey = false;
+    if (a === root && [...root.querySelectorAll('.dm-chat')].some(x => getComputedStyle(x).position === 'fixed')) return enter.chat($('.dm-chat', root), side);
+    a.animate([{ opacity: 0, transform: soft ? (kin ? 'none' : 'translateY(10px)') : side }, { opacity: 1, transform: 'none' }], { duration: soft ? 220 : 300, easing: ease });
+  }
+  enter.chat = (x, side) => x.animate([{ opacity: 0, transform: side }, { opacity: 1, transform: 'none' }], { duration: 300, easing: ease });   // an open chat covers the screen, so it moves by itself
   new MutationObserver(() => {
     if (!P.on) return;
     const l = $('.card.empty-state', root); if (l && /^Loading/.test(l.textContent.trim())) l.outerHTML = wait(false);
-    if (!entering || $('.p-sk', root)) return; entering = false; clearTimeout(skT);
+    if (!entering || $('.p-sk', root)) return; clearTimeout(skT);
     hero = $('.p-hero', root); h1 = $('[data-title]', root) || $('h1', root); onScroll();
-    if (calm.matches || !ctx) return;
-    const i = info(location.hash), T = ctx.trail, from = T.back ? 'translateX(-26px)' : i.top ? 'translateY(10px)' : 'translateX(34px)';
-    root.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: i.top && !T.back ? 220 : 300, easing: ease });
+    enter();
   }).observe(root, { childList: true });
 
   const drawSave = () => { const b = $('#ac-save', root), s = $('.p-sv', header); if (b && s) ['aria-pressed', 'aria-label'].forEach(k => s.setAttribute(k, b.getAttribute(k))); };
@@ -268,7 +279,7 @@
   document.addEventListener('focusin', e => body.classList.toggle('p-type', types(e.target)));
   document.addEventListener('focusout', () => setTimeout(() => body.classList.toggle('p-type', types(document.activeElement)), 60));
 
-  const P = window.ROAR_PHONE = { on: false, ic, sec, row, tile, cover: COVER.svg, tint: COVER.bg, GLOBE, sheet, pins, page, leaving, find, face,
+  const P = window.ROAR_PHONE = { on: false, ic, sec, row, tile, cover: COVER.svg, tint: COVER.bg, GLOBE, sheet, pins, page, leaving, enter, find, face,
     home() { listInput(); }, drawFace() { kind = ''; drawBar('tabs'); place(); } };
   function set() {
     const on = small.matches && !!header && header.classList.contains('is-member') && body.dataset.page === 'portal';

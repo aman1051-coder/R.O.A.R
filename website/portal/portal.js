@@ -27,7 +27,13 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     t.textContent = msg; t.classList.toggle('err', !!err); t.classList.add('show');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), err ? 6000 : 2600);
   }
-  const fail = e => { console.error(e); toast(e && e.message ? e.message : 'Something went wrong', true); };
+  const LOST = /failed to fetch|networkerror|load failed|network request failed/i;   // each browser's words for "no connection"
+  const words = e => e && e.message ? (LOST.test(e.message) ? 'No connection. Check your internet and try again.' : e.message) : 'Something went wrong';
+  const fail = e => { console.error(e); toast(words(e), true); };
+  // For the parts a page can do without: the page is drawn, and one line says that something is missing
+  let told = 0;
+  const missing = () => { if (Date.now() - told > 15e3) { told = Date.now(); toast('Part of this page could not be loaded. Check your connection.', true); } };
+  const soft = (p, none) => Promise.resolve(p).catch(e => { console.warn(e); missing(); return none(); });
 
   // ===================================================================
   // Data layer
@@ -194,7 +200,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     },
     async amFounder(sess) {
       if (!LIVE) return (Demo.s.founders || []).some(f => f.email === sess.email);
-      const { data } = await sb.rpc('am_i_founder');
+      const { data, error } = await sb.rpc('am_i_founder');
+      if (error) throw error;   // a lost connection must not look like "not a founder"
       return !!data;
     },
     async ballots() {
@@ -284,6 +291,8 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       this.save();
       return this.back ? this.list[this.at].y || 0 : null;
     },
+    // The address changes, the page stays: another tab of the page that is open
+    swap(hash) { this.list[this.at] = { h: hash, y: 0 }; history.replaceState(history.state, '', hash); this.save(); },
     // Follow a "back" link: step back to that page if it was opened from there, otherwise open it
     go(hash) {
       for (let i = this.at - 1; i >= Math.max(0, this.at - 60); i--) if (this.list[i] && this.list[i].h === hash) { history.go(i - this.at); return; }
@@ -302,7 +311,12 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const jump = top => window.scrollTo({ top, behavior: 'instant' });
     if (y === null) jump(0);
     if (full && window.ROAR_PHONE) window.ROAR_PHONE.leaving(portalCtx);
-    try { await render(); } finally { if (y !== null) jump(y); setTimeout(() => { Trail.busy = false; }, 200); }
+    const was = root.firstElementChild, dim = setTimeout(() => { if (root.firstElementChild === was && !root.querySelector('.dm')) root.classList.add('is-waiting'); }, 350);
+    const drawn = await render(true);
+    clearTimeout(dim); root.classList.remove('is-waiting');
+    if (!drawn) return;   // another page was asked for meanwhile
+    if (y !== null) jump(y);
+    setTimeout(() => { Trail.busy = false; }, 200);
   }
   window.addEventListener('hashchange', () => { if (sess) openPage(); });
   document.addEventListener('roar:phone', () => { if (sess && full) render(); });   // turned to a phone's width, or back: the page is drawn again
@@ -325,21 +339,47 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     toast('Your sign-in has expired. Please sign in again.', true);
     return true;
   }
-  async function render() {
-    await draw();
-    if (sess && full && window.ROAR_PHONE) window.ROAR_PHONE.page(portalCtx);
+  // Pages are drawn one after another, so a slow page can't land on top of the one opened after it. If several were asked
+  // for meanwhile, only the last is drawn. Answers false when this page was overtaken.
+  // quick: moving between pages. The account was checked when My ROAR opened, so the page is drawn at once (see recheck).
+  let asked = 0, turn = Promise.resolve();
+  async function render(quick) {
+    const me = ++asked, before = turn; let over; turn = new Promise(r => { over = r; });
+    await Promise.race([before, new Promise(r => setTimeout(r, 4000))]);
+    try {
+      if (me !== asked) return false;
+      portalCtx.quick = quick === true && full;
+      await draw();
+      if (me !== asked) return false;
+      if (sess && full && window.ROAR_PHONE) window.ROAR_PHONE.page(portalCtx);
+      return true;
+    } finally { over(); }
+  }
+  // Is this still a member, still a founder? Asked at every full drawing, and quietly once a minute while moving about.
+  // (What a member may read is decided by the database at every request, not here.)
+  let checked = 0;
+  async function check() {
+    const f = await API.amFounder(sess), m = await API.me(sess);
+    isFounder = f; member = m; full = f || !!(m && m.status === 'approved'); checked = Date.now();
+  }
+  function recheck() {
+    if (Date.now() - checked < 6e4) return;
+    checked = Date.now();
+    check().then(() => { shareAccount(); if (!full) render(); }).catch(() => { });
   }
   async function draw() {
     try {
       if (LIVE && /type=recovery/.test(initialHash) && !render.recovered) { render.recovered = true; return authView('newpass'); }
       sess = await API.session();
-      isFounder = sess ? await API.amFounder(sess) : false;
-      if (sess) { member = await API.me(sess); full = isFounder || !!(member && member.status === 'approved'); } else full = false;
-      if (await ended()) return render();
-      if (sess) shareAccount(); else if (window.ROAR_ACCOUNT) window.ROAR_ACCOUNT.refresh();   // the sign-in may just have ended
-      if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
       const M = window.ROAR_MORE;
-      if (full && M && !render.termsOk) { render.termsOk = await M.ensureTerms(portalCtx); }
+      if (portalCtx.quick && sess) recheck();
+      else {
+        if (sess) await check(); else { isFounder = full = false; }
+        if (await ended()) return await draw();
+        if (sess) shareAccount(); else if (window.ROAR_ACCOUNT) window.ROAR_ACCOUNT.refresh();   // the sign-in may just have ended
+        if (full && window.ROAR_PUSH) window.ROAR_PUSH.live(portalCtx);
+        if (full && M && !render.termsOk) { render.termsOk = await M.ensureTerms(portalCtx); }
+      }
       if (!sess && render.join) { render.join = false; return authView('mentor'); }
       if (!sess) return authView(sessionStorage.getItem('roar-signup') ? (sessionStorage.removeItem('roar-signup'), 'signup') : 'signin');
       const tab = currentTab();
@@ -351,11 +391,11 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       const X = window.ROAR_EXTRAS, T = window.ROAR_TOGETHER, K = window.ROAR_TOOLS;
       if (K && K.handles(tab, route()[1])) return await K.view(portalCtx, tab, route().slice(1));
       if (T && T.handles(tab, route()[1])) return await T.view(portalCtx, tab, route().slice(1));
-      if (M && M.handles(tab, route()[1])) return M.view(portalCtx, tab, route().slice(1));
-      if (X && X.handles(tab, route()[1])) return X.view(portalCtx, tab, route().slice(1));
+      if (M && M.handles(tab, route()[1])) return await M.view(portalCtx, tab, route().slice(1));
+      if (X && X.handles(tab, route()[1])) return await X.view(portalCtx, tab, route().slice(1));
       if (tab === 'academy') {
         if (!window.ROAR_ACADEMY) throw new Error('The Academy failed to load. Refresh the page.');
-        return window.ROAR_ACADEMY.view(portalCtx, route().slice(1));
+        return await window.ROAR_ACADEMY.view(portalCtx, route().slice(1));
       }
       if (['home', 'learning', 'mentorship', 'settings'].includes(tab)) {
         if (!window.ROAR_HUB) throw new Error('My ROAR failed to load. Refresh the page.');
@@ -365,10 +405,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       }
       const phone = !!(window.ROAR_PHONE && window.ROAR_PHONE.on);   // on phones Careers and You open on a page of their own
       if (!phone && (tab === 'you' || (tab === 'careers' && route()[1] === 'help'))) { location.replace(tab === 'you' ? '#membership' : '#careers'); return; }
-      if (tab === 'you') { member = await API.me(sess); return youView(); }
-      if (tab === 'careers' && phone && !route()[1]) return careersHub();
-      if (tab === 'careers') return careersView();
-      if (tab === 'welfare') return welfareView();
+      if (tab === 'you') { member = await API.me(sess); return await youView(); }
+      if (tab === 'careers' && phone && !route()[1]) return await careersHub();
+      if (tab === 'careers') return await careersView();
+      if (tab === 'welfare') return await welfareView();
       if (tab === 'community') {
         if (!window.ROAR_COMMUNITY) throw new Error('Community failed to load. Refresh the page.');
         await window.ROAR_COMMUNITY.view(portalCtx, route().slice(1));   // its own left menu links to groups, experts and the directory
@@ -378,10 +418,14 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       if (!member) return (await canRegister()) ? wizard() : closedView();
       return dashboard();
     } catch (e) {
-      if (await ended()) return render();
-      fail(e); root.innerHTML = `<div class="card empty-state">Couldn't load the portal: ${esc(e.message || e)}</div>`;
+      if (await ended()) return await draw();
+      console.error(e);
+      root.innerHTML = `<div class="card empty-state" id="not-loaded"><h2>This page could not be loaded</h2><p>${esc(words(e))}</p><button type="button" class="btn btn-primary small">Try again</button></div>`;
+      root.querySelector('#not-loaded button').addEventListener('click', e => { e.target.disabled = true; e.target.textContent = 'Loading…'; render(); });
     }
   }
+
+  window.addEventListener('online', () => { if (document.getElementById('not-loaded')) render(); });   // the connection is back
 
   const canRegister = async () => (await API.regMode()) !== 'closed' || (await API.mentorOpen());
   // "Register as a Mentor" links open the portal with ?join=mentor. Remembered here, and with the account when they sign up.
@@ -409,8 +453,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   root.addEventListener('click', e => { const b = e.target.closest('#pay-online'); if (b) payOnline(b); });
 
   // Shared with community.js
+  // A page that needs time keeps the one before it on screen (dimmed by openPage, or outlined by phone.js); only an empty screen says "Loading"
+  const loading = (text = 'Loading…') => { const was = root.firstElementChild; if (!was || was.matches('.card.empty-state')) root.innerHTML = `<div class="card empty-state">${text}</div>`; };
   const portalCtx = {
-    LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(), qrMatrix, qrSvg, trail: Trail,
+    LIVE, cfg, sb, Demo, root, esc, toast, fail, fmt, fmtTime, uid, rerender: () => render(), loading, soft, missing, qrMatrix, qrSvg, trail: Trail,
     get sess() { return sess; }, get isFounder() { return isFounder; }, me: () => API.me(sess),
   };
 

@@ -13,7 +13,8 @@
 [data-rb] :is(a, button) { -webkit-user-select: none; user-select: none; }
 .rb-thumb { position: absolute; z-index: -1; left: 0; top: 4px; bottom: 4px; border-radius: 999px; background: var(--btn-bg); pointer-events: none; }
 .rb-thumb[hidden] { display: none; }
-.cx-tabs[data-rb] button.on, .cx-tabbar[data-rb] a.on { background: none; }
+.cx-tabs[data-rb] button.on, .cx-tabbar[data-rb] a.on, .fw-tabs[data-rb] a.on { background: none; box-shadow: none; color: #fff; }
+.cx-tabbar[data-rb] a.on { color: var(--text); }
 .sec-tabs[data-rb] a.on, :root:not([data-theme="light"]) .sec-tabs[data-rb] a.on { border-bottom-color: transparent; }
 .sec-tabs .rb-thumb { top: auto; bottom: 0; height: 3px; border-radius: 2px; }
 :root:not([data-theme="light"]) .sec-tabs .rb-thumb { background: var(--accent); }
