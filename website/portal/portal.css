@@ -10,6 +10,8 @@
 
 /* Shared form look (matches the interest form) */
 .pform label { display: block; font-size: .86rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+/* fields set one under another (not in a grid): room between a box and the next label or button */
+.pform > :is(input, select, textarea) + label { margin-top: 16px; } .pform > :is(input, select, textarea) + .btn { margin-top: 20px; }
 /* Any field without its own styling (filters, poll choices, search boxes) still follows the theme.
    :where() keeps this weaker than every specific rule. */
 :where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), select, textarea) {

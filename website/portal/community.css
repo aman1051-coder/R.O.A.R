@@ -57,8 +57,10 @@
 
 /* People rows */
 .cx-person { display: flex; align-items: center; gap: 11px; padding: 10px 16px; }
+.cx-person > :first-child:not(.cx-pname) { flex: none; display: grid; place-items: center; min-width: 41px; }   /* with or without a story ring, the names start on one line */
 .cx-pname { flex: 1; min-width: 0; text-decoration: none; color: var(--text); line-height: 1.3; }
 .cx-pname b { font-size: .95rem; }
+.cx-pname .cm-badge.f + .cm-badge.m { display: none; }   /* every founder is a member: one badge keeps the name on one line (as on the profile) */
 .cx-pname small { display: block; color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-follow { flex: none; padding: 7px 16px; border-radius: 999px; border: 0; cursor: pointer; font: 600 .86rem var(--font); color: var(--bg); background: var(--text); transition: background .15s; }
 .cx-follow:hover { transform: scale(1.03); }

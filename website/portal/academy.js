@@ -581,9 +581,10 @@
     const meta = findNote(key);
     if (!meta) return home();
     if (!full && !meta.p) return members('note');
-    if (!cache.has(meta.file)) reader('<div class="card empty-state">Loading…</div>');
+    // "Loading" only when the note takes a moment: shown at once, it was a flash between two pages
+    const slow = cache.has(meta.file) ? 0 : setTimeout(() => reader('<div class="card empty-state">Loading…</div>'), 300);
     let n;
-    try { n = (await get(meta.file)).notes.find(x => x.key === key); } catch (e) { return problem('', e); }
+    try { n = (await get(meta.file)).notes.find(x => x.key === key); } catch (e) { return problem('', e); } finally { clearTimeout(slow); }
     if (!n) return home();
     lastRead.set({ key });
     const { html, toc } = md(n.body);
