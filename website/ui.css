@@ -410,7 +410,7 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
 .cx-topic { font-size: .82rem; }
 .dm-row-side small, .dm-reacts small { font-size: .75rem; }
 .cm-av, .ib-av, .acct-av, .hub-av { background-color: #2a64a6; }
-/* the phone bar in Community stays exactly as it was (user's choice, 2026-12-30) */
+/* Community's own phone bar. Since 2027-01-01 signed-in members have the shared bar instead (portal/phone.js); these rules remain for screens without it */
 .cx-tabbar { border-radius: 10px; }
 .cx-tabbar .cx-tab-post { background: #C63D24 !important; border-radius: 10px; }
 .explore-card .eyebrow { font-size: .8125rem; }

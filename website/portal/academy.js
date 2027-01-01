@@ -262,6 +262,7 @@
   // ---------------------------------------------------------------- helpers
   const allNotes = () => idx.subjects.flatMap(s => s.chapters.flatMap(c => c.notes.map(n => ({ ...n, subject: s.key, subjectTitle: s.title, chapter: c.key, chapterTitle: c.title, file: c.file }))));
   const findNote = key => allNotes().find(n => n.key === key);
+  const phone = () => { const P = window.ROAR_PHONE; return P && P.on ? P : null; };   // on phones some pages have a layout of their own (phone.js)
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const statusLabel = { read: 'Read', revise: 'Revise', known: 'Known' };
   const page = (active, crumbs, body) => {
@@ -362,16 +363,19 @@
   }
 
   // ---------------------------------------------------------------- entry
+  // Another account on this browser starts afresh
+  async function whose() {
+    if (fullFor === uid) return;
+    full = null; fullFor = uid; idx = null; cache.clear(); Progress.s = null; Extra.act = null;
+    try { const m = ctx.isFounder ? null : await ctx.me(); full = ctx.isFounder || !!(m && m.status === 'approved'); }
+    catch (e) { full = false; }
+  }
   async function view(c, route) {
     ctx = c;
     uid = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
     const [what, a, b] = route;
     const active = ['quiz', 'cards', 'mock', 'plan', 'eqd2', 'constraints', 'guidelines'].includes(what) ? what : '';
-    if (fullFor !== uid) {
-      full = null; fullFor = uid; idx = null; cache.clear(); Progress.s = null; Extra.act = null;
-      try { const m = ctx.isFounder ? null : await ctx.me(); full = ctx.isFounder || !!(m && m.status === 'approved'); }
-      catch (e) { full = false; }
-    }
+    await whose();
     if (what === 'eqd2') return eqd2();
     const reading = what === 'n' && a && b;
     if (reading) { if (!idx || !Progress.s || !Extra.act) reader('<div class="card empty-state">Loading…</div>'); }
@@ -392,7 +396,7 @@
         try { if (window.caches) await caches.delete('roar-files-v1'); } catch (e) { }   // copies kept by the older version of the site
         idx = await get('index.json'); idxAt = Date.now();
       }
-      await Promise.all([Progress.load(), Extra.load()]);
+      await Promise.all([Progress.load(), Extra.load(), !what && phone() ? Cards.load().catch(() => {}) : null]);
     } catch (e) { return problem(active, e); }
     remember(); addEventListener('pagehide', remember, { once: true }); addEventListener('hashchange', remember, { once: true });
     if (what === 'members') return members();
@@ -422,6 +426,7 @@
     const exam = Extra.prefs.exam_date ? Math.ceil((Date.parse(Extra.prefs.exam_date) - Date.parse(today())) / 864e5) : null;
     if (!ctx.trail.back && !keepSearch) searchQ = '';   // a fresh visit starts with an empty box; going back keeps the results
     keepSearch = false;
+    const P = phone(); if (P) { learn(P, { notes, lastNote, due, goal, todayN, streak, saved, revise, exam }); return wireSearch(); }
     page('', `<h1>Study library</h1>`, `
       <form class="ac-search" role="search" id="ac-sform">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
@@ -454,12 +459,44 @@
     return wireSearch();
   }
 
+  // Learn on a phone: the notes as a shelf of covers, then questions, tools and sessions
+  function learn(P, { notes, lastNote, due, goal, todayN, streak, saved, revise, exam }) {
+    const cards = Object.values(Cards.r || {}).filter(c => c.due <= today()).length;
+    const list = (t, l) => l.length ? `${P.sec(t)}<div class="p-rows">${l.slice(0, 8).map(n => `<a class="p-rw" href="#academy/n/${esc(n.key)}"><i class="p-dot" style="background:${P.tint(n.subject)}"></i><span><b>${esc(n.title)}</b><small>${esc(n.subjectTitle)}</small></span></a>`).join('')}</div>` : '';
+    root().innerHTML = `<div class="ac"><h1 class="sr-only">Learn</h1>
+      <form role="search" id="ac-sform"><label class="p-find">${P.ic('search', 20)}<input type="search" id="ac-q" placeholder="Search notes and questions" aria-label="Search the notes and questions" value="${esc(searchQ)}" autocomplete="off" enterkeyhint="search"></label></form>
+      <div id="ac-results" aria-live="polite" hidden></div>
+      <div id="ac-index">
+      ${lastNote ? `<a class="p-cont" href="#academy/n/${esc(lastNote.key)}" style="background:${P.tint(lastNote.subject)}">${P.cover(lastNote.subject)}<span><small>Carry on reading</small><b>${esc(lastNote.title)}</b><em>${esc(lastNote.subjectTitle)}</em></span></a>` : ''}
+      ${P.sec('Notes', `<a href="#academy/plan">${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'} to your exam` : 'Exam plan'}</a>`)}
+      <div class="p-covers">${idx.subjects.map(s => { const ns = s.chapters.flatMap(c => c.notes), d = ns.filter(n => Progress.s[n.key]).length;
+        return `<a class="p-cv" href="#academy/s/${esc(s.key)}">${P.cover(s.key)}<b>${esc(s.title)}</b><small>${ns.length} notes${d ? `, ${d} read` : ''}</small><i style="--w:${pct(d, ns.length)}%"></i></a>`; }).join('')}</div>
+      ${P.sec('Questions', `<span>${todayN} of ${goal} today${streak > 1 ? `, ${streak} days in a row` : ''}</span>`)}
+      <div class="p-rows">${due ? P.row('', 'The ones you answered before, back on schedule', { href: '#academy/quiz/due', icon: 'clock', label: `${due} due for review` }) : ''}${P.row('academy/quiz', 'From the notes, in the subjects you choose', { label: 'Practice questions' })}${P.row('academy/cards', cards ? `${cards} due today` : 'A card for each note')}${P.row('academy/mock', 'Timed, like the exam')}${P.row('learning/images', 'Scans, plans and slides')}</div>
+      ${P.sec('Tools')}
+      <div class="p-tls">${P.tile('academy/eqd2', 'Dose, fractions and missed days')}${P.tile('academy/constraints', 'Organs at risk, each with its source')}${P.tile('academy/guidelines', 'Treatment, site by site')}${P.tile('learning/tools', 'Move, draw and compare')}</div>
+      ${P.sec('Sessions and CME')}
+      <div class="p-rows">${P.row('learning/events', 'Join live and earn CME hours')}${P.row('learning/journal-club', "This month's paper")}${P.row('learning/cases', 'Vote, then read the discussion')}${P.row('learning/recordings', 'Watch a session again')}${P.row('learning', 'Your attendance and certificates')}${P.row('learning/calendar', 'Everything by date')}</div>
+      ${list('Marked to revise', revise)}${list('Saved notes', saved)}
+      <p class="ac-disclaimer">${DISCLAIMER} Library updated ${esc(idx.generated)}.</p></div></div>`;
+  }
+
   // ---------------------------------------------------------------- subject
   function subject(key) {
     const s = idx.subjects.find(x => x.key === key);
     if (!s) return home();
     const last = lastRead.get();
     from.label = s.title;
+    const P = phone(); if (P) {
+      const ch = s.chapters.filter(c => c.notes.length || c.planned.length), here = ch.findIndex(c => last && c.notes.some(n => n.key === last.key)), open = here >= 0 ? here : Math.max(0, ch.findIndex(c => c.notes.some(n => !Progress.s[n.key])));   // the chapter being read is open
+      const total = ch.reduce((k, c) => k + c.notes.length, 0), d = ch.reduce((k, c) => k + c.notes.filter(n => Progress.s[n.key]).length, 0);
+      root().innerHTML = `<div class="ac"><div class="p-hero p-sbj" style="background:${P.tint(key)}">${P.cover(key)}<div><h1>${esc(s.title)}</h1><p>${total} notes in ${ch.length} chapters${d ? `, ${d} read` : ''}</p></div></div>
+        <div class="p-lift p-chs">${ch.map((c, i) => { const r = c.notes.filter(n => Progress.s[n.key]).length;
+          return `<details${i === open ? ' open' : ''}><summary><span><b>${esc(c.title)}</b><small>${r ? `${r} of ${c.notes.length} read` : `${c.notes.length} ${c.notes.length === 1 ? 'note' : 'notes'}`}</small></span>${P.ic('down', 18)}</summary>
+            ${c.notes.map(n => !full && !n.p ? `<a class="p-nt locked" href="#academy/members"><span class="ac-lock" aria-hidden="true">${LOCK}</span><span>${esc(n.title)}</span></a>` : `<a class="p-nt ${esc(Progress.s[n.key] || '')}" href="#academy/n/${esc(n.key)}"><i>${P.ic('check', 14)}</i><span>${esc(n.title)}${last && last.key === n.key ? '<small>Last read</small>' : Progress.s[n.key] === 'revise' ? '<small>To revise</small>' : ''}</span></a>`).join('')}
+            ${c.planned.map(p => `<div class="p-nt planned"><i></i><span>${esc(p.title)}<small>Being written</small></span></div>`).join('')}</details>`; }).join('')}</div></div>`;
+      return;
+    }
     page('', `<a class="ac-back" href="#academy">${BACK}Study library</a><h1>${esc(s.title)}</h1>`, `
       <p class="lead ac-lead">${esc(s.blurb)}</p>
       ${s.chapters.filter(c => c.notes.length || c.planned.length).map((c, i) => `<section class="panel glass ac-chapter">
@@ -726,7 +763,11 @@
       root().querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', async () => {
         const ok = b.dataset.r === '1';
         if (ok) right++; else missed.push(q);
+        const card = root().querySelector('.ac-quiz'), P = phone();
+        b.parentNode.inert = true;
+        const out = P && !matchMedia('(prefers-reduced-motion: reduce)').matches ? card.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${ok ? 110 : -110}%) rotate(${ok ? 6 : -6}deg)`, opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' }).finished : null;
         try { await Progress.answer(q.id, ok); } catch (e) { console.warn(e); }
+        if (out) await out;
         i++; draw();
       }));
     };
@@ -1014,5 +1055,13 @@
     root().querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById(a.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   }
 
-  window.ROAR_ACADEMY = { view };
+  // For the phone's "Go to" list and the page You: notes by name, and how much this member has done
+  async function ready(c) { ctx = c; uid = c.LIVE ? c.sess.id : c.sess.email; await whose(); if (!idx) { idx = await get('index.json'); idxAt = Date.now(); } await Promise.all([Progress.load(), Extra.load()]); }
+  async function find(c, q) {
+    await ready(c); const w = q.toLowerCase().split(/\s+/).filter(Boolean), hit = n => w.every(x => (n.title + ' ' + (n.aliases || []).join(' ') + ' ' + n.subjectTitle).toLowerCase().includes(x));
+    return allNotes().filter(hit).sort((a, b) => b.title.toLowerCase().includes(w[0]) - a.title.toLowerCase().includes(w[0])).slice(0, 6);
+  }
+  async function mine(c) { await ready(c); return { read: Object.keys(Progress.s).length, answered: Object.values(Progress.q).reduce((n, r) => n + r.right_count + r.wrong_count, 0), streak: Extra.streak() }; }
+
+  window.ROAR_ACADEMY = { view, find, mine };
 })();

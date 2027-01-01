@@ -262,7 +262,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
   // My ROAR: the tabs of the members' area. Home, Learning, Mentorship and Settings live in hub.js,
   // Community in community.js; Membership (application, card, ballots), Careers and Welfare are here.
   const TABS = [['home', 'Home'], ['academy', 'Academy'], ['membership', 'Membership'], ['community', 'Community'], ['learning', 'Learning'], ['careers', 'Careers'],
-    ['mentorship', 'Mentorship'], ['welfare', 'Welfare'], ['settings', 'Settings']];
+    ['mentorship', 'Mentorship'], ['welfare', 'Welfare'], ['settings', 'Settings'], ['you', 'You']];
   const ALIAS = { education: 'learning', '': 'home' };   // older links
   const route = () => location.hash.replace('#', '').split('/');
   const currentTab = () => { let t = route()[0]; t = ALIAS[t] !== undefined ? ALIAS[t] : t; return TABS.some(x => x[0] === t) ? t : 'home'; };
@@ -301,9 +301,11 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     Trail.busy = true;
     const jump = top => window.scrollTo({ top, behavior: 'instant' });
     if (y === null) jump(0);
+    if (full && window.ROAR_PHONE) window.ROAR_PHONE.leaving(portalCtx);
     try { await render(); } finally { if (y !== null) jump(y); setTimeout(() => { Trail.busy = false; }, 200); }
   }
   window.addEventListener('hashchange', () => { if (sess) openPage(); });
+  document.addEventListener('roar:phone', () => { if (sess && full) render(); });   // turned to a phone's width, or back: the page is drawn again
   // Everyone lands on the My ROAR home page after signing in
   // (a founder who opened a console link first goes back to it; the console itself never shows a sign-in page)
   async function afterSignIn() {
@@ -324,6 +326,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     return true;
   }
   async function render() {
+    await draw();
+    if (sess && full && window.ROAR_PHONE) window.ROAR_PHONE.page(portalCtx);
+  }
+  async function draw() {
     try {
       if (LIVE && /type=recovery/.test(initialHash) && !render.recovered) { render.recovered = true; return authView('newpass'); }
       sess = await API.session();
@@ -357,6 +363,10 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         if (tab === 'home' && M && !route()[1]) M.tour(portalCtx);
         return;
       }
+      const phone = !!(window.ROAR_PHONE && window.ROAR_PHONE.on);   // on phones Careers and You open on a page of their own
+      if (!phone && (tab === 'you' || (tab === 'careers' && route()[1] === 'help'))) { location.replace(tab === 'you' ? '#membership' : '#careers'); return; }
+      if (tab === 'you') { member = await API.me(sess); return youView(); }
+      if (tab === 'careers' && phone && !route()[1]) return careersHub();
       if (tab === 'careers') return careersView();
       if (tab === 'welfare') return welfareView();
       if (tab === 'community') {
@@ -480,6 +490,44 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
           </div>
         </div>
       </div>`);
+  }
+
+  // ===================================================================
+  // Phones: Careers and You each open on one page that leads to the rest
+  // ===================================================================
+  async function careersHub() {
+    const P = window.ROAR_PHONE, X = window.ROAR_EXTRAS, today = R.todayIST();
+    const [apps, opps] = await Promise.all([X.myApps(portalCtx).catch(() => []), API.content('opportunities').catch(() => [])]);
+    const open = opps.filter(o => !o.deadline || o.deadline >= today).length;
+    root.innerHTML = `<h1 class="sr-only">Careers</h1>
+      <a class="p-world" href="#careers/fellowships">${P.GLOBE}<span><b>Fellowships</b><small>${X.posts()} posts in ${X.countries()} countries, with what each one asks for</small></span></a>
+      ${P.sec('Your applications', apps.length ? '<a href="#careers/applications">All</a>' : '')}
+      ${apps.length ? `<div class="p-apps">${apps.map(a => `<a class="p-app" href="${esc(a.href)}"><b>${esc(a.title)}</b><small>${a.date ? `Apply by ${fmt(a.date)}` : esc(a.stage || 'No deadline set')}</small>${a.of ? `<i class="p-bar5"><i style="width:${Math.round(a.done / a.of * 100)}%"></i></i><small>${a.next ? 'Next: ' + esc(a.next) : `${a.done} of ${a.of} done`}</small>` : ''}</a>`).join('')}</div>`
+        : `<div class="p-none"><p>Choose a fellowship and ROAR makes a checklist for it: documents, tests and dates.</p><a class="btn btn-primary" href="#careers/fellowships">Find a fellowship</a></div>`}
+      ${P.sec('Find work')}
+      <div class="p-tls">${P.tile('careers/help', open ? `${open} open ${open === 1 ? 'post' : 'posts'}` : 'Ask ROAR for advice')}${P.tile('careers/passport', 'Short visits to other departments')}${P.tile('careers/pay', 'What residents are paid')}${P.tile('careers/reviews', 'By residents who trained there')}</div>
+      ${P.sec('Apply well')}
+      <div class="p-rows">${P.row('careers/templates', 'Letters and statements to start from')}${P.row('careers/cv', 'Fill it in once, print it any time')}${P.row('mentorship', 'Talk to a consultant about what comes next')}</div>
+      ${P.sec('Research')}
+      <div class="p-rows">${P.row('careers/research', 'Find people for a study')}${P.row('careers/publications', 'What ROAR members have published')}${P.row('careers/conferences', 'Abstract and early-bird dates')}</div>`;
+  }
+
+  async function youView() {
+    const P = window.ROAR_PHONE, m = member, today = R.todayIST(), me = store.get('roar-me') || {}, T = window.ROAR_THEME;
+    const card = m ? memberCard(m, R.votingWindow(m), today, isPaid(m, today)) : null, s = await window.ROAR_ACADEMY.mine(portalCtx).catch(() => null);
+    root.innerHTML = `<h1 class="sr-only">You</h1>${card ? `<div class="p-you">${card.html}</div>` : ''}
+      ${s ? `<div class="p-st3"><a href="#academy"><b>${s.read}</b><small>${s.read === 1 ? 'note' : 'notes'} read</small></a><a href="#academy/quiz"><b>${s.answered}</b><small>questions</small></a><a href="#home/year"><b>${s.streak}</b><small>${s.streak === 1 ? 'day' : 'days'} in a row</small></a></div>` : ''}
+      <div class="p-rows">${me.username ? P.row('', 'As other members see it', { href: '#community/u/' + encodeURIComponent(me.username), icon: 'person', label: 'Your profile' }) : ''}${P.row('membership', 'Plan, certificate, details and ballots')}${P.row('learning', 'Sessions you attended, with their certificates')}${P.row('community/saved', 'Posts you kept')}${P.row('home/year', 'Notes, questions and cases so far')}</div>
+      ${P.sec('Support')}
+      <div class="p-rows">${P.row('welfare', 'Confidential')}${P.row('welfare/listeners', 'Talk to a colleague in confidence')}${P.row('welfare/checkin', 'Two questions, answered anonymously')}</div>
+      ${P.sec('This phone')}
+      <div class="p-set"><span id="you-th">Appearance</span><nav class="p-seg" id="you-theme" aria-labelledby="you-th">${[['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-t="${k}"${T.get() === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${l}</button>`).join('')}</nav></div>
+      <div class="p-rows">${P.row('settings', 'Notifications, privacy and your account')}${isFounder ? P.row('', 'Approvals, minutes and votes', { href: '../council/', icon: 'council', label: "Founders' console" }) : ''}${P.row('', 'News, events and the public pages', { href: '../index.html', icon: 'globe', label: 'ROAR website' })}${P.row('', '', { href: '../privacy.html', icon: 'shield', label: 'Privacy and terms' })}
+        <button type="button" class="p-rw" id="out"><i class="p-ri">${P.ic('out')}</i><span><b>Sign out</b><small>${esc(shownName(sess))}</small></span></button></div>`;
+    if (card) card.bind();
+    const seg = $('#you-theme'); window.ROAR_FLOW.rubber(seg);
+    seg.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || b.classList.contains('on')) return; T.set(b.dataset.t); seg.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); seg._aim(); });
+    $('#out').addEventListener('click', async () => { await API.signOut(); render(); });
   }
 
   // ===================================================================
@@ -948,6 +996,40 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `roar-card-${(m.member_no || 'member').toLowerCase()}.png`; a.click(); }, 'image/png');
   }
 
+  // The membership card: two sides, turned with a drag, a tap or the button; the code on the back opens the certificate
+  function memberCard(m, w, today, paid) {
+    const approved = m.status === 'approved';
+    const facts = [['Member no.', m.member_no || '—'], ['Membership', approved && isFounder ? "Founders' Council" : String(R.PLAN_LABEL[m.plan] || '').split(' (')[0]],
+      ['Valid until', !approved ? '—' : m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment')],
+      ['Vote', approved && isFounder ? 'For life' : approved && w && today >= w.from && today <= w.until && ['resident', 'young_ro'].includes(m.category) ? 'Yes' : 'No'], ...(m.institution ? [['Institution', m.institution]] : [])];
+    const FX = window.ROAR_FLOW, mine = store.get('roar-me') || {}, says = approved ? R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : 'Member') : 'Pending verification';
+    const html = `<div class="flip${approved ? '' : ' pending'}" id="mcard" tabindex="0" role="group" aria-label="Your membership card. Press Enter to turn it over">
+      <div class="flip-in"><div class="mc-front"><svg class="mc-l" viewBox="-160 -190 320 456" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${FX.rosette(212, [1, 1.35, 1.8, 2.4, 3.1, 4, 5, 6.1, 7.4])}</svg><i class="mc-gl" aria-hidden="true"></i>
+          <div class="mc-lg"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#F2553A" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#F2553A" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#F2553A" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#F2553A" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#F2553A" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#F2553A" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#F2553A" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#F2553A" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#F2553A" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#F2553A" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#F2553A" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#F2553A"/></svg></div>
+          <div class="mc-n">${FX.face({ name: m.full_name, photo: mine.avatar })}<h2>${esc(m.full_name)}</h2><p>${esc(says)}</p></div><p class="mc-no">${esc(m.member_no || '')}</p></div>
+        <div class="mc-back"><i class="mc-gl" aria-hidden="true"></i><h2>${esc(m.full_name)}</h2><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          ${approved ? '<div class="mc-q"><div id="mc-qr" aria-hidden="true"></div><span>Scan to check this card on roarin.org</span></div>' : ''}</div></div>
+    </div>
+    <div class="mcard-actions"><button class="btn btn-glass small" type="button" id="card-turn">Turn the card over</button>${approved ? '<button class="btn btn-glass small" type="button" id="card-png">Save card as image</button>' : ''}
+      ${approved ? '<span class="muted">The code on the back opens your membership certificate, so anyone can check that the card is genuine.</span>' : ''}</div>`;
+    const bind = () => {
+      const flip = $('#mcard'); FX.lean(flip, 7, 1.02);
+      const turner = FX.flipCard(flip); $('#card-turn').addEventListener('click', () => turner.turn());
+      if (approved) (async () => {
+        const no = await API.certificateNo(m);
+        if (!no) return;
+        const url = new URL('../certificate.html?no=' + encodeURIComponent(no), location.href).href;
+        const qr = await qrMatrix(url);
+        const holder = $('#mc-qr');
+        if (holder && qr) holder.innerHTML = qrSvg(qr);
+        const btn = $('#card-png');
+        if (btn) btn.addEventListener('click', () => saveCardImage(m, qr, approved, paid, isFounder));
+      })().catch(err => console.warn('card qr', err));
+    };
+    return { html, bind };
+  }
+  const isPaid = (m, today) => isFounder || (m.plan === 'annual' ? (m.paid_until && m.paid_until >= today) : !!m.payment_ref);   // the Founders' Council never pays
+
   async function dashboard() {
     const m = member;
     const approved = m.status === 'approved';
@@ -957,7 +1039,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     const results = {};
     await Promise.all(ballots.filter(b => b.status === 'closed').map(async b => { results[b.id] = await API.results(b); }));
     const firstName = m.full_name.replace(/^Dr\.?\s*/i, '').split(' ')[0];
-    const paid = isFounder || (m.plan === 'annual' ? (m.paid_until && m.paid_until >= today) : !!m.payment_ref);   // the Founders' Council never pays
+    const paid = isPaid(m, today);
     const due = new Date(new Date(m.created_at).getTime() + R.VERIFY_DAYS * 864e5).toISOString();
     const voteState = !w ? null : today < w.from ? 'Not yet: your vote starts on ' + fmt(w.from) : today > w.until ? 'Ended: you passed the 6-year limit' : 'Within your voting window';
 
@@ -974,19 +1056,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       </ol>`}
     </div>`;
 
-    const facts = [['Member no.', m.member_no || '—'], ['Membership', approved && isFounder ? "Founders' Council" : String(R.PLAN_LABEL[m.plan] || '').split(' (')[0]],
-      ['Valid until', !approved ? '—' : m.plan === 'annual' ? (m.paid_until ? fmt(m.paid_until) : 'Awaiting payment') : (paid ? 'Life' : 'Awaiting payment')],
-      ['Vote', approved && isFounder ? 'For life' : approved && w && today >= w.from && today <= w.until && ['resident', 'young_ro'].includes(m.category) ? 'Yes' : 'No'], ...(m.institution ? [['Institution', m.institution]] : [])];
-    const FX = window.ROAR_FLOW, mine = store.get('roar-me') || {}, says = approved ? R.CATEGORY_LABEL[m.category] || (m.plan === 'founding' ? "Founders' Council" : 'Member') : 'Pending verification';
-    const card = `<div class="flip${approved ? '' : ' pending'}" id="mcard" tabindex="0" role="group" aria-label="Your membership card. Press Enter to turn it over">
-      <div class="flip-in"><div class="mc-front"><svg class="mc-l" viewBox="-160 -190 320 456" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${FX.rosette(212, [1, 1.35, 1.8, 2.4, 3.1, 4, 5, 6.1, 7.4])}</svg><i class="mc-gl" aria-hidden="true"></i>
-          <div class="mc-lg"><svg class="logo-svg" viewBox="-6 -56 880 282" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M0 0H106A64 64 0 0 1 132 122L176 200H124L84 128H46V200H0ZM46 44H104A20 20 0 0 1 104 84H46ZM465 200L539 0H591L665 200H615L600 158H530L515 200ZM544 118H586L565 58ZM691 0H797A64 64 0 0 1 823 122L867 200H815L775 128H737V200H691ZM737 44H795A20 20 0 0 1 795 84H737Z"/><path d="M320 -8L331 -47L295 -47L306 -8Z" fill="#F2553A" fill-opacity="1.0"/><path d="M421 107L460 118L460 82L421 93Z" fill="#F2553A" fill-opacity="0.9"/><path d="M205 93L166 82L166 118L205 107Z" fill="#F2553A" fill-opacity="0.9"/><path d="M377.06 187.23L393.7 224.18L421.28 201.04L387.78 178.23Z" fill="#F2553A" fill-opacity="0.62"/><path d="M238.22 178.23L204.72 201.04L232.3 224.18L248.94 187.23Z" fill="#F2553A" fill-opacity="0.62"/><path fill="currentColor" fill-rule="evenodd" d="M211 100a102 102 0 1 0 204 0a102 102 0 1 0-204 0ZM251 100a62 62 0 1 0 124 0a62 62 0 1 0-124 0Z"/><path d="M314 85L318 43L308 43L312 85Z" fill="#F2553A" fill-opacity="1"/><path d="M328 101L370 105L370 95L328 99Z" fill="#F2553A" fill-opacity="1"/><path d="M298 99L256 95L256 105L298 101Z" fill="#F2553A" fill-opacity="1"/><path d="M321.88 112.13L345.81 146.88L353.47 140.45L323.41 110.85Z" fill="#F2553A" fill-opacity="0.72"/><path d="M302.59 110.85L272.53 140.45L280.19 146.88L304.12 112.13Z" fill="#F2553A" fill-opacity="0.72"/><circle cx="313" cy="100" r="31" fill="none" stroke="#F2553A" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 6"/><path d="M289 100H337M313 76V124" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="313" cy="100" r="10" fill="#F2553A"/></svg></div>
-          <div class="mc-n">${FX.face({ name: m.full_name, photo: mine.avatar })}<h2>${esc(m.full_name)}</h2><p>${esc(says)}</p></div><p class="mc-no">${esc(m.member_no || '')}</p></div>
-        <div class="mc-back"><i class="mc-gl" aria-hidden="true"></i><h2>${esc(m.full_name)}</h2><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          ${approved ? '<div class="mc-q"><div id="mc-qr" aria-hidden="true"></div><span>Scan to check this card on roarin.org</span></div>' : ''}</div></div>
-    </div>
-    <div class="mcard-actions"><button class="btn btn-glass small" type="button" id="card-turn">Turn the card over</button>${approved ? '<button class="btn btn-glass small" type="button" id="card-png">Save card as image</button>' : ''}
-      ${approved ? '<span class="muted">The code on the back opens your membership certificate, so anyone can check that the card is genuine.</span>' : ''}</div>`;
+    const card = memberCard(m, w, today, paid);
 
     const payPanel = !approved ? '' : isFounder ? `<div class="panel glass">
       <h2>Membership</h2>
@@ -1091,14 +1161,15 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
         ${approved ? '<p class="hint">Your listing for members, with your areas and how many mentees you take, is under <a href="#mentorship">Mentorship</a>. You can add, edit or pause it there.</p>' : ''}
       </form></div>`;
 
+    const P = window.ROAR_PHONE && window.ROAR_PHONE.on && full ? window.ROAR_PHONE : null;   // on phones the card is on You
     root.innerHTML = `
       ${!LIVE ? '<div class="notice">Demo mode: this member lives only in this browser. Verify the application in the <a href="../council/#/members">Founders\' console</a> (sign in as the Treasurer).</div>' : ''}
       <div class="dash-head">
-        <div><span class="eyebrow">Member portal</span><h1>Hello, ${esc(firstName)}.</h1></div>
+        <div><span class="eyebrow">Member portal</span><h1>${P ? 'Membership' : `Hello, ${esc(firstName)}.`}</h1></div>
         <button class="btn btn-glass small" id="out">Sign out</button>
       </div>
-      <div class="dash">
-        <div>${statusPanel}${card}${payPanel}${mentorPanel}${receiptsPanel}${profilePanel}</div>
+      <div class="dash${P ? ' p-noflip' : ''}">
+        <div>${statusPanel}${card.html}${payPanel}${mentorPanel}${receiptsPanel}${profilePanel}</div>
         <div>${invitePanel}${vwPanel}${ballotsPanel}</div>
       </div>`;
 
@@ -1131,19 +1202,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
       $('#inv-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { $('#inv-link').select(); } });
     })().catch(err => { const el = $('#invite'); if (el) el.remove(); console.warn('invite', err); });
 
-    // QR code on the card, and the card as an image
-    const flip = $('#mcard'); FX.lean(flip, 7, 1.02);
-    const turner = FX.flipCard(flip); $('#card-turn').addEventListener('click', () => turner.turn());
-    if (approved) (async () => {
-      const no = await API.certificateNo(m);
-      if (!no) return;
-      const url = new URL('../certificate.html?no=' + encodeURIComponent(no), location.href).href;
-      const qr = await qrMatrix(url);
-      const holder = $('#mc-qr');
-      if (holder && qr) holder.innerHTML = qrSvg(qr);
-      const btn = $('#card-png');
-      if (btn) btn.addEventListener('click', () => saveCardImage(m, qr, approved, paid, isFounder));
-    })().catch(err => console.warn('card qr', err));
+    card.bind();
 
     const mform = $('#mform');
     if (mform) mform.addEventListener('submit', async e => {

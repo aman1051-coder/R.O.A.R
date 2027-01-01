@@ -480,13 +480,22 @@
     ['careers', 'Careers', 'Fellowships by country, openings, your applications, mentorship and research partners.'],
     ['support', 'Support', 'Raise a concern, talk to a peer listener, or do the monthly check-in. Help is confidential.'],
   ];
-  // The menu item for a place: in the menu on the left, in the main bar, or on phones in the row under the logo
-  const menuItem = key => [...document.querySelectorAll(`.rail [data-nav="${key}"], .site-header [data-nav="${key}"]`)].find(a => a.getClientRects().length);
+  // On phones the places stand in the bar at the bottom, with a plus in the middle and Support under You
+  const TOUR_PHONE = [
+    ['home', 'Home', 'Your list for today, and what is due. Add your own tasks here and plan tomorrow too.'],
+    ['community', 'Community', 'Questions, cases, groups and the member directory. Messages and notifications are at the top of the screen.'],
+    ['plus', 'The plus button', 'Write a post, ask a question, share a case or start the study timer, from any page.'],
+    ['learn', 'Learn', 'Study notes, practice questions, sessions with CME, recordings and clinical tools.'],
+    ['careers', 'Careers', 'Fellowships by country, openings, your applications, mentorship and research partners.'],
+    ['you', 'You', 'Your membership card, certificates, saved posts, support and settings.'],
+  ];
+  // The menu item for a place: in the menu on the left, in the main bar, or in the bar at the bottom of a phone
+  const menuItem = key => [...document.querySelectorAll(`.rail [data-nav="${key}"], .site-header [data-nav="${key}"], .p-bar [data-nav="${key}"], .p-bar [data-p="${key}"]`)].find(a => a.getClientRects().length);
   function tour(c, force) {
     ctx = c;
     const key = 'roar-tour-' + (c.LIVE ? c.sess.id : c.sess.email);
     if (!force && (localStorage.getItem(key) || c.sess.tourSeen)) return;
-    const steps = TOUR.filter(([s]) => menuItem(s));
+    const low = !!(window.ROAR_PHONE && window.ROAR_PHONE.on), steps = (low ? TOUR_PHONE : TOUR).filter(([s]) => menuItem(s));
     if (!steps.length) return;
     let i = 0;
     const box = document.createElement('div');
@@ -503,12 +512,11 @@
       document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on'));
       const [sel, title, text] = steps[i];
       const el = menuItem(sel); if (!el) return end();
-      el.classList.add('tour-on'); el.scrollIntoView({ block: 'nearest', inline: 'center' });
+      el.classList.add('tour-on'); if (!low) el.scrollIntoView({ block: 'nearest', inline: 'center' });
       const r = el.getBoundingClientRect();
       box.innerHTML = `<p class="eyebrow" style="margin:0">Welcome to My ROAR · ${i + 1} of ${steps.length}</p><h3>${esc(title)}</h3><p>${esc(text)}</p>
         <div class="tour-acts"><button type="button" class="linklike" data-t="skip">Skip the tour</button><span>${i ? '<button type="button" class="btn btn-glass small" data-t="back">Back</button>' : ''}<button type="button" class="btn btn-primary small" data-t="next">${i === steps.length - 1 ? 'Finish' : 'Next'}</button></span></div>`;
-      const top = Math.min(r.bottom + window.scrollY + 12, window.scrollY + innerHeight - 220);
-      box.style.top = top + 'px';
+      if (!low) box.style.top = Math.min(r.bottom + window.scrollY + 12, window.scrollY + innerHeight - 220) + 'px';
       box.style.left = Math.max(12, Math.min(r.left, innerWidth - 352)) + 'px';
       box.querySelector('[data-t="next"]').focus();
     };

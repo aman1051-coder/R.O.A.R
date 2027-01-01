@@ -859,13 +859,14 @@
     center_.addEventListener('click', onCenterClick);
     refreshDmBadge();
     if (active !== 'notifications') D.unread().then(n => root().querySelectorAll('[data-unread]').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; })).catch(() => { });
-    if (active !== 'messages') rightRail().catch(e => console.warn(e));
-    hydrate(root().querySelector('.cx-rail')); hydrate(root().querySelector('.cx-tabbar'));
+    if (active !== 'messages' && !phone()) rightRail().catch(e => console.warn(e));
+    hydrate(root().querySelector('.cx-rail')); if (root().querySelector('.cx-tabbar')) hydrate(root().querySelector('.cx-tabbar'));
     window.scrollTo({ top: 0 });
     return center_;
   }
-  // The bar at the foot of a phone. Groups, Ask an expert and the Directory (extras.js) show it too.
-  const tabbar = active => `<nav class="cx-tabbar" aria-label="Community">
+  // The bar at the foot on a narrow window where phone.js isn't running (its own bar serves every page of My ROAR)
+  const phone = () => { const P = window.ROAR_PHONE; return P && P.on ? P : null; };
+  const tabbar = active => phone() ? '' : `<nav class="cx-tabbar" aria-label="Community">
       <a href="#community" class="${active === 'home' ? 'on' : ''}" aria-label="Home">${ic('home')}</a>
       <a href="#community/explore" class="${active === 'explore' ? 'on' : ''}" aria-label="Explore">${ic('explore')}</a>
       <button type="button" class="cx-tab-post" data-compose aria-label="New post">${ic('plus')}</button>
@@ -874,6 +875,7 @@
       <a href="#community/u/${esc(me.username)}" class="${active === 'profile' ? 'on' : ''}" aria-label="Profile">${avatar(me, 'xs', false)}</a>
     </nav>`;
   async function mountBar(box, c) {
+    if (phone()) return;
     ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
     D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
     me = me || await D.myProfile();
@@ -1413,7 +1415,7 @@
     const blobs = [];
     const E = o.edit || null;
     if (E) o.topic = E.topic;
-    let kind = E ? E.kind : o.quote ? 'general' : 'question', pollOn = false;
+    let kind = E ? E.kind : o.kind || (o.quote ? 'general' : 'question'), pollOn = false;
     const topics = TOPICS.map(t => `<option value="${t[0]}"${(o.topic || 'general') === t[0] ? ' selected' : ''}>${esc(t[1])}</option>`).join('');
     const d = dialog('cx-dialog cx-compose', `<form method="dialog" novalidate>
       <header class="cx-dhead"><button value="cancel" class="cx-icon-btn" aria-label="Close" formnovalidate>${ic('x')}</button><h2>${E ? 'Edit post' : o.quote ? 'Quote post' : 'New post'}</h2><span></span></header>
@@ -1487,6 +1489,8 @@
     q('#cx-prm').addEventListener('click', () => { pollOn = false; q('#cx-pollb').hidden = true; sync(); });
     q('#cx-padd').addEventListener('click', () => { const n = d.querySelectorAll('.cx-popt').length; if (n >= 4) return; q('#cx-popts').insertAdjacentHTML('beforeend', `<input class="cx-popt" maxlength="60" placeholder="Choice ${n + 1} (optional)" aria-label="Choice ${n + 1}">`); if (n + 1 >= 4) q('#cx-padd').hidden = true; });
     q('#cx-addlink').addEventListener('click', () => { const l = q('#cx-link'); l.hidden = !l.hidden; if (!l.hidden) l.focus(); });
+    if (o.title && !q('#cx-title').value) q('#cx-title').value = o.title;
+    if (o.poll) q('#cx-addpoll').click();
     sync();
     q('#cx-send').addEventListener('click', async e => {
       e.preventDefault();
@@ -1759,7 +1763,14 @@
       wireFollow(box); box.querySelectorAll('.cx-post').forEach(wireMedia); hydrate(box);
       return;
     }
-    box.innerHTML = `<nav class="cx-doors" aria-label="Community pages">${[['partners', 'Study partners', 'users'], ['sit', 'Study timer', 'clock'], ['hall', 'Study hall', 'users'], ['treat', 'How we treat', 'dose'], ['fractions', 'Case in fractions', 'list'], ['meet', 'Meet-ups', 'place'], ['tea', 'Tea break', 'cup'], ['groups', 'Groups', 'hash'], ['ama', 'Ask an expert', 'comment'], ['directory', 'Directory', 'user']].map(([k, l, i]) => `<a href="#community/${k}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
+    const P = phone();
+    box.innerHTML = P ? `${P.sec('Study together')}<div class="p-tls">${P.tile('community/partners', 'Someone on the same chapter')}${P.tile('community/sit', 'On your own or with others')}${P.tile('community/hall', 'Who is studying now')}${P.tile('community/atlas', 'Everything you have finished')}</div>
+      ${P.sec('Talk')}<div class="p-tls">${P.tile('community/treat', 'Answer, then see what others do')}${P.tile('community/fractions', 'One case, a part at a time')}${P.tile('community/ama', 'Questions for a consultant')}${P.tile('community/tea', 'Two members, one conversation')}</div>
+      <div class="p-rows" style="margin-top:12px">${P.row('community/meet', 'Who is going, and where you can meet')}</div>
+      <section class="cx-sec" id="cx-etrend"></section>
+      <section class="cx-sec"><h2>Topics</h2><div class="cx-topics">${TOPICS.map(t => `<a class="cx-topic-card" href="#community/t/${t[0]}" style="--h:${t[2]}"><b>${esc(t[1])}</b><small>${esc(t[3])}</small></a>`).join('')}</div></section>
+      <section class="cx-sec" id="cx-etop"></section><section class="cx-sec" id="cx-epics"></section><section class="cx-sec" id="cx-epeople"></section>
+      <p class="p-guide"><a href="../terms.html#guidelines">Community guidelines</a></p>` : `<nav class="cx-doors" aria-label="Community pages">${[['partners', 'Study partners', 'users'], ['sit', 'Study timer', 'clock'], ['hall', 'Study hall', 'users'], ['treat', 'How we treat', 'dose'], ['fractions', 'Case in fractions', 'list'], ['meet', 'Meet-ups', 'place'], ['tea', 'Tea break', 'cup'], ['groups', 'Groups', 'hash'], ['ama', 'Ask an expert', 'comment'], ['directory', 'Directory', 'user']].map(([k, l, i]) => `<a href="#community/${k}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
       <section class="cx-sec"><h2>Topics</h2><div class="cx-topics">${TOPICS.map(t => `<a class="cx-topic-card" href="#community/t/${t[0]}" style="--h:${t[2]}"><b>${esc(t[1])}</b><small>${esc(t[3])}</small></a>`).join('')}</div></section>
       <section class="cx-sec" id="cx-etrend"></section><section class="cx-sec" id="cx-etop"></section><section class="cx-sec" id="cx-epics"></section><section class="cx-sec" id="cx-epeople"></section>`;
     if (D.topContributors) D.topContributors().then(top => { const el = $('#cx-etop'); if (el && top.length) el.innerHTML = `<h2>Top contributors this month</h2><p class="muted x-small" style="margin:-4px 0 8px">Points for likes, upvoted answers, reposts and accepted answers.</p>${top.map((u, i) => `<a class="cx-toprow" href="#community/u/${esc(u.username)}"><span class="cx-rank">${i + 1}</span>${avatar(u, 'sm')}<span><b>${esc(u.display_name)}</b> <small class="muted">@${esc(u.username)}</small></span><b class="cx-pts">${num(u.points)}</b></a>`).join('')}`; hydrate(el); }).catch(() => { });
@@ -2385,5 +2396,21 @@
     D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
     return { profile: () => D.myProfile(), photos: paths => D.urls(paths), pickFiles, shrink, upload: b => D.putPicture(b), createPost: f => D.createPost(f, []) };
   }
-  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar, message, kit };
+  // The plus button and the "Go to" list of the phone (phone.js) work from any page of My ROAR
+  async function enter(c) {
+    ctx = c; myId = ctx.LIVE ? ctx.sess.id : ctx.sess.email;
+    D = D || (ctx.LIVE ? liveLayer(ctx.sb) : demoLayer());
+    me = me && me.id === myId ? me : await D.myProfile();
+    if (!me) { ctx.toast('Choose a name for Community first.'); go('#community'); return false; }
+    return true;
+  }
+  const write = async (c, o) => { if (await enter(c)) compose(o || {}); };
+  const story = async c => { if (await enter(c)) await addStory(); };
+  async function find(c, q) {
+    if (!await enter(c)) return [];
+    const l = await D.people({ search: q.replace(/^[@#]/, ''), limit: 5 }), map = await D.urls(l.map(p => p.avatar_path).filter(Boolean)).catch(() => ({}));
+    return l.map(p => ({ ...p, photo: map[p.avatar_path] || '' }));
+  }
+
+  window.ROAR_COMMUNITY = { view, TOPICS, unread, peek, mountBar, message, kit, write, story, find };
 })();

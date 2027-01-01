@@ -6873,3 +6873,42 @@ grant execute on function public.tool_file_ok(text), public.my_tools() to authen
 
 drop trigger if exists audit_tool_shares on public.tool_shares;
 create trigger audit_tool_shares after insert or update or delete on public.tool_shares for each row execute function public.audit_row('title,opens_at,closes_at,audience,files', 'title');
+
+-- =====================================================================================================
+-- PART 43: A member's own list for the day (2027-01-01)
+--   * Members plan today or a later day on their home page: a line of text, and a time if they like.
+--   * Private: each person can read and change only their own lines. Nobody else, founders included, can read them on the site.
+--   * At most 40 lines a day. Lines more than 90 days old are removed when the person adds a new one. Safe to run again.
+-- =====================================================================================================
+create table if not exists public.day_tasks (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day        date not null,
+  title      text not null check (char_length(btrim(title)) between 1 and 140),
+  at         time,
+  done_at    timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists day_tasks_user on public.day_tasks (user_id, day);
+alter table public.day_tasks enable row level security;
+revoke all on public.day_tasks from anon, authenticated;
+grant select, delete on public.day_tasks to authenticated;
+grant insert (day, title, at, done_at), update (day, title, at, done_at) on public.day_tasks to authenticated;
+drop policy if exists day_tasks_own on public.day_tasks;
+create policy day_tasks_own on public.day_tasks for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and (select public.can_learn()));
+
+create or replace function public.day_tasks_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare today date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  if tg_op = 'INSERT' or new.day is distinct from old.day then
+    if new.day < today - 1 or new.day > today + 366 then raise exception 'Choose a day from today to a year from now.'; end if;
+    if (select count(*) from public.day_tasks where user_id = new.user_id and day = new.day) >= 40 then raise exception 'That day already has 40 items.'; end if;
+  end if;
+  if tg_op = 'INSERT' then delete from public.day_tasks where user_id = new.user_id and day < today - 90; end if;
+  return new;
+end $$;
+revoke all on function public.day_tasks_guard() from public, anon, authenticated;
+drop trigger if exists day_tasks_guard on public.day_tasks;
+create trigger day_tasks_guard before insert or update on public.day_tasks for each row execute function public.day_tasks_guard();

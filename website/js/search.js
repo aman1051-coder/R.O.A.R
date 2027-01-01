@@ -160,9 +160,9 @@
     const el = box.querySelectorAll('.sr-item')[active];
     if (el) el.scrollIntoView({ block: 'nearest' });
   }
-  function open() {
+  function open(q) {
     if (dlg.open) return;
-    dlg.showModal(); input.value = ''; draw(); input.focus();
+    dlg.showModal(); input.value = typeof q === 'string' ? q : ''; draw(); input.focus();
   }
   input.addEventListener('input', draw);
   input.addEventListener('keydown', e => {

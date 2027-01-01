@@ -69,6 +69,8 @@
     careers: ['fellowships', 'fellowship', 'applications', 'templates', 'cv', 'pay', 'passport', 'reviews'],
     community: ['groups', 'group', 'ama', 'directory'],
   };
+  const phone = () => { const P = window.ROAR_PHONE; return P && P.on ? P : null; };
+  const hue = s => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
   const handles = (tab, sub) => !!(HANDLED[tab] && HANDLED[tab].includes(sub));
 
   function gate(what) {
@@ -1000,7 +1002,12 @@
   async function cgroups() {
     const [gs, counts, mine] = await Promise.all([D.cgroups(), D.groupCounts(), D.myCGroups()]);
     const card = g => `<a class="panel glass x-card" href="#community/group/${esc(g.slug)}"><div class="x-meta">${mine.has(g.slug) ? tag('Joined', 'tag-ok') : ''}${tag((counts[g.slug] || 0) + ' ' + ((counts[g.slug] || 0) === 1 ? 'member' : 'members'))}</div><h3>${esc(g.name)}</h3>${g.description ? `<p class="muted x-small">${esc(g.description)}</p>` : ''}</a>`;
-    const sigs = gs.filter(g => g.kind === 'sig');
+    const sigs = gs.filter(g => g.kind === 'sig'), P = phone(), n = g => counts[g.slug] || 0;
+    if (P && sigs.length) {
+      const list = l => `<div class="p-rows">${l.map(g => `<a class="p-rw" href="#community/group/${esc(g.slug)}"><i class="p-ri p-in" style="--h:${hue(g.name)}">${esc(g.name.split(/[\s-]+/).filter(w => !/^(and|the|of)$/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join(''))}</i><span><b>${esc(g.name)}</b><small>${n(g) ? `${n(g)} ${n(g) === 1 ? 'member' : 'members'}` : 'Be the first to join'}</small></span>${P.ic('next', 18)}</a>`).join('')}</div>`;
+      const mineG = sigs.filter(g => mine.has(g.slug)), rest = sigs.filter(g => !mine.has(g.slug));
+      return page('community', 'groups', `<h1 class="sr-only">Groups</h1>${mineG.length ? P.sec('Your groups') + list(mineG) + P.sec('More groups') : ''}${list(rest)}`);
+    }
     page('community', 'groups', head('Community', 'Special interest groups', 'A group for each area of radiation oncology. Join the ones you care about; each has its own discussion.') +
       `<div class="x-grid">${sigs.map(card).join('') || '<div class="card empty-state">Groups will be opened soon.</div>'}</div>`);
   }
@@ -1152,5 +1159,14 @@
     });
   }
 
-  window.ROAR_EXTRAS = { view, handles, frame, dueApps };
+  // For the page Careers on phones: every application still open, the nearest deadline first
+  async function myApps(c) {
+    ctx = c; uid = c.LIVE ? c.sess.id : c.sess.email; D = c.LIVE ? live(c.sb) : demo();
+    return (await D.apps()).filter(a => !CLOSED.includes(a.status)).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999')).map(a => {
+      const its = asPlan(a).items, done = its.filter(i => i.s === 2).length, next = its.filter(i => i.s !== 2).sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999'))[0];
+      return { title: a.title, date: a.deadline && daysTo(a.deadline) >= 0 ? a.deadline : null, stage: (AP_STAGES.find(s => s[0] === a.status) || [])[1], done, of: its.length, next: next ? next.label : '', href: '#careers/applications/' + a.id };
+    });
+  }
+
+  window.ROAR_EXTRAS = { view, handles, frame, dueApps, myApps, countries: () => COUNTRY_ORDER().filter(c => c !== 'Across Europe').length, posts: () => FW.list.length };
 })();

@@ -156,11 +156,14 @@ Membership, profile and settings are under the photo at the top right. The menu 
   - **Notify me** on a Community post tells the member about every new reply. It uses the `post_follows` table (schema PART 38).
 - **Home page opening:** beams of particles meet and settle into the dose wash. It is in `website/js/hero-shader.js`.
 - People whose device is set to reduce motion see all of this without movement.
-- **Going back to the old look:** the site as it was just before the 31 December changes is kept on GitHub as the tag `backup-ui-2026-12-31` and the branch `backup/ui-2026-12-31`. (The design before that is `backup-ui-2026-12-30`.) From the ROAR folder, on `main`:
+- **Home page for members (1 January 2027):** the picture behind the greeting is drawn in `website/portal/sky.js`. The sun is a dose distribution and the ridge is a proton depth dose. It follows the time of day, or a member can keep one scene (Change, under Today). The coral line on the ridge climbs as the day's list is done.
+- **Today, the member's own list:** `website/portal/today.js`, kept in the `day_tasks` table (schema PART 43). Only the member can read their rows. Up to 40 tasks a day; finished ones drop off the next day and unfinished ones move on. Tasks more than 90 days old are removed.
+- **Members' area on phones:** `website/portal/phone.js` and `phone.css`, for screens up to 720 px wide. One bar at the bottom of every members' page (Home, Community, plus, Learn, Careers, You), one Back button that leads to where the page was opened from, and a search that finds pages, notes and members. Applicants, signed-out visitors, the public pages and the Founders' console don't use it.
+- **Going back to the old look:** the site as it was just before the 1 January changes is kept on GitHub as the tag `backup-ui-2027-01-01` and the branch `backup/ui-2027-01-01`. (Before that: `backup-ui-2026-12-31` and `backup-ui-2026-12-30`.) From the ROAR folder, on `main`:
 
   ```
   git rm -r -q website
-  git checkout backup-ui-2026-12-31 -- website
+  git checkout backup-ui-2027-01-01 -- website
   git commit -m "Go back to the previous design"
   git push
   ```

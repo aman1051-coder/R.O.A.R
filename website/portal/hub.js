@@ -246,16 +246,34 @@
     const exam = left !== null && left >= 0 ? `<a href="#academy/plan">${left === 0 ? `${esc(S.exam.name)} is today` : `${N(left, 'day')} to ${esc(S.exam.name)}`}</a>` : `<a href="#academy/plan">${st.exam ? 'Your exam plan' : 'Set your exam date'}</a>`;
     const people = newest.filter(p => p.id !== uid && p.display_name).slice(0, 7);
 
-    root().innerHTML = `<div class="hm">
-      <section class="hm-now" aria-labelledby="hm-hi"><svg class="hm-rose" viewBox="-420 -420 840 840" aria-hidden="true">${F.rosette(330)}</svg>
-        <header class="hm-top"><div><h1 id="hm-hi">${first ? `${hello}, Dr. ${esc(first)}` : hello}</h1><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}. ${exam}</p></div>
+    const dayText = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+    const P = window.ROAR_PHONE && window.ROAR_PHONE.on ? window.ROAR_PHONE : null;
+    const council = ctx.isFounder ? `<a class="hm-council" href="../council/"><b>Founders' Council</b><span id="hm-council-n">Applications, votes and messages waiting for you</span><em>Open</em></a>${digestNote}` : '';
+    const replyBox = pendingIn ? `<section class="hm-wait"><h2>Waiting for your reply</h2><p><b>${pendingIn} ${pendingIn === 1 ? 'resident has' : 'residents have'} asked you to be their mentor.</b></p><a class="btn btn-glass small" href="#mentorship">Reply</a></section>` : '';
+    // On a phone: the greeting, the day's list, shortcuts, and what is happening. The record and the week are under "You".
+    if (P) root().innerHTML = `<div class="hm p-home">
+      <section class="hm-now p-hero" aria-labelledby="hm-hi"><div class="p-hi"><h1 id="hm-hi">${first ? `${hello},<br>Dr. ${esc(first)}` : hello}</h1><p>${dayText}</p><p>${exam}</p></div><p class="p-dose" id="p-dose" aria-live="polite"></p></section>
+      <div class="p-lift"><section id="td" aria-labelledby="td-h"></section>
+        <nav class="p-pins" id="p-pins" aria-label="Your shortcuts">${P.pins(uid)}</nav>
+        ${council}${replyBox}${startPanel}
+        <section id="hm-tg" class="p-now" data-h="Happening now" hidden></section>
+        <section class="hm-case" id="hm-case" hidden></section>
+        <section aria-labelledby="hm-com"><div class="hub-h"><h2 id="hm-com">From Community</h2><a href="#community">Open</a></div>
+          <div class="hub-com">${posts.length ? `<div class="hub-posts">${posts.slice(0, 3).map(postRow).join('')}</div>` : '<p>Ask a question, share a case or an article, and hear from residents and consultants across India.</p>'}</div></section>
+        <section aria-labelledby="hm-up"><div class="hub-h"><h2 id="hm-up">Coming up</h2><a href="#learning/calendar">Calendar</a></div><div id="hm-due">${dates([]) || '<p class="muted">Checking your dates…</p>'}</div></section>
+        ${digestPanel ? digestPanel.replace('panel glass ', '') : ''}
+      </div></div>`;
+    else root().innerHTML = `<div class="hm">
+      <section class="hm-now" aria-labelledby="hm-hi">
+        <header class="hm-top"><div><h1 id="hm-hi">${first ? `${hello}, Dr. ${esc(first)}` : hello}</h1><p>${dayText}. ${exam}</p></div>
           <div class="hm-inboxes">${inboxBtn('messages', 'Messages', 'M4 6h16v12H4zM4 7l8 6 8-6')}${inboxBtn('notifications', 'Notifications', 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4')}</div></header>
         <div class="hm-next">${read}</div>
         <div class="hm-week"><p id="hm-wk"></p><svg role="img"></svg></div>
         ${S ? `<p class="hm-foot"><span>${S.read} of ${S.total} notes read${S.streak > 1 ? `. ${S.streak} days in a row` : ''}</span><i role="progressbar" aria-valuemin="0" aria-valuemax="${S.total}" aria-valuenow="${S.read}" aria-label="Notes read"><b style="width:${Math.max(1, Math.round(S.read / S.total * 100))}%"></b></i></p>` : ''}</section>
-      ${ctx.isFounder ? `<a class="hm-council" href="../council/"><b>Founders' Council</b><span id="hm-council-n">Applications, votes and messages waiting for you</span><em>Open</em></a>${digestNote}` : ''}
-      ${startPanel}
+      ${council}
       <div class="hm-cols"><div>
+        <section id="td" aria-labelledby="td-h"></section>
+        ${startPanel}
         <section class="hm-case" id="hm-case" hidden></section>
         <section aria-labelledby="hm-com"><div class="hub-h"><h2 id="hm-com">New in Community</h2><a href="#community">Open Community</a></div>
           <div class="hub-com">${posts.length ? `<div class="hub-posts">${posts.map(postRow).join('')}</div>` : '<p>Ask a question, share a case or an article, and hear from residents and consultants across India.</p>'}</div></section>
@@ -263,7 +281,7 @@
           ${fresh.length ? `<ul class="hm-list">${fresh.map(o => `<li><div>${safeUrl(o.url) ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a>` : `<b>${esc(o.title)}</b>`}<small>${[o.organisation, o.location].filter(Boolean).map(esc).join(', ')}${o.deadline ? `. Apply by ${ctx.fmt(o.deadline)}` : ''}</small></div>${tag(o.kind)}</li>`).join('')}</ul>` : '<p class="muted">No open positions right now. <a href="#settings">Get an email when one is posted</a>.</p>'}</section>
         ${digestPanel ? digestPanel.replace('panel glass ', '') : ''}
       </div><div>
-        ${pendingIn ? `<section class="hm-wait"><h2>Waiting for your reply</h2><p><b>${pendingIn} ${pendingIn === 1 ? 'resident has' : 'residents have'} asked you to be their mentor.</b></p><a class="btn btn-glass small" href="#mentorship">Reply</a></section>` : ''}
+        ${replyBox}
         <section aria-labelledby="hm-up"><div class="hub-h"><h2 id="hm-up">Your dates</h2><a href="#learning/calendar">Open the calendar</a></div><div id="hm-due">${dates([]) || '<p class="muted">Checking your dates…</p>'}</div></section>
         <section id="hm-tg" data-h="With colleagues" hidden></section>
         ${people.length ? `<section class="hm-ppl" aria-labelledby="hm-new"><div class="hub-h"><h2 id="hm-new">New members</h2><a href="#community/directory">Open the directory</a></div>
@@ -278,12 +296,24 @@
         <nav class="hm-more" aria-label="Shortcuts"><a href="#learning">Check in to a session</a><a href="#learning/log">Log CME</a><a href="#welfare/checkin">Monthly check-in</a><a href="#careers">Ask for career help</a><a href="#home/year">Your year with ROAR</a><a href="#settings">Settings</a><button type="button" id="hub-tour">Take the tour again</button></nav></section>
       </div>`;
 
+    // The picture behind the greeting, and the day's list. The track on the ridge climbs as the list is done.
+    const hero = root().querySelector('.hm-now'), sky = window.ROAR_SKY.mount(hero, { base: () => [...hero.querySelectorAll('.hm-week svg, .hm-foot')].reduce((n, x) => n + x.getBoundingClientRect().height, 0), near: () => !!P || hero.matches('.idle, .first') });
+    const act = acts.find(a => a.day === today) || {}, nDone = Math.max(did.notes, act.notes || 0), qDone = Math.max(did.answers, act.answers || 0), goal = (S && S.goal) || 10;
+    const sug = [S && S.next.length ? { key: 'read', title: S.next[0].title, sub: `${S.next[0].subject}. ${nDone} of ${N(nNotes, 'note')} read today`, href: '#academy/n/' + S.next[0].key, go: 'Read', done: nDone >= nNotes } : { key: 'read', title: 'Open the study library', sub: 'Your next note then shows here every day', href: '#academy', go: 'Open', done: nDone > 0 },
+      { key: 'quiz', title: S && S.due ? `Review ${N(S.due, 'question')}` : `Answer ${goal} practice questions`, sub: `${qDone} of ${goal} answered today`, href: `#academy/quiz${S && S.due ? '/due' : ''}`, go: 'Start', done: qDone >= goal }];
+    if (pendingIn) sug.unshift({ key: 'reply', title: `Answer ${N(pendingIn, 'mentorship request')}`, sub: 'A resident is waiting to hear from you', href: '#mentorship', go: 'Reply', done: false });
+    const todo = window.ROAR_TODAY.mount($('#td'), ctx, { sug, off: member && member.plan === 'mentor' ? ['read', 'quiz'] : [], sky: () => sky,
+      onCount(n, all) { sky.set(all ? n / all : 0); const box = $('#p-dose'); if (box) box.innerHTML = all ? `<b>${n} of ${all}</b> ${n === all ? 'done. That is today finished.' : 'done today'}` : ''; } });
+    const caseTask = c => todo.suggest({ key: 'case', title: 'Vote on the case of the week', sub: c.title, href: '#learning/case/' + c.id, go: 'Vote', done: c.my_choice != null });
+    if (P) P.home(root(), { todo, uid });
+
     // The week as a curve. Its height counts a note as ten questions; the words beside it give the real numbers.
     const days = week.map(d => { const a = acts.find(x => x.day === d) || {}; return { d, notes: Math.max(a.notes || 0, d === today ? did.notes : 0), answers: Math.max(a.answers || 0, d === today ? did.answers : 0) }; });
     const sum = days.reduce((a, d) => ({ notes: a.notes + d.notes, answers: a.answers + d.answers }), { notes: 0, answers: 0 });
     const amount = d => [d.notes ? N(d.notes, 'note') : '', d.answers ? N(d.answers, 'question') : ''].filter(Boolean).join(' and ');
     const dayName = (d, weekday) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday, timeZone: 'UTC' });
     const wk = $('#hm-wk'), plot = root().querySelector('.hm-week svg');
+    if (plot) {
     if (!amount(sum)) root().querySelector('.hm-now').classList.add(S ? 'idle' : 'first');   // nothing studied this week: no flat line, a shorter panel
     const rest = () => { wk.innerHTML = amount(days[6]) ? `<b>${amount(days[6])}</b> today` : amount(sum) ? `<b>${amount(sum)}</b> in the last seven days` : 'Your week of study shows here as you read and answer questions'; };
     plot.setAttribute('aria-label', 'Study in the last seven days: ' + days.map(d => `${dayName(d.d, 'long')} ${amount(d) || 'none'}`).join(', '));
@@ -298,6 +328,8 @@
     new ResizeObserver((e, o) => plot.isConnected ? curve() : o.disconnect()).observe(plot);
     ['pointerover', 'pointerdown'].forEach(t => plot.addEventListener(t, e => { const g = e.target.closest('g'); if (!g) return; const i = +g.dataset.i, a = amount(days[i]); if (i === 6) return rest(); wk.innerHTML = a ? `<b>${a}</b> on ${dayName(days[i].d, 'long')}` : `No study on ${dayName(days[i].d, 'long')}`; }));
     plot.addEventListener('pointerleave', rest);
+    sky.draw();
+    }
 
     root().querySelectorAll('[data-face]').forEach(b => b.addEventListener('click', () => { const p = people[+b.dataset.face]; F.personCard({ name: p.display_name, role: p.stage, place: p.institution, photo: p.photo, profile: '#community/u/' + encodeURIComponent(p.username), message: () => window.ROAR_COMMUNITY.message(ctx, p.username) }, b); }));
     const faces = people.filter(p => p.avatar_path);
@@ -312,7 +344,7 @@
       const conf = ((m && m.due) || []).filter(d => d.follow || Date.parse(d.date) - Date.now() < 45 * 864e5).slice(0, 3);
       const all = [...apps.map(a => ({ date: a.date, html: when(a.date, a.title, `${a.done} of ${a.of} steps done${a.next ? `. Next: ${esc(a.next)}` : ''}`, a.href, `<span class="hm-bar"><i style="width:${a.of ? Math.round(a.done / a.of * 100) : 0}%"></i></span>`) })), ...conf.map(d => ({ date: d.date, html: when(d.date, d.title, d.what, d.href) }))].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
       box.innerHTML = dates(all) + (all.length ? '' : '<p class="muted">No deadlines yet. <a href="#careers/conferences">Follow a conference</a> or <a href="#careers/fellowships">track a fellowship</a> and its dates appear here.</p>');
-      if (m && m.open) drawCase(m.open, m.vote);
+      if (m && m.open) { drawCase(m.open, m.vote); caseTask(m.open); }
       else { const p = root().querySelector('.hm-ppl'); if (p) root().querySelector('.hm-cols > div').append(p); }   // no case this week: the new members fill the wider column
     });
     function drawCase(c, vote) {
@@ -325,14 +357,14 @@
         <p class="hm-case-f"><span>${voted ? `${total} ${total === 1 ? 'vote' : 'votes'}. You can change yours until ${ctx.fmt(c.closes_at)}.` : `Vote to see how others answered. The expert view opens on ${ctx.fmt(c.closes_at)}.`}</span><a href="#learning/case/${esc(c.id)}">Read the case</a></p>`;
       box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', async () => {
         box.querySelectorAll('[data-i]').forEach(x => { x.disabled = true; });
-        try { drawCase(await vote(c.id, +b.dataset.i), vote); } catch (err) { ctx.fail(err); drawCase(c, vote); }
+        try { const now = await vote(c.id, +b.dataset.i); drawCase(now, vote); caseTask(now); } catch (err) { ctx.fail(err); drawCase(c, vote); }
       }));
     }
     const pics = [...root().querySelectorAll('.hub-com img[data-photo]')];
     if (pics.length) (D.photos ? D.photos([...new Set(pics.map(i => i.dataset.photo))]) : Promise.resolve({})).catch(() => ({})).then(m => pics.forEach(i => { if (m[i.dataset.photo]) i.src = m[i.dataset.photo]; else i.replaceWith(i.dataset.ini); }));
     const hb = $('#start-hide');
     if (hb) hb.addEventListener('click', () => { localStorage.setItem(hideKey, '1'); const p = hb.closest('.hub-start'); if (p) p.remove(); });
-    $('#hub-tour').addEventListener('click', () => { if (window.ROAR_MORE) window.ROAR_MORE.tour(ctx, true); });
+    if ($('#hub-tour')) $('#hub-tour').addEventListener('click', () => { if (window.ROAR_MORE) window.ROAR_MORE.tour(ctx, true); });
   }
 
   // ---------------------------------------------------------------- Learning: check-in, certificates, CME log, library
