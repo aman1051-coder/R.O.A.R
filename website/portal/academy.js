@@ -427,6 +427,8 @@
     if (!ctx.trail.back && !keepSearch) searchQ = '';   // a fresh visit starts with an empty box; going back keeps the results
     keepSearch = false;
     const P = phone(); if (P) { learn(P, { notes, lastNote, due, goal, todayN, streak, saved, revise, exam }); return wireSearch(); }
+    const A = window.ROAR_PHONE, next = lastNote || notes.find(n => (full || n.p) && !Progress.s[n.key]) || notes.find(n => full || n.p), dated = exam !== null && exam >= 0;
+    const line = (href, label, value, sub, w) => `<${href ? `a href="${href}"` : 'div'} class="lb-l"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><b>${value}</b>${w == null ? '' : `<i style="--w:${Math.min(100, w)}%"></i>`}</${href ? 'a' : 'div'}>`, days = n => `${n} ${n === 1 ? 'day' : 'days'}`;
     page('', `<h1>Study library</h1>`, `
       <form class="ac-search" role="search" id="ac-sform">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
@@ -434,50 +436,47 @@
       </form>
       <div id="ac-results" aria-live="polite" hidden></div>
       <div id="ac-index">
-      ${lastNote ? `<a class="ac-continue glass" href="#academy/n/${esc(lastNote.key)}"><span><small>Continue reading</small><b>${esc(lastNote.title)}</b><small>${esc(lastNote.subjectTitle)} · ${esc(lastNote.chapterTitle)}</small></span><span class="ac-go" aria-hidden="true">${CHEV}</span></a>` : ''}
-      <div class="ac-subjects">${idx.subjects.map(s => {
-        const ns = s.chapters.flatMap(c => c.notes), d = ns.filter(n => Progress.s[n.key]).length, planned = s.chapters.reduce((k, c) => k + c.planned.length, 0);
-        return `<a class="ac-subject glass" href="#academy/s/${esc(s.key)}">
-          <span class="ac-subject-t">${esc(s.title)}</span><span class="ac-subject-b">${esc(s.blurb)}</span>
-          <span class="ac-subject-m">${ns.length} notes · ${s.chapters.filter(c => c.notes.length).length} chapters${planned ? ` · ${planned} planned` : ''}</span>
-          <span class="ac-bar" aria-label="${pct(d, ns.length)}% read"><i style="width:${pct(d, ns.length)}%"></i></span></a>`;
-      }).join('')}</div>
-      <h2 class="ac-h">Your study</h2>
-      <div class="ac-today panel glass">
-        <div><span class="ac-k">Notes read</span><b>${done} / ${notes.length}</b><span class="ac-bar" aria-label="${pct(done, notes.length)}% read"><i style="width:${pct(done, notes.length)}%"></i></span><span class="ac-s">${revise.length ? `${revise.length} marked to revise` : 'Mark a note when you finish it'}</span></div>
-        <div><span class="ac-k">Questions today</span><b>${todayN} / ${goal}</b><span class="ac-bar" aria-label="${pct(todayN, goal)}% of today's goal"><i style="width:${Math.min(100, pct(todayN, goal))}%"></i></span><a class="ac-s" href="#academy/quiz">${right + wrong ? `${pct(right, right + wrong)}% right so far · Practise` : 'Start practising'}</a></div>
-        <div><span class="ac-k">Due for review</span><b>${due}</b>${due ? '<a class="btn btn-primary small" href="#academy/quiz/due">Review now</a>' : '<span class="ac-s">Questions come back on a schedule as you answer them</span>'}</div>
-        <div><span class="ac-k">${exam !== null && exam >= 0 ? esc(Extra.prefs.exam_name || 'Exam') : 'Streak'}</span><b>${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'}` : `${streak} ${streak === 1 ? 'day' : 'days'}`}</b><a class="ac-s" href="#academy/plan">${exam !== null && exam >= 0 ? `${streak}-day streak · See your plan` : 'Set your exam date'}</a></div>
+      <div class="lb-top">
+        <a class="p-cont" href="#academy/n/${esc(next.key)}" style="background:${A.tint(next.subject)}">${A.cover(next.subject)}<span><small>${lastNote ? 'Carry on reading' : 'Start here'}</small><b>${esc(next.title)}</b><em>${esc(next.subjectTitle)}</em></span></a>
+        <div class="lb-study">
+          ${line('', 'Notes read', `${done} of ${notes.length}`, revise.length ? `${revise.length} marked to revise` : '', pct(done, notes.length))}
+          ${line('#academy/quiz', 'Questions today', `${todayN} of ${goal}`, right + wrong ? `${pct(right, right + wrong)}% right so far` : '', pct(todayN, goal))}
+          ${due ? line('#academy/quiz/due', 'Due for review', due, 'Ones you answered before') : ''}
+          ${streak ? line('', 'Studying', `${days(streak)} in a row`) : ''}
+          ${line('#academy/plan', dated ? esc(Extra.prefs.exam_name || 'Exam') : 'Your exam', dated ? days(exam) : 'Set a date')}
+        </div>
       </div>
-      ${saved.length || revise.length ? `<div class="ac-lists">
-        ${revise.length ? `<div class="panel glass"><h2>Marked to revise</h2>${revise.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
-        ${saved.length ? `<div class="panel glass"><h2>Saved notes</h2>${saved.slice(0, 12).map(n => `<a class="ac-row" href="#academy/n/${esc(n.key)}"><b>${esc(n.title)}</b><span>${Extra.saved[n.key].memo ? esc(Extra.saved[n.key].memo.slice(0, 120)) : esc(n.subjectTitle)}</span></a>`).join('')}</div>` : ''}
-      </div>` : ''}
+      ${A.sec('Notes')}
+      ${shelf(A)}
+      ${revise.length || saved.length ? `<div class="lb-two">${noteList(A, 'Marked to revise', revise)}${noteList(A, 'Saved notes', saved)}</div>` : ''}
       ${heatmap()}
       <p class="ac-disclaimer">${DISCLAIMER} Library updated ${esc(idx.generated)}.</p>
       </div>`);
     return wireSearch();
   }
 
-  // Learn on a phone: the notes as a shelf of covers, then questions, tools and sessions
+  // The notes as a shelf of covers, and a short list of notes: the same on a phone and on a computer
+  const shelf = P => `<div class="p-covers">${idx.subjects.map(s => { const ns = s.chapters.flatMap(c => c.notes), d = ns.filter(n => Progress.s[n.key]).length;
+    return `<a class="p-cv" href="#academy/s/${esc(s.key)}">${P.cover(s.key)}<b>${esc(s.title)}</b><small>${ns.length} notes${d ? `, ${d} read` : ''}</small><i style="--w:${pct(d, ns.length)}%"></i></a>`; }).join('')}</div>`;
+  const noteList = (P, t, l) => l.length ? `<section>${P.sec(t)}<div class="p-rows">${l.slice(0, 8).map(n => `<a class="p-rw" href="#academy/n/${esc(n.key)}"><i class="p-dot" style="background:${P.tint(n.subject)}"></i><span><b>${esc(n.title)}</b><small>${Extra.saved[n.key] && Extra.saved[n.key].memo ? esc(Extra.saved[n.key].memo.slice(0, 120)) : esc(n.subjectTitle)}</small></span></a>`).join('')}</div></section>` : '';
+
+  // Learn on a phone: the covers, then questions, tools and sessions
   function learn(P, { notes, lastNote, due, goal, todayN, streak, saved, revise, exam }) {
     const cards = Object.values(Cards.r || {}).filter(c => c.due <= today()).length;
-    const list = (t, l) => l.length ? `${P.sec(t)}<div class="p-rows">${l.slice(0, 8).map(n => `<a class="p-rw" href="#academy/n/${esc(n.key)}"><i class="p-dot" style="background:${P.tint(n.subject)}"></i><span><b>${esc(n.title)}</b><small>${esc(n.subjectTitle)}</small></span></a>`).join('')}</div>` : '';
     root().innerHTML = `<div class="ac"><h1 class="sr-only">Learn</h1>
       <form role="search" id="ac-sform"><label class="p-find">${P.ic('search', 20)}<input type="search" id="ac-q" placeholder="Search notes and questions" aria-label="Search the notes and questions" value="${esc(searchQ)}" autocomplete="off" enterkeyhint="search"></label></form>
       <div id="ac-results" aria-live="polite" hidden></div>
       <div id="ac-index">
       ${lastNote ? `<a class="p-cont" href="#academy/n/${esc(lastNote.key)}" style="background:${P.tint(lastNote.subject)}">${P.cover(lastNote.subject)}<span><small>Carry on reading</small><b>${esc(lastNote.title)}</b><em>${esc(lastNote.subjectTitle)}</em></span></a>` : ''}
       ${P.sec('Notes', `<a href="#academy/plan">${exam !== null && exam >= 0 ? `${exam} ${exam === 1 ? 'day' : 'days'} to your exam` : 'Exam plan'}</a>`)}
-      <div class="p-covers">${idx.subjects.map(s => { const ns = s.chapters.flatMap(c => c.notes), d = ns.filter(n => Progress.s[n.key]).length;
-        return `<a class="p-cv" href="#academy/s/${esc(s.key)}">${P.cover(s.key)}<b>${esc(s.title)}</b><small>${ns.length} notes${d ? `, ${d} read` : ''}</small><i style="--w:${pct(d, ns.length)}%"></i></a>`; }).join('')}</div>
+      ${shelf(P)}
       ${P.sec('Questions', `<span>${todayN} of ${goal} today${streak > 1 ? `, ${streak} days in a row` : ''}</span>`)}
       <div class="p-rows">${due ? P.row('', 'The ones you answered before, back on schedule', { href: '#academy/quiz/due', icon: 'clock', label: `${due} due for review` }) : ''}${P.row('academy/quiz', 'From the notes, in the subjects you choose', { label: 'Practice questions' })}${P.row('academy/cards', cards ? `${cards} due today` : 'A card for each note')}${P.row('academy/mock', 'Timed, like the exam')}${P.row('learning/images', 'Scans, plans and slides')}</div>
       ${P.sec('Tools')}
       <div class="p-tls">${P.tile('academy/eqd2', 'Dose, fractions and missed days')}${P.tile('academy/constraints', 'Organs at risk, each with its source')}${P.tile('academy/guidelines', 'Treatment, site by site')}${P.tile('learning/tools', 'Move, draw and compare')}</div>
       ${P.sec('Sessions and CME')}
       <div class="p-rows">${P.row('learning/events', 'Join live and earn CME hours')}${P.row('learning/journal-club', "This month's paper")}${P.row('learning/cases', 'Vote, then read the discussion')}${P.row('learning/recordings', 'Watch a session again')}${P.row('learning', 'Your attendance and certificates')}${P.row('learning/calendar', 'Everything by date')}</div>
-      ${list('Marked to revise', revise)}${list('Saved notes', saved)}
+      ${noteList(P, 'Marked to revise', revise)}${noteList(P, 'Saved notes', saved)}
       <p class="ac-disclaimer">${DISCLAIMER} Library updated ${esc(idx.generated)}.</p></div></div>`;
   }
 
@@ -487,26 +486,29 @@
     if (!s) return home();
     const last = lastRead.get();
     from.label = s.title;
-    const P = phone(); if (P) {
-      const ch = s.chapters.filter(c => c.notes.length || c.planned.length), here = ch.findIndex(c => last && c.notes.some(n => n.key === last.key)), open = here >= 0 ? here : Math.max(0, ch.findIndex(c => c.notes.some(n => !Progress.s[n.key])));   // the chapter being read is open
-      const total = ch.reduce((k, c) => k + c.notes.length, 0), d = ch.reduce((k, c) => k + c.notes.filter(n => Progress.s[n.key]).length, 0);
-      root().innerHTML = `<div class="ac"><div class="p-hero p-sbj" style="background:${P.tint(key)}">${P.cover(key)}<div><h1>${esc(s.title)}</h1><p>${total} notes in ${ch.length} chapters${d ? `, ${d} read` : ''}</p></div></div>
-        <div class="p-lift p-chs">${ch.map((c, i) => { const r = c.notes.filter(n => Progress.s[n.key]).length;
-          return `<details${i === open ? ' open' : ''}><summary><span><b>${esc(c.title)}</b><small>${r ? `${r} of ${c.notes.length} read` : `${c.notes.length} ${c.notes.length === 1 ? 'note' : 'notes'}`}</small></span>${P.ic('down', 18)}</summary>
-            ${c.notes.map(n => !full && !n.p ? `<a class="p-nt locked" href="#academy/members"><span class="ac-lock" aria-hidden="true">${LOCK}</span><span>${esc(n.title)}</span></a>` : `<a class="p-nt ${esc(Progress.s[n.key] || '')}" href="#academy/n/${esc(n.key)}"><i>${P.ic('check', 14)}</i><span>${esc(n.title)}${last && last.key === n.key ? '<small>Last read</small>' : Progress.s[n.key] === 'revise' ? '<small>To revise</small>' : ''}</span></a>`).join('')}
-            ${c.planned.map(p => `<div class="p-nt planned"><i></i><span>${esc(p.title)}<small>Being written</small></span></div>`).join('')}</details>`; }).join('')}</div></div>`;
+    const P = phone(), A = window.ROAR_PHONE, ch = s.chapters.filter(c => c.notes.length || c.planned.length), notes = ch.flatMap(c => c.notes), total = notes.length, d = notes.filter(n => Progress.s[n.key]).length;
+    const here = ch.findIndex(c => last && c.notes.some(n => n.key === last.key)), open = here >= 0 ? here : Math.max(0, ch.findIndex(c => c.notes.some(n => !Progress.s[n.key])));   // the chapter being read is open
+    const say = `${total} notes in ${ch.length} chapters${d ? `, ${d} read` : ''}`;
+    const list = ch.map((c, i) => { const r = c.notes.filter(n => Progress.s[n.key]).length, k = r ? `${r} of ${c.notes.length} read` : `${c.notes.length} ${c.notes.length === 1 ? 'note' : 'notes'}`;
+      const sum = n => P ? '' : `<small class="lb-sum">${esc(n.summary)}</small>`, tag = n => last && last.key === n.key ? 'Last read' : Progress.s[n.key] === 'revise' ? 'To revise' : '';
+      return `<details${i === open ? ' open' : ''}><summary><span><b>${esc(c.title)}</b><small>${P ? k : esc(c.blurb || '')}</small></span>${P ? '' : `<em>${k}</em>`}${A.ic('down', 18)}</summary>
+        ${c.notes.map(n => !full && !n.p ? `<a class="p-nt locked" href="#academy/members"><span class="ac-lock" aria-hidden="true">${LOCK}</span><span>${esc(n.title)}${sum(n)}</span>${P ? '' : '<em>Members</em>'}</a>`
+          : `<a class="p-nt ${esc(Progress.s[n.key] || '')}" href="#academy/n/${esc(n.key)}"><i>${A.ic('check', 14)}</i><span>${esc(n.title)}${P ? (tag(n) ? `<small>${tag(n)}</small>` : '') : sum(n)}</span>${P ? '' : `<em>${tag(n) || (n.nq ? `${n.nq} ${n.nq === 1 ? 'question' : 'questions'}` : '')}</em>`}</a>`).join('')}
+        ${c.planned.map(x => `<div class="p-nt planned"><i></i><span>${esc(x.title)}<small>Being written</small></span></div>`).join('')}</details>`; }).join('');
+    if (P) {
+      root().innerHTML = `<div class="ac"><div class="p-hero p-sbj" style="background:${P.tint(key)}">${P.cover(key)}<div><h1>${esc(s.title)}</h1><p>${say}</p></div></div><div class="p-lift p-chs">${list}</div></div>`;
       return;
     }
-    page('', `<a class="ac-back" href="#academy">${BACK}Study library</a><h1>${esc(s.title)}</h1>`, `
-      <p class="lead ac-lead">${esc(s.blurb)}</p>
-      ${s.chapters.filter(c => c.notes.length || c.planned.length).map((c, i) => `<section class="panel glass ac-chapter">
-        <div class="ac-ch-head"><span class="ac-ch-n">${String(i + 1).padStart(2, '0')}</span><div><h2>${esc(c.title)}</h2>${c.blurb ? `<p>${esc(c.blurb)}</p>` : ''}</div></div>
-        ${c.notes.map(n => !full && !n.p ? `<a class="ac-note locked" href="#academy/members"><span class="ac-lock" aria-hidden="true">${LOCK}</span><span><b>${esc(n.title)}</b><span class="ac-sum">${esc(n.summary)}</span></span><span class="ac-meta"><small>Members</small></span></a>` : `<a class="ac-note" href="#academy/n/${esc(n.key)}">
-            <span class="ac-dot ${esc(Progress.s[n.key] || '')}" aria-hidden="true"></span>
-            <span><b>${esc(n.title)}${last && last.key === n.key ? ' <span class="ac-lastread">Last read</span>' : ''}</b><span class="ac-sum">${esc(n.summary)}</span></span>
-            <span class="ac-meta">${Progress.s[n.key] ? `<span class="pill ${esc(Progress.s[n.key])}">${statusLabel[Progress.s[n.key]]}</span>` : ''}${n.nq ? `<small>${n.nq} Q</small>` : ''}</span></a>`).join('')}
-        ${c.planned.map(p => `<div class="ac-note planned"><span class="ac-dot" aria-hidden="true"></span><span><b>${esc(p.title)}</b><span class="ac-sum">Planned: being written</span></span></div>`).join('')}
-      </section>`).join('')}`);
+    const can = n => full || n.p, mine = last && notes.find(n => n.key === last.key && can(n)), go = mine || notes.find(n => can(n) && !Progress.s[n.key]) || notes.find(can);
+    page('', `<a class="ac-back" href="#academy">${BACK}Study library</a>`, `
+      <div class="lb-sub">
+        <aside class="lb-bk" style="background:${A.tint(key)}">${A.cover(key)}<div><h1>${esc(s.title)}</h1><p>${esc(s.blurb)}</p><small>${say}</small>${d ? `<i style="--w:${pct(d, total)}%"></i>` : ''}
+          ${go ? `<a class="lb-go" href="#academy/n/${esc(go.key)}"><b>${mine ? 'Carry on reading' : d ? 'Next note' : 'Start reading'}</b><small>${esc(go.title)}</small></a>` : ''}</div></aside>
+        <div><div class="lb-h"><h2>Chapters</h2><button type="button" class="linklike" id="lb-all">Open all</button></div><div class="p-chs">${list}</div></div>
+      </div>`);
+    const all = $('#lb-all'), ds = [...root().querySelectorAll('.p-chs details')], word = () => { all.textContent = ds.every(x => x.open) ? 'Close all' : 'Open all'; };
+    all.addEventListener('click', () => { const o = !ds.every(x => x.open); ds.forEach(x => { x.open = o; }); word(); });
+    ds.forEach(x => x.addEventListener('toggle', word)); word();
   }
 
   // ---------------------------------------------------------------- note
@@ -598,7 +600,7 @@
     const status = `<div class="ac-status" role="group" aria-label="Mark this note">${['read', 'revise', 'known'].map(s => `<button type="button" data-st="${s}" class="${st === s ? 'on' : ''}" aria-pressed="${st === s}">${statusLabel[s]}</button>`).join('')}</div>`;
     const chapters = idx.subjects.find(s => s.key === meta.subject).chapters.filter(c => c.notes.length);
     const tocHtml = toc.length ? `<div class="rd-toc"><h2>On this page</h2>${toc.map(t => `<a href="#" data-jump="ac-${esc(t.id)}">${inline(t.text).replace(/<\/?a[^>]*>/g, '')}</a>`).join('')}${n.questions.length ? '<a href="#" data-jump="ac-self-test">Self-test</a>' : ''}</div>` : '';
-    const treeHtml = `<div class="rd-tree"><h2><a href="#academy/s/${esc(meta.subject)}">${esc(meta.subjectTitle)}</a></h2>${chapters.map(c => `<details${c.key === meta.chapter ? ' open' : ''}><summary>${esc(c.title)}</summary>${c.notes.map(x => `<a href="#academy/n/${esc(x.key)}"${x.key === key ? ' class="on" aria-current="page"' : ''}><i class="ac-dot ${esc(Progress.s[x.key] || '')}" aria-hidden="true"></i>${esc(x.title)}</a>`).join('')}</details>`).join('')}</div>`;
+    const treeHtml = `<div class="rd-tree"><h2><a href="#academy/s/${esc(meta.subject)}">${esc(meta.subjectTitle)}</a></h2>${chapters.map(c => `<details${c.key === meta.chapter ? ' open' : ''}><summary>${esc(c.title)}</summary>${c.notes.map(x => `<a href="#academy/n/${esc(x.key)}"${x.key === key ? ' class="on" aria-current="page"' : ''}><i class="ac-dot ${esc(Progress.s[x.key] || '')}" aria-hidden="true">${window.ROAR_PHONE.ic('check', 11)}</i>${esc(x.title)}</a>`).join('')}</details>`).join('')}</div>`;
     const step = (x, dir) => x ? `<a class="rd-ic" href="#academy/n/${esc(x.key)}" aria-label="${dir} note: ${esc(x.title)}" title="${dir}: ${esc(x.title)}">${dir === 'Next' ? CHEV : BACK}</a>` : `<span class="rd-ic off" aria-hidden="true">${dir === 'Next' ? CHEV : BACK}</span>`;
     reader(`
       <div class="rd-bar">
@@ -613,7 +615,7 @@
         <i class="rd-prog" aria-hidden="true"></i>
       </div>
       <div class="rd-grid">
-        <nav class="rd-left" aria-label="Notes in ${esc(meta.subjectTitle)}">${treeHtml}</nav>
+        <nav class="rd-left" aria-label="Notes in ${esc(meta.subjectTitle)}"><a class="rd-sub" href="#academy/s/${esc(meta.subject)}" style="background:${window.ROAR_PHONE.tint(meta.subject)}">${window.ROAR_PHONE.cover(meta.subject)}<b>${esc(meta.subjectTitle)}</b><small>${siblings.length} notes</small></a>${treeHtml}</nav>
         <article class="rd-art">
           <p class="rd-kick">${esc(meta.chapterTitle)}</p>
           <h1>${esc(n.title)}</h1>
@@ -646,7 +648,7 @@
     wireReader(key, n.title);
     root().querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', async () => {
       const s = b.dataset.st === Progress.s[key] ? null : b.dataset.st;
-      try { await Progress.mark(key, s); root().querySelectorAll('[data-st]').forEach(x => { const on = x.dataset.st === s; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); ctx.toast(s ? `Marked ${statusLabel[s].toLowerCase()}` : 'Mark removed'); }
+      try { await Progress.mark(key, s); root().querySelectorAll('[data-st]').forEach(x => { const on = x.dataset.st === s; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); root().querySelectorAll('.rd-tree a.on .ac-dot').forEach(x => { x.className = 'ac-dot ' + (s || ''); }); ctx.toast(s ? `Marked ${statusLabel[s].toLowerCase()}` : 'Mark removed'); }
       catch (e) { ctx.fail(e); }
     }));
     root().querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById(a.dataset.jump); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }));

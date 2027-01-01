@@ -257,13 +257,13 @@ h1, h2, h3 { text-wrap: balance; }
 /* The menu takes 252px, so a note drops its side columns sooner than it does without the menu */
 @media (min-width: 1241px) and (max-width: 1499px) {
   .has-rail .rd-grid { grid-template-columns: 232px minmax(0, 1fr); }
-  .has-rail .rd-right { grid-column: 2; position: static; max-height: none; overflow: visible; }
+  .has-rail .rd-right { grid-column: 2; position: static; max-height: none; overflow: visible; width: min(100%, 43rem); margin-inline: auto; }
   .has-rail .rd-right .rd-toc { display: none; }
 }
 @media (min-width: 1100px) and (max-width: 1240px) {
   .has-rail .rd-grid { display: block; }
   .has-rail .rd-left { display: none; }
-  .has-rail .rd-right { margin-top: 24px; }
+  .has-rail .rd-right { width: min(100%, 43rem); margin: 24px auto 0; }
 }
 
 /* ---------- Header on phones: everything within reach of 375 px ---------- */

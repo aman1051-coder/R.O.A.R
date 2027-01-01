@@ -18,7 +18,7 @@
 .sec-tabs .rb-thumb { top: auto; bottom: 0; height: 3px; border-radius: 2px; }
 :root:not([data-theme="light"]) .sec-tabs .rb-thumb { background: var(--accent); }
 .sec-nav .rb-thumb { top: 2px; bottom: 6px; }
-@media (max-width: 1099px) { .sec-nav[data-rb] { position: relative; } .sec-nav[data-rb] a.on { background: none; border-color: transparent; } }
+@media (max-width: 1099px) { .sec-nav[data-rb] { position: relative; top: 0; } .sec-nav[data-rb] a.on { background: none; border-color: transparent; } }
 @media (max-width: 720px) {   /* the phone bar in Community: the same six buttons */
   .cx-tabbar .rb-thumb { top: 6px; bottom: 6px; border-radius: 10px; background: var(--pale); }
   .cx-tabbar .ic, .cx-tabbar .cm-av { transition: transform .5s var(--spring); }
