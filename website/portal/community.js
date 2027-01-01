@@ -820,7 +820,11 @@
     if (what === 'edit') return setupView(true);
     if (what === 'p' && arg) return postView(arg);
     if (what === 'u' && arg) { if (state.profileTab === 'saved') state.profileTab = 'grid'; return profileView(decodeURIComponent(arg)); }
-    if (what === 'saved') { state.profileTab = 'saved'; return profileView(me.username); }
+    if (what === 'saved') {
+      state.profileTab = 'saved';
+      shell('saved', `${head('Saved posts', 'Only you can see these', '#community')}<div id="cx-pbody"></div><div id="cx-more"></div>`);
+      return profileTab(me, [], true);
+    }
     if (what === 't' && arg) return topicView(arg);
     if (what === 'tag' && arg) return tagView(decodeURIComponent(arg).toLowerCase());
     if (what === 'explore') return exploreView();
@@ -1275,7 +1279,7 @@
   let tapT = 0, tapTimer = null;
   async function onCenterClick(e) {
     const t = e.target;
-    if (t.closest('[data-act="compose"]')) return compose({ topic: shell.topic });
+    if (t.closest('[data-act="compose"]')) return compose({ topic: shell.topic, kind: t.closest('[data-act="compose"]').dataset.kind });
     const card = t.closest('.cx-post'); if (!card) return;
     const p = cache.posts.get(card.dataset.id); if (!p) return;
     const act = t.closest('[data-act]');
@@ -1648,36 +1652,42 @@
     const blocked = !self && cache.blocked.has(p.id), muted = !self && cache.muted.has(p.id);
     if (state.profileTab === 'pubs' && !pubs.length && !self) state.profileTab = 'grid';
     const tabs = [['grid', 'Posts', 'grid'], ['list', 'Threads', 'list'], ...(pubs.length || self ? [['pubs', 'Publications', 'edit']] : []), ...(self ? [['saved', 'Saved', 'bookmark']] : [])];
-    const c = shell(self ? (state.profileTab === 'saved' ? 'saved' : 'profile') : '', `${head(esc(p.display_name), plural(n, 'post'), '#community')}${self ? `<button type="button" class="cx-gear" id="cx-gear" aria-label="Settings and account" aria-haspopup="dialog">${ic('gear')}</button>` : ''}
+    const bd = cache.badges[p.id] || {}, role = [p.stage, p.institution].filter(Boolean).map(esc).join('<br>'), tags = p.listed && (p.interests || []).length ? p.interests : [];
+    const c = shell(self ? 'profile' : '', `${head(self ? 'Your profile' : 'Profile', '', '#community')}${self ? `<button type="button" class="cx-gear" id="cx-gear" aria-label="Settings and account" aria-haspopup="dialog">${ic('gear')}</button>` : ''}
       <section class="cx-prof">
-        <div class="cx-prof-top">
+        <div class="cx-cover p-hero">${window.ROAR_SKY ? window.ROAR_SKY.cover(p.username, bd.founder) : ''}</div>
+        <div class="cx-pin">
           <button type="button" class="cx-prof-av${hasStory ? ' story' : ''}" ${hasStory ? 'data-pstory' : 'disabled'} aria-label="${hasStory ? 'View story' : 'Profile picture'}">${hasStory ? '<span class="cx-sring big">' : ''}${avatar(p, 'xxl', false)}${hasStory ? '</span>' : ''}</button>
+          <div class="cx-prof-ic"><button type="button" class="cx-rb" id="cx-pshare" aria-label="Copy the link to this profile" title="Copy link">${ic('share')}</button>${self ? '' : `<button type="button" class="cx-rb" id="cx-pmore" aria-label="More options" title="More">${ic('more')}</button>`}</div>
+          <div class="cx-who">
+            <div class="cx-prof-name"><h2 data-title>${esc(p.display_name)}</h2>${badges(bd)}</div>
+            ${role ? `<p class="cx-prof-role">${role}</p>` : ''}
+            <p class="cx-prof-user">@${esc(p.username)}<span>Joined ${esc(new Date(p.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }))}</span></p>
+            ${p.bio ? `<p class="cx-prof-bio">${richText(p.bio)}</p>` : self ? '<a class="cx-prof-add" href="#community/edit">Add a few words about yourself</a>' : ''}
+            ${tags.length || (rp.badges || []).length ? `<div class="rep-badges">${[...(rp.badges || []), ...tags].map(x => `<span class="rep-badge">${esc(x)}</span>`).join('')}</div>` : ''}
+          </div>
+          <div class="cx-prof-btns">
+            ${self ? `<a class="btn btn-primary small" href="#community/edit">${ic('edit')} Edit profile</a><button type="button" class="btn btn-glass small" id="cx-addstory">${ic('plus')} Add story</button>`
+              : blocked ? `<button type="button" class="btn btn-glass small" id="cx-unblock">${ic('block')} Unblock</button>`
+              : `<button type="button" class="btn ${fol ? 'btn-glass' : 'btn-primary'} small cx-follow-big${fol ? ' on' : ''}" data-follow="${esc(p.id)}" data-counts="1">${fol ? 'Following' : 'Follow'}</button><button type="button" class="btn btn-glass small" id="cx-msg">${ic('send')} Message</button>`}
+          </div>
           <div class="cx-prof-stats">
-            <span><b>${num(n)}</b><small>posts</small></span>
+            <span><b>${num(n)}</b><small>${n === 1 ? 'post' : 'posts'}</small></span>
             <button type="button" data-flist="followers"><b id="cx-nfollowers" data-n="${fc.followers}">${num(fc.followers)}</b><small>followers</small></button>
             <button type="button" data-flist="following"><b>${num(fc.following)}</b><small>following</small></button>
             <span title="1 point for each like on their posts, 2 for each upvote on an answer or comment, 2 for each repost, 15 for each accepted answer"><b>${num(rp.points)}</b><small>points</small></span>
           </div>
+          ${blocked ? `<div class="notice warn">You blocked @${esc(p.username)}. They can't follow you, message you or comment on your posts, and you don't see their posts in your feeds.</div>` : muted ? `<div class="notice">You muted @${esc(p.username)}. Their posts and notifications are hidden from you; they aren't told.</div>` : ''}
         </div>
-        <div class="cx-prof-name"><h2>${esc(p.display_name)}</h2>${badges(cache.badges[p.id])}</div>
-        ${(rp.badges || []).length ? `<div class="rep-badges">${rp.badges.map(x => `<span class="rep-badge">${esc(x)}</span>`).join('')}</div>` : ''}
-        <div class="cx-prof-user">@${esc(p.username)}${p.stage ? ` · <span>${esc(p.stage)}</span>` : ''}</div>
-        ${p.institution ? `<div class="cx-prof-inst">${esc(p.institution)}</div>` : ''}
-        ${p.bio ? `<p class="cx-prof-bio">${richText(p.bio)}</p>` : ''}
-        <div class="cx-prof-joined muted">${ic('clock')}Joined ${esc(new Date(p.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }))}</div>
-        <div class="cx-prof-btns">
-          ${self ? `<a class="btn btn-glass small" href="#community/edit">${ic('edit')} Edit profile</a><button type="button" class="btn btn-glass small" id="cx-addstory">${ic('plus')} Add story</button>`
-            : blocked ? `<button type="button" class="btn btn-glass small" id="cx-unblock">${ic('block')} Unblock</button>`
-            : `<button type="button" class="btn ${fol ? 'btn-glass' : 'btn-primary'} small cx-follow-big${fol ? ' on' : ''}" data-follow="${esc(p.id)}" data-counts="1">${fol ? 'Following' : 'Follow'}</button><button type="button" class="btn btn-glass small" id="cx-msg">${ic('send')} Message</button>`}
-          <button type="button" class="btn btn-glass small" id="cx-pshare">${ic('share')} Share</button>
-          ${self ? '' : `<button type="button" class="cx-icon-btn" id="cx-pmore" aria-label="More options">${ic('more')}</button>`}
-        </div>
-        ${blocked ? `<div class="notice warn" style="margin-top:14px">You blocked @${esc(p.username)}. They can't follow you, message you or comment on your posts, and you don't see their posts in your feeds.</div>` : muted ? `<div class="notice" style="margin-top:14px">You muted @${esc(p.username)}. Their posts and notifications are hidden from you; they aren't told.</div>` : ''}
       </section>
-      <div class="cx-ptabs" role="tablist">${tabs.map(([k, l, i]) => `<button type="button" role="tab" data-ptab="${k}" aria-selected="${state.profileTab === k}" class="${state.profileTab === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>
+      <div class="cx-ptabs" role="tablist" aria-label="On this profile" data-key="cx-ptabs">${tabs.map(([k, l, i]) => `<button type="button" role="tab" data-ptab="${k}" aria-selected="${state.profileTab === k}" class="${state.profileTab === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>
       <div id="cx-pbody"></div><div id="cx-more"></div>`);
     wireFollow(c);
-    c.querySelectorAll('[data-ptab]').forEach(t => t.addEventListener('click', () => { state.profileTab = t.dataset.ptab; profileView(username); }));
+    c.querySelectorAll('[data-ptab]').forEach(t => t.addEventListener('click', () => {   // only the part under the tabs is drawn again
+      state.profileTab = t.dataset.ptab; c.querySelectorAll('[data-ptab]').forEach(x => { const on = x === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+      const row = c.querySelector('.cx-ptabs'); if (row._aim) row._aim(); profileTab(p, pubs, self).catch(ctx.fail);
+    }));
+    window.ROAR_FLOW.rubber(c.querySelector('.cx-ptabs'));
     c.querySelectorAll('[data-flist]').forEach(t => t.addEventListener('click', () => followDialog(p, t.dataset.flist)));
     const gr = $('#cx-gear'); if (gr) gr.addEventListener('click', accountSheet);
     const ps = c.querySelector('[data-pstory]');
@@ -1693,24 +1703,30 @@
     ]));
     $('#cx-pshare').addEventListener('click', async () => { const url = location.origin + location.pathname + '#community/u/' + p.username; try { await navigator.clipboard.writeText(url); ctx.toast('Profile link copied'); } catch (e) { prompt('Copy this link:', url); } });
     hydrate(c);
-    const body = $('#cx-pbody');
-    if (state.profileTab === 'pubs') {
-      const body = $('#cx-pbody');
+    return profileTab(p, pubs, self);
+  }
+  // What is under the tabs of a profile, and the page of saved posts
+  async function profileTab(p, pubs, self) {
+    const tab = state.profileTab, body = document.createElement('div'), more = document.createElement('div'); body.id = 'cx-pbody'; more.id = 'cx-more';
+    $('#cx-pbody').replaceWith(body); $('#cx-more').replaceWith(more);   // a slower tab that is still loading writes to the old ones
+    if (tab === 'pubs') {
       body.innerHTML = pubs.length ? `<div class="cx-pubs">${pubs.map(x => `<div class="cx-pub"><b>${esc(x.title)}</b><small class="muted">${esc([x.kind, x.venue, x.year].filter(Boolean).join(' · '))}</small>${x.authors ? `<small>${esc(x.authors)}</small>` : ''}${/^https?:\/\//i.test(x.link || '') ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>` : ''}</div>`).join('')}</div>`
         : `<div class="cx-empty">${ic('edit', 'big')}<h2>No publications yet</h2><p>Add papers, posters and talks in My ROAR → Careers → Research → Publications.</p><a class="btn btn-glass small" href="#careers/publications">Add publications</a></div>`;
       return;
     }
-    if (state.profileTab === 'list') return feedInto(body, $('#cx-more'), before => loadPosts('new', { author: p.id }, before), true,
+    if (tab === 'list') return feedInto(body, more, before => loadPosts('new', { author: p.id }, before), true,
       `<div class="cx-empty">${ic('list', 'big')}<p>${self ? "You haven't posted yet." : 'No posts yet.'}</p></div>`);
     body.innerHTML = '<div class="cx-grid">' + Array.from({ length: 6 }, () => '<span class="cx-tile cx-skel"></span>').join('') + '</div>';
-    let posts = await decorate(state.profileTab === 'saved' ? await D.saved() : await D.posts({ author: p.id, limit: 60 }));
-    if (state.profileTab !== 'saved' && p.pinned_post_id) {
+    let posts = await decorate(tab === 'saved' ? await D.saved() : await D.posts({ author: p.id, limit: 60 }));
+    if (tab !== 'saved' && p.pinned_post_id) {
       const i = posts.findIndex(x => x.id === p.pinned_post_id);
       if (i > 0) posts = [posts[i], ...posts.slice(0, i), ...posts.slice(i + 1)];
       if (posts[0] && posts[0].id === p.pinned_post_id) posts[0] = { ...posts[0], _pin: true };
     }
     body.innerHTML = posts.length ? `<div class="cx-grid">${posts.map(tileHtml).join('')}</div>`
-      : `<div class="cx-empty">${ic(state.profileTab === 'saved' ? 'bookmark' : 'image', 'big')}<h2>${state.profileTab === 'saved' ? 'Nothing saved yet' : self ? 'Share your first post' : 'No posts yet'}</h2><p>${state.profileTab === 'saved' ? 'Tap the bookmark on any post to keep it here. Only you can see what you save.' : self ? 'Questions, articles, cases and photos you share appear here.' : ''}</p>${self && state.profileTab !== 'saved' ? '<button type="button" class="btn btn-primary small" data-act="compose">Write a post</button>' : ''}</div>`;
+      : tab === 'saved' ? `<div class="cx-empty">${ic('bookmark', 'big')}<h2>Nothing saved yet</h2><p>Press the bookmark on any post to keep it here. Only you can see what you save.</p></div>`
+      : self ? `<div class="cx-first"><h2>Share your first post</h2><p>It will appear here, and in the feed for other members.</p><div class="cx-grid">${[['question', 'comment', 'Ask a question', 210], ['case', 'image', 'Share a case', 186], ['article', 'edit', 'Post an article', 322]].map(([k, i, l, h]) => `<button type="button" class="cx-tile cx-start" data-act="compose" data-kind="${k}" style="--h:${h}">${ic(i)}<b>${l}</b></button>`).join('')}</div></div>`
+      : `<div class="cx-empty">${ic('image', 'big')}<h2>No posts yet</h2></div>`;
     hydrate(body);
   }
   function tileHtml(p) {

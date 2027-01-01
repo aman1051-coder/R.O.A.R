@@ -51,7 +51,7 @@
     box.innerHTML = `<header class="td-h"><h2 id="td-h">${o.title || 'Today'}</h2><div class="fl-seg td-seg" data-key="td" role="group" aria-label="Day"><button type="button" class="on" data-tab="0">Today</button><button type="button" data-tab="1">Tomorrow</button></div></header>
       <p class="td-say" aria-live="polite"></p><ol class="td-list"></ol>
       <form class="td-add"><button type="submit" aria-label="Add to the list">${F.svg(PLUS, 22)}</button><label class="sr-only" for="td-new">Add to your list</label><input id="td-new" maxlength="160" placeholder="Add something, like “Journal club 4 pm”" autocomplete="off" enterkeyhint="done"></form>
-      <p class="td-foot"><span>Only you see your list. Leave out patients' names.</span><button type="button" class="linklike" data-td="set">Change</button></p>`;
+      <p class="td-foot"><button type="button" class="linklike" data-td="set">Change background and list</button></p>`;
     const list = box.querySelector('.td-list'), say = box.querySelector('.td-say'), input = box.querySelector('#td-new');
 
     const draw = () => {

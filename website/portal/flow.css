@@ -33,7 +33,6 @@
 .hm .hub-h { margin-bottom: 8px; }
 .hm .hub-h a { font-weight: 500; }
 .hm .hub-start { margin: 0; }
-.hm .hub-note { margin: -16px 0 0; }
 
 .hm-now { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; min-height: 460px; border-radius: 30px; background: var(--navy); color: #C5D0EC; }
 .hm-now h1, .hm-now h2, .hm-now b { color: #fff; }
@@ -89,9 +88,14 @@
 .hm-foot i { display: block; height: 6px; background: rgba(255,255,255,.16); }
 .hm-foot i b { display: block; height: 100%; background: #F2553A; border-radius: 0 3px 3px 0; }
 
-.hm-council { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 16px 24px; border-radius: 20px; background: var(--pale); color: var(--body); text-decoration: none; transition: transform .4s var(--spring); }
-.hm-council em { margin-left: auto; font-style: normal; font-weight: 600; color: var(--accent); }
-.hm-council:hover { transform: translateY(-2px); }
+/* founders: one card, a row for the console and, when it is due, a row for the digest */
+.hm-fc { overflow: hidden; border-radius: 20px; background: var(--pale); }
+.hm-council { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; align-items: center; gap: 0 20px; min-height: 58px; padding: 10px 24px; color: var(--body); text-decoration: none; transition: background .2s; }
+.hm-council + .hm-council { border-top: 1px solid var(--glass-line); }
+.hm-council b { color: var(--text); }
+.hm-council em { font-style: normal; font-weight: 600; color: var(--accent); }
+.hm-council:hover { background: rgba(var(--fg), .05); }
+.hm-council:focus-visible { outline-offset: -3px; }
 .hm-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 36px 48px; align-items: start; }
 .hm-cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; min-width: 0; }
 
@@ -307,5 +311,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hm-rose path, .hm-week .wl, .hm-opts i, .cx-c.just > .cx-c-main, .pcd::backdrop { animation: none; }
-  .hm-council, .hm-inbox, .hm .hub-post, .hm-stack button, .hm-more a, .hm-more button, .hm-go .btn, .rail-nav a::before, .bell, .bell-t span, .land, .land > *, .dome-t .fl-av, .dome-go, .cx-tabbar .ic, .has-rail .hdr-btn svg { transition: none; }
+  .hm-inbox, .hm .hub-post, .hm-stack button, .hm-more a, .hm-more button, .hm-go .btn, .rail-nav a::before, .bell, .bell-t span, .land, .land > *, .dome-t .fl-av, .dome-go, .cx-tabbar .ic, .has-rail .hdr-btn svg { transition: none; }
 }

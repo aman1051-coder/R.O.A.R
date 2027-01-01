@@ -818,7 +818,7 @@
   // ====================================================================== what is happening now, for the feed and the home page
   async function now(c, max = 3) {
     await open(c); if (!me) return [];
-    const [n, t] = await Promise.all([D.now(), D.sitNow().catch(e => { console.warn(e); return null; })]), out = [], add = (href, text, small, ps, bar) => out.push({ href: '#community/' + href, text, small, faces: ps || [], bar });
+    const [n, t] = await Promise.all([D.now(), D.sitNow().catch(e => { console.warn(e); return null; })]), out = [], add = (href, text, small, ps, bar) => out.push({ href: '#community/' + href, text, small, faces: ps || [], bar, ic: PIC_NOW[href.split('/')[0]] });
     if (t) { const other = s => s.people.find(p => !p.me), i = t.invites[0], p = t.planned.find(s => Date.parse(s.starts_at) < Date.now() + 72e6);
       if (i) add('sit', i.host || !other(i) ? `Your sitting: ${i.subject}` : `${first(other(i).display_name)} is studying ${i.subject}`, `Study timer. Sit down before ${clock(i.ends_at)}`, [other(i)]);
       else if (p) add('sit', `${p.subject}${other(p) ? ' with ' + first(other(p).display_name) : ''}`, `Study timer, ${when(p.starts_at).toLowerCase()}`, [other(p)]); }
@@ -828,15 +828,17 @@
     if (n.tea && !n.tea.met && n.tea.who && n.tea.who.length) add('tea', `Tea with ${list(n.tea.who.map(p => first(p.display_name)))}`, 'Your tea break this week', n.tea.who);
     if (n.hall.n) add('hall', `${plural(n.hall.n, 'member')} studying now`, 'Study hall', n.hall.faces);
     else if (n.sitting) add('hall', n.sitting.title, `Study hall, ${when(n.sitting.starts_at).toLowerCase()}`, [n.sitting.who]);
-    if (n.meet && (n.meet.going || !n.meet.mine)) add('meet/' + n.meet.key, n.meet.mine ? `${n.meet.name}: ${plural(n.meet.going, 'member')} going` : `Going to ${n.meet.name}?`, `${ctx.fmt(n.meet.starts_on)}${!n.meet.mine && n.meet.going ? `. ${plural(n.meet.going, 'member')} going` : ''}`);
+    if (n.meet && (n.meet.going || !n.meet.mine)) add('meet/' + n.meet.key, n.meet.mine ? `${n.meet.name}: ${plural(n.meet.going, 'member')} going` : `Going to ${n.meet.name}?`, !n.meet.mine && n.meet.going ? `Meet-up. ${plural(n.meet.going, 'member')} going` : 'Meet-up'), out[out.length - 1].day = n.meet.starts_on;
     if (n.treat) add('treat/' + n.treat.id, n.treat.title, 'How do you treat?' + (n.treat.people ? ` ${plural(n.treat.people, 'answer')} so far` : ' Be the first to answer'));
     return out.slice(0, max);
   }
-  // The same few lines, drawn for the feed ("strip") or the home page ("list")
+  // The same few lines, drawn for the feed ("strip") or the home page ("list"). Each starts with faces, a date or a picture
+  const PIC_NOW = { sit: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', hall: 'M4 21h16M6 21V4h9v17M15 6h3v15M11.500 12v1.500', partners: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.300M18 14.500c2.200.8 3.500 2.800 3.500 5.500', fractions: 'M4 5h16v14H4zM12 5v14M4 12h16', tea: 'M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v2.500M12 3v2.500', treat: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM16.500 12a4.500 4.500 0 1 1-9 0 4.500 4.500 0 0 1 9 0zM12 12h.01' };
+  const lead = i => i.faces.length ? faces(i.faces.filter(Boolean), 3) : i.day ? `<time class="tg-ld" datetime="${esc(i.day)}">${+i.day.slice(8, 10)}<small>${new Date(i.day + 'T12:00:00Z').toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</small></time>` : i.ic ? `<span class="tg-ld">${window.ROAR_FLOW.svg(i.ic, 22)}</span>` : '';
   async function nowInto(box, c, max) {
     try {
       const items = await now(c, max); if (!box.isConnected) return; box.hidden = !items.length; if (!items.length) return;
-      box.innerHTML = `${box.dataset.h ? `<div class="hub-h"><h2>${box.dataset.h}</h2></div>` : ''}<div class="tg-now">${items.map(i => `<a href="${esc(i.href)}">${i.faces.length ? faces(i.faces.filter(Boolean), 3) : ''}<span><small>${esc(i.small)}</small><b>${esc(i.text)}</b>${i.bar != null ? `<i><b style="width:${i.bar}%"></b></i>` : ''}</span></a>`).join('')}</div>`;
+      box.innerHTML = `${box.dataset.h ? `<div class="hub-h"><h2>${box.dataset.h}</h2></div>` : ''}<div class="tg-now">${items.map(i => `<a href="${esc(i.href)}">${lead(i)}<span><small>${esc(i.small)}</small><b>${esc(i.text)}</b>${i.bar != null ? `<i><b style="width:${i.bar}%"></b></i>` : ''}</span></a>`).join('')}</div>`;
       photos(box);
     } catch (e) { box.hidden = true; console.warn(e); }
   }

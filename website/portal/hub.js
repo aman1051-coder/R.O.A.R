@@ -53,12 +53,17 @@
       newest: async () => { const [rows, bl] = await Promise.all([get(sb.from('profiles').select('id, username, display_name, avatar_path, stage, institution').order('created_at', { ascending: false }).limit(16)), get(sb.from('user_blocks').select('blocked_id'))]); const no = new Set(bl.map(b => b.blocked_id)); return rows.filter(p => !no.has(p.id)); },
       setPassword: async pw => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; },
       digests: () => get(sb.from('digests').select('id, send_on, title, intro, body, status, queued_at').order('send_on', { ascending: false }).limit(12)),
+      // Hiding the first steps is remembered in this browser and on the account, so they stay hidden on every device
       start: async () => {
-        const [q, p, pr] = await Promise.all([
+        const key = 'roar-start-hidden-' + uid, here = localStorage.getItem(key) === '1';
+        if (here && !ctx.sess.startHidden) { ctx.sess.startHidden = true; sb.auth.updateUser({ data: { start_hidden: true } }).catch(e => console.warn(e)); }
+        const [q, p, pr, u] = await Promise.all([
           sb.from('quiz_progress').select('question_id', { count: 'exact', head: true }).eq('user_id', uid),
           sb.from('academy_prefs').select('exam_date').eq('user_id', uid).maybeSingle(),
-          sb.from('profiles').select('username').eq('id', uid).maybeSingle()]);
-        return { quiz: (q.count || 0) > 0, exam: !!(p.data && p.data.exam_date), profile: !!pr.data };
+          sb.from('profiles').select('username').eq('id', uid).maybeSingle(),
+          ctx.sess.startHidden ? null : sb.auth.getUser().catch(() => null)]);   // hidden on another device since this one signed in?
+        const hidden = ctx.sess.startHidden = ctx.sess.startHidden || !!(((u && u.data && u.data.user) || {}).user_metadata || {}).start_hidden;
+        return { hidden, quiz: (q.count || 0) > 0, exam: !!(p.data && p.data.exam_date), profile: !!pr.data };
       },
     };
   }
@@ -130,7 +135,7 @@
       },
       start: async () => {
         const x = JSON.parse(localStorage.getItem('roar-academy-extra') || '{}');
-        return { quiz: Object.values(x.act || {}).some(a => (a.answers || 0) > 0), exam: !!(x.prefs && x.prefs.exam_date), profile: (((ctx.Demo.s.community || {}).profiles) || []).some(p => p.id === uid) };
+        return { hidden: localStorage.getItem('roar-start-hidden-' + uid) === '1', quiz: Object.values(x.act || {}).some(a => (a.answers || 0) > 0), exam: !!(x.prefs && x.prefs.exam_date), profile: (((ctx.Demo.s.community || {}).profiles) || []).some(p => p.id === uid) };
       },
     };
   }
@@ -191,7 +196,7 @@
       { done: out.length > 0 || !!mine, t: 'Find a mentor', s: 'Or offer to mentor others', h: '#mentorship' },
     ].filter(Boolean);
     const doneN = steps.filter(x => x.done).length;
-    const showStart = doneN < steps.length && localStorage.getItem(hideKey) !== '1';
+    const showStart = doneN < steps.length && !st.hidden;
     const startPanel = showStart ? `<div class="panel glass hub-start"><div class="hub-h"><h2>Getting started</h2><span class="muted">${doneN} of ${steps.length} done</span></div>
         <div class="hub-start-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${doneN}" aria-label="Getting started progress"><i style="width:${Math.round(doneN / steps.length * 100)}%"></i></div>
         <ol class="hub-steps">${steps.map(x => `<li class="${x.done ? 'done' : ''}"><a href="${x.h}"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></a></li>`).join('')}</ol>
@@ -207,7 +212,7 @@
         <details><summary><b>${esc(sent[0].title)}</b><span class="muted"> · ${ctx.fmt(sent[0].send_on)}</span></summary><div class="hub-digest-text">${digestText(sent[0])}</div></details>
         ${sent.slice(1).map(d => `<details><summary>${esc(d.title)}<span class="muted"> · ${ctx.fmt(d.send_on)}</span></summary><div class="hub-digest-text">${digestText(d)}</div></details>`).join('')}
       </div>` : '';
-    const digestNote = digestTodo ? `<p class="hub-note">${lateD.length ? `The ${esc(R.digestLabel(lateD[0].send_on))} digest is overdue.` : `The ${esc(R.digestLabel(nextD))} digest goes to members on ${ctx.fmt(nextD)}${curD ? (curD.status === 'ready' ? '; it is ready to send' : '; a draft is started') : '; it has not been started'}.`} <a href="../council/#/digest">Prepare it →</a></p>` : '';
+    const digestNote = digestTodo ? `<a class="hm-council" href="../council/#/digest"><b>${esc(R.digestLabel(lateD.length ? lateD[0].send_on : nextD))} digest</b><span>${lateD.length ? 'Overdue' : `${nextD === today ? 'Due to members today' : `Due to members on ${ctx.fmt(nextD)}`}. ${curD ? (curD.status === 'ready' ? 'Ready to send' : 'Draft started') : 'Not started'}`}</span><em>Prepare</em></a>` : '';
     const ago = d => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 10080 ? `${Math.round(m / 1440)} d ago` : ctx.fmt(d); };
     const plain = s => String(s || '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
     const ini = n => String(n || '?').replace(/^dr\.?\s+/i, '').split(/\s+/).slice(0, 2).map(w => (w[0] || '').toUpperCase()).join('');
@@ -248,7 +253,7 @@
 
     const dayText = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
     const P = window.ROAR_PHONE && window.ROAR_PHONE.on ? window.ROAR_PHONE : null;
-    const council = ctx.isFounder ? `<a class="hm-council" href="../council/"><b>Founders' Council</b><span id="hm-council-n">Applications, votes and messages waiting for you</span><em>Open</em></a>${digestNote}` : '';
+    const council = ctx.isFounder ? `<div class="hm-fc"><a class="hm-council" href="../council/"><b>Founders' Council</b><span>Applications, votes and messages</span><em>Open</em></a>${digestNote}</div>` : '';
     const replyBox = pendingIn ? `<section class="hm-wait"><h2>Waiting for your reply</h2><p><b>${pendingIn} ${pendingIn === 1 ? 'resident has' : 'residents have'} asked you to be their mentor.</b></p><a class="btn btn-glass small" href="#mentorship">Reply</a></section>` : '';
     // On a phone: the greeting, the day's list, shortcuts, and what is happening. The record and the week are under "You".
     if (P) root().innerHTML = `<div class="hm p-home">
@@ -363,7 +368,7 @@
     const pics = [...root().querySelectorAll('.hub-com img[data-photo]')];
     if (pics.length) (D.photos ? D.photos([...new Set(pics.map(i => i.dataset.photo))]) : Promise.resolve({})).catch(() => ({})).then(m => pics.forEach(i => { if (m[i.dataset.photo]) i.src = m[i.dataset.photo]; else i.replaceWith(i.dataset.ini); }));
     const hb = $('#start-hide');
-    if (hb) hb.addEventListener('click', () => { localStorage.setItem(hideKey, '1'); const p = hb.closest('.hub-start'); if (p) p.remove(); });
+    if (hb) hb.addEventListener('click', () => { try { localStorage.setItem(hideKey, '1'); } catch (e) { } if (ctx.LIVE) ctx.sb.auth.updateUser({ data: { start_hidden: true } }).catch(e => console.warn(e)); ctx.sess.startHidden = true; const p = hb.closest('.hub-start'); if (p) p.remove(); });
     if ($('#hub-tour')) $('#hub-tour').addEventListener('click', () => { if (window.ROAR_MORE) window.ROAR_MORE.tour(ctx, true); });
   }
 

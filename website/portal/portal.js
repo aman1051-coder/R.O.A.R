@@ -51,7 +51,7 @@ const ROAR_VENDOR_portal_portal_js = new URL('../vendor/', (document.currentScri
     async session() {
       if (!LIVE) return window.ROAR_DEMO_OK ? Demo.user() : null;
       const { data } = await sb.auth.getSession();
-      return data.session ? { email: data.session.user.email.toLowerCase(), id: data.session.user.id, tourSeen: !!(data.session.user.user_metadata || {}).tour_seen, join: (data.session.user.user_metadata || {}).join || null } : null;
+      return data.session ? { email: data.session.user.email.toLowerCase(), id: data.session.user.id, tourSeen: !!(data.session.user.user_metadata || {}).tour_seen, startHidden: !!(data.session.user.user_metadata || {}).start_hidden, join: (data.session.user.user_metadata || {}).join || null } : null;
     },
     async signUp(name, email, password, join) {
       const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: name, ...(join ? { join } : {}) } } });

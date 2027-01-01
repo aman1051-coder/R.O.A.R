@@ -27,7 +27,7 @@
 
   const P = n => n.toFixed(1);
   function area(w, h, f, step = 3) { let d = `M-4 ${P(h + 4)}`; for (let x = -4; x <= w + 4; x += step) d += `L${P(x)} ${P(f(x / w))}`; return d + `L${P(w + 4)} ${P(h + 4)}Z`; }
-  function band(cx, cy, r, lobe, turn) { let d = ''; for (let i = 0; i < 180; i++) { const a = i / 180 * TAU, q = r * (1 + lobe * Math.cos(7 * a + turn) + lobe * .35 * Math.cos(3 * a + turn * 2)); d += `${i ? 'L' : 'M'}${P(cx + q * Math.cos(a))} ${P(cy + q * Math.sin(a))}`; } return d + 'Z'; }
+  function band(cx, cy, r, lobe, turn, n = 7) { let d = ''; for (let i = 0; i < 180; i++) { const a = i / 180 * TAU, q = r * (1 + lobe * Math.cos(n * a + turn) + lobe * .35 * Math.cos(3 * a + turn * 2)); d += `${i ? 'L' : 'M'}${P(cx + q * Math.cos(a))} ${P(cy + q * Math.sin(a))}`; } return d + 'Z'; }
   const stars = [[.06, .12], [.15, .3], [.24, .07], [.33, .2], [.41, .36], [.47, .1], [.55, .25], [.6, .05], [.68, .4], [.9, .12], [.95, .33], [.11, .44], [.83, .05]];
 
   function mount(box, o = {}) {
@@ -86,5 +86,22 @@
     set(o.part || 0, o.now);
     return { set, draw, scene(k) { pick = SCENES[k] ? k : 'auto'; try { if (pick === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, pick); } catch (e) { } draw(); }, get picked() { return pick; } };
   }
-  window.ROAR_SKY = { mount, chosen, CHOICES, SCENES };
+  // The cover of a member's profile: dose lines filled from the edge to the target. The number of beams, their angle and the
+  // colours are worked out from the username, so each member has a cover of their own. The founders' is navy, like their card.
+  const COVERS = [
+    ['#0F1A42', '#14225A', '#1A2D6B', '#233D82', '#31559F', '#5A84C6', '#A9C6EA', '#F2553A'],
+    ['#0B353C', '#0F434A', '#155660', '#1C6973', '#277F89', '#5BA9AE', '#AFD8D7', '#F2FBFA'],
+    ['#123F74', '#184E88', '#1F5E9B', '#2A70AE', '#3C84BF', '#79ADD6', '#B6D4EA', '#FFF8DF'],
+    ['#37122E', '#47193B', '#5A2349', '#702E58', '#8A406B', '#BB7196', '#E3B9CD', '#FFF3F7'],
+    ['#261B45', '#322459', '#40306E', '#523E86', '#68529E', '#9A85C6', '#CDC2E6', '#F8F5FF'],
+    ['#3A2708', '#4A330B', '#5E4212', '#755419', '#8D6926', '#BD9B57', '#E5D1A3', '#FFF9EA'],
+    ['#10301F', '#16402A', '#1E5137', '#296647', '#387C59', '#74AE8F', '#BADAC8', '#F4FCF7'],
+  ];
+  function cover(name, founder) {
+    let n = 2166136261; for (const c of String(name)) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0;
+    const C = COVERS[founder ? 0 : 1 + n % (COVERS.length - 1)], beams = [5, 7, 9][(n >>> 9) % 3], turn = (n >>> 13) % 628 / 100, x = 606, y = 122;
+    const R = [30, 52, 84, 134, 212, 326, 470], ray = i => { const a = turn / beams + i / beams * TAU; return `M${P(x + 20 * Math.cos(a))} ${P(y + 20 * Math.sin(a))}L${P(x + 900 * Math.cos(a))} ${P(y + 900 * Math.sin(a))}`; };
+    return `<svg viewBox="0 0 800 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><rect width="800" height="200" fill="${C[0]}"/>${R.map((r, i) => `<path class="cv" style="--i:${i}" d="${band(x, y, r, [.07, .1, .1, .085, .065, .05, .045][i], -turn, beams)}" fill="${C[Math.max(1, 6 - i)]}"${i === 6 ? ' fill-opacity=".45"' : ''}/>`).reverse().join('')}<path class="cv-b" d="${Array.from({ length: beams }, (_, i) => ray(i)).join('')}"/><circle class="cv" style="--i:0" cx="${x}" cy="${y}" r="9" fill="${C[7]}"/></svg>`;
+  }
+  window.ROAR_SKY = { mount, chosen, CHOICES, SCENES, cover };
 })();

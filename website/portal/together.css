@@ -350,8 +350,20 @@ label.chip { display: inline-flex; align-items: center; margin: 0; }
 
 /* ---------- What is happening now: in the feed and on the home page ---------- */
 .tg-now { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.tg-now a { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px; border: 1px solid var(--glass-line); border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; line-height: 1.3; transition: border-color .15s, transform .4s var(--spring); }
-.tg-now a:hover { border-color: var(--accent); transform: translateY(-2px); }
+.tg-now a { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px 12px 12px; border: 1px solid var(--glass-line); border-radius: 20px; background: var(--surface); color: var(--text); text-decoration: none; line-height: 1.3; transition: border-color .3s, transform .4s var(--spring); }
+.tg-ld { flex: none; display: grid; place-items: center; align-content: center; width: 48px; height: 48px; border-radius: 14px; background: var(--pale); color: var(--link, var(--accent)); font-size: 1.125rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; transition: background .3s, color .3s; }
+.tg-now .tg-ld small { color: inherit; font-size: .75rem; font-weight: 600; }
+/* under the cursor a wash spreads from the picture across the card, and an arrow comes in */
+.tg-now a::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--pale); clip-path: circle(0 at 36px 50%); transition: clip-path .5s cubic-bezier(.25, .8, .3, 1); }
+.tg-now a::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 0 -12px; border: solid var(--accent); border-width: 2px 2px 0 0; opacity: 0; transform: translateX(-10px) rotate(45deg); transition: opacity .2s, transform .4s var(--spring); }
+@media (hover: hover) {
+  .tg-now a:hover { border-color: transparent; }
+  .tg-now a:hover::before { clip-path: circle(150% at 36px 50%); }
+  .tg-now a:hover::after { opacity: 1; transform: rotate(45deg); }
+  .tg-now a:hover .tg-ld { background: var(--btn-bg); color: #fff; }
+}
+.tg-now a:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { .tg-now a, .tg-now a::before, .tg-now a::after, .tg-ld { transition: none; } .tg-now a:active { transform: none; } }
 .tg-now a > span:last-child { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .tg-now small { color: var(--muted); font-size: .82rem; }
 .tg-now b { font-size: .95rem; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -360,7 +372,6 @@ label.chip { display: inline-flex; align-items: center; margin: 0; }
 .tg-now a i b { display: block; height: 100%; border-radius: inherit; background: var(--coral); }
 .hm .tg-now { grid-auto-flow: row; gap: 2px; }
 .hm .tg-now a { padding: 11px 12px; margin: 0 -12px; border: 0; background: none; }
-.hm .tg-now a:hover { background: var(--pale); transform: translateX(5px); }
 .hm .tg-now .tg-stack .fl-av { box-shadow: 0 0 0 2px var(--bg); }
 .hm .tg-now b { font-size: 1.02rem; }
 .hm .tg-now small { font-size: .88rem; }

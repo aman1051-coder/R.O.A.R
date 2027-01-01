@@ -460,8 +460,6 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   .cx-gear { position: absolute; top: 4px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--text); }
   .cx-gear .ic { width: 21px; height: 21px; }
   .cx-head:has(+ .cx-gear) { padding-right: 54px; }
-  .cx-ptabs button { flex-direction: column; gap: 3px; padding: 8px 2px; letter-spacing: 0; text-transform: none; }
-  .cx-ptabs button span { display: inline; font-size: 12px; }
   .cx-dialog.cx-sheet { inset: auto 0 0; margin: 0; height: auto; max-height: 82vh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .cx-sheet > div { height: auto; padding: 18px 12px 14px; overflow-y: auto; }
   .cx-sheet h2 { padding: 0 10px 8px; }
@@ -482,9 +480,6 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
   .cx-ph-who .cm-badge { margin-left: 4px; padding-inline: 6px; }
   .cm-badge.f + .cm-badge.m { display: none; }   /* a founder is always a member */
   .cx-follow { min-height: 40px; }
-  .cx-prof-stats { grid-template-columns: none; grid-auto-flow: column; }
-  .cx-prof-stats > * { padding: 6px 2px; }
-  .cx-prof-stats small { font-size: .78rem; }
 
   /* Topics two by two */
   .cx-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -502,8 +497,4 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
 }
 @media (max-width: 350px) {
   .is-member .bar .brand { flex: 1 1 0; min-width: 0; }
-  .cx-prof { padding-inline: 12px; }
-  .cx-prof-top { gap: 8px; }
-  .cx-prof-top .cm-av.xxl { --s: 64px; }
-  .cx-prof-stats small { font-size: 12px; }
 }

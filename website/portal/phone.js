@@ -49,7 +49,7 @@
     else if (a === 'learning') up = b === 'exam-group' ? 'learning/exam-groups' : b === 'recording' ? 'learning/recordings' : b === 'case' ? 'learning/cases' : b === 'tools' && c ? 'learning/tools' : 'academy';
     else if (a === 'careers') up = b === 'fellowship' || (b === 'fellowships' && c) ? 'careers/fellowships' : b === 'applications' && c ? 'careers/applications' : 'careers';
     else if (a === 'mentorship') up = 'careers'; else if (tab === 'you') up = 'you';
-    return { h, top, tab, up, seg: SEGS[h] || '', read: a === 'academy' && b === 'n', over: h === 'home' || (a === 'academy' && b === 's'), chat: b === 'messages' && !!c && c !== 'requests' };
+    return { h, top, tab, up, seg: SEGS[h] || '', read: a === 'academy' && b === 'n', over: h === 'home' || (a === 'academy' && b === 's') || (a === 'community' && b === 'u'), chat: b === 'messages' && !!c && c !== 'requests' };
   }
   const nameOf = h => seen[h] || NAME[h] || { n: 'Note', s: 'Notes', p: 'Post', u: 'Profile', t: 'Topic', tag: 'Hashtag', group: 'Group', case: 'Case', recording: 'Recording', fellowship: 'Fellowship', 'exam-group': 'Exam group' }[h.split('/')[1]] || NAME[h.split('/').slice(0, 2).join('/')] || 'Back';
   // The page Back leads to: the one this was opened from, or the page above it. Never a page that lies below this one
@@ -67,7 +67,7 @@
   const sec = (t, more = '', cls = '') => `<div class="p-sh${cls ? ' ' + cls : ''}"><h2>${t}</h2>${more}</div>`;
   const row = (to, sub = '', o = {}) => `<a class="p-rw" href="${o.href || '#' + to}"${o.attrs || ''}><i class="p-ri">${ic(o.icon || PIC[to], 22)}</i><span><b>${o.label || NAME[to]}</b>${sub ? `<small>${sub}</small>` : ''}</span>${o.end || ic('next', 18)}</a>`;
   const tile = (to, sub, o = {}) => `<a class="p-tl" href="${o.href || '#' + to}"${o.attrs || ''}>${ic(o.icon || PIC[to], 24)}<b>${o.label || NAME[to]}</b><small>${o.live ? '<i class="p-live"></i>' : ''}${sub}</small></a>`;
-  const wait = over => `${over ? '<div class="p-hero p-skh"></div>' : ''}<div class="p-sk${over ? ' p-lift' : ''}" role="status"><span class="sr-only">Loading</span>${'<div><i></i><span><i></i><i></i></span></div>'.repeat(6)}</div>`;
+  const wait = (over, low) => `${over ? `<div class="p-hero p-skh${low ? ' s' : ''}"></div>` : ''}<div class="p-sk${over ? ' p-lift' : ''}" role="status"><span class="sr-only">Loading</span>${'<div><i></i><span><i></i><i></i></span></div>'.repeat(6)}</div>`;
 
   // A cover for each subject of the Academy
   const COVER = (() => {
@@ -210,7 +210,7 @@
   function page(c) {
     ctx = c; if (!P.on) return;
     clearTimeout(skT); place();
-    h1 = $('h1', root); hero = $('.p-hero', root);
+    h1 = $('[data-title]', root) || $('h1', root); hero = $('.p-hero', root); if (now && now.over && !hero) body.classList.remove('p-over');   // no picture: the bar needs its own colour
     const t = h1 && h1.textContent.trim(); if (t && now && !now.top && !now.chat) { seen[now.h] = t; $('.p-t', header).textContent = t; }
     if (now && now.read) { drawSave(); const r = noteBack(); if (r) { $('.p-back span', header).textContent = r.textContent.trim(); $('.p-back', header).setAttribute('aria-label', 'Back to ' + r.textContent.trim()); } }
     const q = $('[data-p=quiz]', bar); if (q) q.disabled = !$('[data-quiz-note]', root);
@@ -223,13 +223,13 @@
   function leaving(c) {
     ctx = c; if (!P.on) return; entering = true; h1 = hero = null; clearTimeout(skT);
     const was = root.firstElementChild, i = info(location.hash);
-    skT = setTimeout(() => { if (root.firstElementChild === was) root.innerHTML = wait(i.over); }, was && was.matches('.card') ? 0 : 140);
+    skT = setTimeout(() => { if (root.firstElementChild === was) root.innerHTML = wait(i.over, /^community/.test(i.h)); }, was && was.matches('.card') ? 0 : 140);
   }
   new MutationObserver(() => {
     if (!P.on) return;
     const l = $('.card.empty-state', root); if (l && /^Loading/.test(l.textContent.trim())) l.outerHTML = wait(false);
     if (!entering || $('.p-sk', root)) return; entering = false; clearTimeout(skT);
-    hero = $('.p-hero', root); h1 = $('h1', root); onScroll();
+    hero = $('.p-hero', root); h1 = $('[data-title]', root) || $('h1', root); onScroll();
     if (calm.matches || !ctx) return;
     const i = info(location.hash), T = ctx.trail, from = T.back ? 'translateX(-26px)' : i.top ? 'translateY(10px)' : 'translateX(34px)';
     root.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: i.top && !T.back ? 220 : 300, easing: ease });
