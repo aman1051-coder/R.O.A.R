@@ -420,3 +420,6 @@ body.ph:has(.rd) .site-header { position: sticky; top: 0; padding-top: env(safe-
 .ph .cx-prof .cx-prof-btns { flex-wrap: nowrap; align-items: center; } .ph .cx-prof .cx-prof-btns .btn { min-width: 0; padding-inline: 8px; } .ph .cx-prof-btns > :not(.btn) { flex: none; margin: 0; }
 .ph .p-home .td-list { margin-top: 8px; }
 .ph #portal-root .tag:is(.tag-quiet, .tag-roar) { color: var(--text); }
+/* Explore: topics and people start at the page's own margin */
+.ph .cx-sec > .cx-topics { padding-inline: 0; } .ph .cx-sec > .cx-person { padding-inline: 0; }
+.ph .cx-pname .cm-badge:first-of-type { margin-left: 0; }
