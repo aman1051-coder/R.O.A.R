@@ -31,7 +31,7 @@
     if (today() >= st.remindFrom && !(st.cur && st.cur.status === 'queued')) {
       const n = daysTo(st.next);
       const where = !st.cur ? 'It has not been started.' : st.cur.status === 'ready' ? 'It is marked ready to send.' : 'A draft has been started.';
-      out.push(`<div class="notice">The ${esc(R.digestLabel(st.next))} ROAR digest goes to members on ${fmtDate(st.next)}, in ${n} ${n === 1 ? 'day' : 'days'}. ${where} <a href="#/digest">Prepare the digest →</a></div>`);
+      out.push(`<div class="notice">The ${esc(R.digestLabel(st.next))} ROAR digest goes to members ${n ? `on ${fmtDate(st.next)}, in ${n} ${n === 1 ? 'day' : 'days'}` : 'today'}. ${where} <a href="#/digest">Prepare the digest →</a></div>`);
     }
     return out.join('');
   }

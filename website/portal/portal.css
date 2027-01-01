@@ -182,12 +182,12 @@ a.hub-tile:hover { border-color: rgba(var(--fg), .28); }
 .hub-libitem b { color: var(--text); }
 .hub-libitem .meta-row { order: 3; margin: 6px 0 0; }
 .hub-libitem span { font-size: .88rem; color: var(--muted); }
-.mt-find { margin: 0 0 28px; padding: 0; } .mt-find .hub-h { margin-bottom: 16px; }
+.mt-find { margin: 0 0 28px; padding: 0; } .mt-find h2 { font-size: 1.5rem; line-height: 1.3; } .mt-find .hub-h { margin-bottom: 16px; }
 .mt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 16px; }
 .mt { display: flex; flex-direction: column; gap: 14px; padding: 22px; border: 1px solid var(--glass-line); border-radius: 18px; background: var(--surface); }
-.mt header { display: flex; gap: 14px; align-items: center; } .mt header > div { min-width: 0; } .mt h3 { margin: 0; font-size: 1.125rem; line-height: 1.3; } .mt header p { margin: 2px 0 0; line-height: 1.4; } .mt small { color: var(--muted); font-size: .9rem; }
+.mt header { display: flex; gap: 14px; align-items: center; } .mt header > div { min-width: 0; } .mt h3 { margin: 0; font-size: 1.125rem; line-height: 1.3; } .mt header p { margin: 2px 0 0; line-height: 1.4; } .mt small { display: block; margin-top: 2px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
 .mt-face { flex: none; } .mt-face button { display: block; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; } .mt-face .fl-av { width: 64px; height: 64px; font-size: 1.25rem; }
-.mt .mt-bio { margin: 0; } .mt dl { display: grid; gap: 8px; margin: 0; padding-top: 14px; border-top: 1px solid var(--glass-line); } .mt dl div { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 12px; } .mt dt { color: var(--muted); } .mt dd { margin: 0; color: var(--text); }
+.mt .mt-bio { margin: 0; } .mt dl { display: grid; gap: 8px; margin: 0; padding-top: 14px; border-top: 1px solid var(--glass-line); } .mt dl div { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 12px; } .mt dt { color: var(--muted); line-height: 1.5; } .mt dd { margin: 0; color: var(--text); line-height: 1.5; }
 .mt > .btn { align-self: flex-start; margin-top: auto; } .mt-none { margin: 0; padding: 22px; border-radius: 18px; background: var(--pale); }
 .mt-offer > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; list-style: none; cursor: pointer; } .mt-offer > summary::-webkit-details-marker { display: none; }
 .mt-offer > summary b { display: block; color: var(--text); font-size: 1.25rem; } .mt-offer > summary small { display: block; margin-top: 2px; color: var(--muted); font-size: .95rem; line-height: 1.45; }

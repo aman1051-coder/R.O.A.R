@@ -334,7 +334,7 @@
     view().innerHTML = `<p class="lead" style="margin-top:-6px">Every founder signs the minutes of each meeting. Once anyone has signed, the text can only change if the minutes are reopened, which removes every signature.</p>
       ${ms.filter(m => m.minutes).map(m => { const ss = sigs.filter(s => s.meeting_id === m.id), mine = ss.some(s => s.founder === C.me.email), final = m.minutes_status === 'final';
         return `<article class="panel glass mn"><header><div><h2>${esc(m.title)}</h2><p class="note">${fmtDate(m.starts_at)} · signed by ${ss.length} of ${C.founders.length}</p></div>${pill(final ? 'final' : 'draft')}</header>
-          <details${mine || final ? '' : ' open'}><summary>Minutes</summary><div class="mn-text">${esc(m.minutes)}</div></details>
+          <details${mine || final ? '' : ' open'}><summary>Minutes</summary><div class="mn-text">${C.starred(m.minutes)}</div></details>
           ${faces(ss)}
           <div class="mn-do">${mine ? '' : `<button class="btn btn-primary" data-sign="${esc(m.id)}">Sign</button>`}${!final && ss.length ? `<button class="btn btn-glass" data-final="${esc(m.id)}">Mark final</button>` : ''}${ss.length ? `<button class="btn btn-glass" data-reopen="${esc(m.id)}">Reopen</button>` : ''}<button class="btn btn-glass" data-print="${esc(m.id)}">Print</button></div></article>`; }).join('') || '<div class="panel glass empty">No meetings have minutes yet.</div>'}`;
     const by = id => ms.find(m => m.id === id);
@@ -356,7 +356,7 @@
       const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print.', true);
       w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Minutes – ${esc(m.title)}</title><style>body{font:11pt/1.5 Arial,sans-serif;max-width:720px;margin:32px auto;padding:0 24px;color:#0A1230}h1{font-size:18pt;margin:0}.s{border-top:1px solid #ccc;margin-top:28px;padding-top:10px;font-size:10pt}</style></head><body>
         <h1>${esc(m.title)}</h1><p>${esc(fmtDate(m.starts_at))}${m.location ? ' · ' + esc(m.location) : ''}</p>${m.attendees ? `<p><b>Present:</b> ${esc(m.attendees)}</p>` : ''}
-        <div style="white-space:pre-line">${esc(m.minutes)}</div>
+        <div style="white-space:pre-line">${C.starred(m.minutes)}</div>
         <div class="s"><b>Signed electronically</b> (status: ${esc(m.minutes_status || 'draft')})<br>${ss.map(s => `${esc(s.name)} · ${esc(new Date(s.signed_at).toLocaleString('en-IN'))} · text fingerprint ${esc(String(s.content_hash).slice(0, 12))}`).join('<br>') || 'Not yet signed.'}</div>
         <script>window.onload=function(){window.print()}<\/script></body></html>`);
       w.document.close();

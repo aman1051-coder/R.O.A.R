@@ -564,6 +564,8 @@
     if (n === asked) updateBadges();
   }
 
+  // Minutes pasted from WhatsApp mark bold words with *stars*. Only how they look changes: the text that is signed stays as it was written.
+  const starred = t => esc(t).replace(/\*(\S(?:[^*\n]*\S)?)\*/g, '<b>$1</b>');
   // Everything waiting for a founder. `you`: every founder votes and signs, and this founder hasn't yet; `any`: one founder is enough.
   async function queue() {
     const get = (table, order) => DB.list(table, order).catch(() => []);
@@ -990,7 +992,7 @@
           ${m.location ? `<p class="muted">${esc(m.location)}</p>` : ''}
           ${m.agenda ? `<div class="label">Agenda</div><p>${esc(m.agenda)}</p>` : ''}
           ${m.attendees ? `<div class="label">Attendees</div><p>${esc(m.attendees)}</p>` : ''}
-          ${m.minutes ? `<div class="label">Minutes</div><p>${esc(m.minutes)}</p>` : '<div class="label">Minutes</div><p class="muted">Not recorded yet. Click to add.</p>'}
+          ${m.minutes ? `<div class="label">Minutes</div><p>${starred(m.minutes)}</p>` : '<div class="label">Minutes</div><p class="muted">Not recorded yet. Click to add.</p>'}
         </article>`).join('') || '<div class="panel glass empty">No meetings yet.</div>';
       $('#view').querySelectorAll('.meeting').forEach(el => el.addEventListener('click', () => {
         const m = meetings.find(x => x.id === el.dataset.id);
@@ -1633,7 +1635,7 @@
 
   // Hooks for the console's add-on modules (council/surveys.js)
   window.ROAR_COUNCIL = {
-    DB, Demo, LIVE, R, esc, toast, fail, fmtDate, pill, openEditor, linkTool, setHeader, route, crudView, uid: () => uid(),
+    DB, Demo, LIVE, R, esc, starred, toast, fail, fmtDate, pill, openEditor, linkTool, setHeader, route, crudView, uid: () => uid(),
     get sb() { return sb; }, get me() { return me; }, get founders() { return founders; },
     register(name, fn) {
       RENDER[name] = fn;
