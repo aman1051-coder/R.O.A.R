@@ -200,7 +200,7 @@
     if (!imgs.length) return;
     try {
       const map = await D.urls([...new Set(imgs.map(i => i.dataset.path))]);
-      imgs.forEach(i => { const u = map[i.dataset.path]; if (u) i.src = u; else if (i.closest('.cm-av')) i.remove(); });
+      imgs.forEach(i => { const u = map[i.dataset.path]; if (u) i.src = u; else if (i.closest('.cm-av')) i.remove(); else if (i.closest('.cx-cv')) i.dispatchEvent(new Event('error')); });
     } catch (e) { console.warn(e); }
   }
 
@@ -248,6 +248,14 @@
         f.updated_at = now();
         const row = me ? unwrap(await sb.from('profiles').update(f).eq('id', myId).select().single()) : unwrap(await sb.from('profiles').insert(f).select().single());
         if (old && av) removeFiles([old]).catch(() => { });
+        return row;
+      },
+      async saveCover(cover, y, blob) {   // a photo goes in first, and the one it replaces is deleted afterwards
+        const old = me.cover; if (blob) cover = await upload(blob, 'cover-');
+        let row;
+        try { row = unwrap(await sb.from('profiles').update({ cover, cover_y: y, updated_at: now() }).eq('id', myId).select().single()); }
+        catch (e) { if (blob) removeFiles([cover]).catch(() => { }); throw e; }
+        if (old && old !== cover) removeFiles([old]).catch(() => { });
         return row;
       },
       async posts(o = {}) {
@@ -494,6 +502,7 @@
         else { p = { id: myId, created_at: now(), bio: null, institution: null, stage: null, avatar_path: null, ...f }; S().profiles.push(p); }
         save(); return { ...p };
       },
+      async saveCover(cover, y, blob) { const p = prof(myId); Object.assign(p, { cover: blob ? await blobToDataUrl(blob) : cover, cover_y: y }); save(); return { ...p }; },
       async posts(o = {}) {
         const q = o.search ? o.search.toLowerCase() : null;
         return S().posts.filter(p => visible(p) && (!o.ids || o.ids.includes(p.id)) && (!o.topic || (p.topic || 'general') === o.topic) && (!o.tag || (p.hashtags || []).includes(o.tag))
@@ -983,6 +992,7 @@
           <div><b>Profile picture</b><p class="muted" style="font-size:.86rem;margin:4px 0 8px">A clear photo of you. We crop it to a square and remove location data from the file.${ctx.isFounder ? " <b>As a member of the Founders' Council, your picture is also shown on the public website wherever the founders are listed.</b>" : ''}</p>
             ${p.avatar_path ? '<button type="button" class="linklike" id="cm-av-rm">Remove picture</button>' : ''}<p class="msg" id="cm-av-msg" role="status"></p></div>
         </div>
+        ${editing ? `<div class="cx-cvx">${coverHtml(p, ctx.isFounder)}<div><b>Cover</b><button type="button" class="linklike" id="cm-cv">Change cover</button></div></div>` : ''}
         <div class="row">
           <div><label for="cm-name">Display name</label><input id="cm-name" required minlength="2" maxlength="80" value="${esc(p.display_name || sess.name || '')}" placeholder="Dr. Your Name"></div>
           <div><label for="cm-user">Username</label><div class="cm-at"><span>@</span><input id="cm-user" required pattern="[a-z0-9._]{3,30}" maxlength="30" value="${esc(p.username || suggest)}" autocapitalize="none" spellcheck="false"></div>
@@ -1015,6 +1025,7 @@
         am.className = 'msg ok'; am.textContent = 'Looks good. Press Save below to keep it.';
       } catch (err) { avBlob = null; am.className = 'msg err'; am.textContent = err.message; }
     });
+    const cv = $('#cm-cv'); if (cv) { cv.addEventListener('click', () => coverSheet(ctx.isFounder)); wireCover(root(), p, ctx.isFounder); }
     const rm = $('#cm-av-rm');
     if (rm) rm.addEventListener('click', () => { avBlob = 'remove'; $('#cm-av-prev').innerHTML = `<span class="cm-av xl">${esc(initials($('#cm-name').value))}</span>`; rm.remove(); });
     $('#cm-prof').addEventListener('submit', async e => {
@@ -1655,7 +1666,7 @@
     const bd = cache.badges[p.id] || {}, role = [p.stage, p.institution].filter(Boolean).map(esc).join('<br>'), tags = p.listed && (p.interests || []).length ? p.interests : [];
     const c = shell(self ? 'profile' : '', `${head(self ? 'Your profile' : 'Profile', '', '#community')}${self ? `<button type="button" class="cx-gear" id="cx-gear" aria-label="Settings and account" aria-haspopup="dialog">${ic('gear')}</button>` : ''}
       <section class="cx-prof">
-        <div class="cx-cover p-hero">${window.ROAR_SKY ? window.ROAR_SKY.cover(p.username, bd.founder) : ''}</div>
+        <div class="cx-cover p-hero">${coverHtml(p, bd.founder)}${self ? `<button type="button" class="cx-cvb" id="cx-cover">${ic('image')}<span>Change cover</span></button>` : ''}</div>
         <div class="cx-pin">
           <button type="button" class="cx-prof-av${hasStory ? ' story' : ''}" ${hasStory ? 'data-pstory' : 'disabled'} aria-label="${hasStory ? 'View story' : 'Profile picture'}">${hasStory ? '<span class="cx-sring big">' : ''}${avatar(p, 'xxl', false)}${hasStory ? '</span>' : ''}</button>
           <div class="cx-prof-ic"><button type="button" class="cx-rb" id="cx-pshare" aria-label="Copy the link to this profile" title="Copy link">${ic('share')}</button>${self ? '' : `<button type="button" class="cx-rb" id="cx-pmore" aria-label="More options" title="More">${ic('more')}</button>`}</div>
@@ -1682,7 +1693,8 @@
       </section>
       <div class="cx-ptabs" role="tablist" aria-label="On this profile" data-key="cx-ptabs">${tabs.map(([k, l, i]) => `<button type="button" role="tab" data-ptab="${k}" aria-selected="${state.profileTab === k}" class="${state.profileTab === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>
       <div id="cx-pbody"></div><div id="cx-more"></div>`);
-    wireFollow(c);
+    wireFollow(c); wireCover(c, p, bd.founder);
+    const cb = $('#cx-cover'); if (cb) cb.addEventListener('click', () => coverSheet(bd.founder));
     c.querySelectorAll('[data-ptab]').forEach(t => t.addEventListener('click', () => {   // only the part under the tabs is drawn again
       state.profileTab = t.dataset.ptab; c.querySelectorAll('[data-ptab]').forEach(x => { const on = x === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
       const row = c.querySelector('.cx-ptabs'); if (row._aim) row._aim(); profileTab(p, pubs, self).catch(ctx.fail);
@@ -1704,6 +1716,83 @@
     $('#cx-pshare').addEventListener('click', async () => { const url = location.origin + location.pathname + '#community/u/' + p.username; try { await navigator.clipboard.writeText(url); ctx.toast('Profile link copied'); } catch (e) { prompt('Copy this link:', url); } });
     hydrate(c);
     return profileTab(p, pubs, self);
+  }
+  // ---- the cover: drawn (see cover in sky.js), or the member's own photo
+  const isPhoto = v => !!v && !v.startsWith('plan:');
+  const coverHtml = (p, founder) => `<div class="cx-cv${isPhoto(p.cover) ? ' photo' : ''}">${isPhoto(p.cover) ? `<img alt="" data-path="${esc(p.cover)}" style="object-position:50% ${+p.cover_y || 0}%">` : window.ROAR_SKY ? window.ROAR_SKY.cover(p.username, founder, p.cover) : ''}</div>`;
+  function wireCover(box, p, founder) {
+    box.querySelectorAll('.cx-cv img').forEach(i => {
+      i.addEventListener('load', () => i.classList.add('on'));
+      i.addEventListener('error', () => { const v = i.closest('.cx-cv'); if (v) v.outerHTML = coverHtml({ username: p.username }, founder); });   // the photo is gone: the drawing instead
+    });
+  }
+  function coverSheet(founder) {
+    const S = window.ROAR_SKY, P = phone(), real = $('.cx-prof .cx-cover'), r = real ? real.getBoundingClientRect() : P ? { width: 390, height: 204 } : { width: 777, height: 190 };
+    let cover = me.cover || null, y = me.cover_y == null ? 50 : me.cover_y, blob = null, url = '', room = 0;
+    const plan = () => S.coverPlan(me.username, founder, isPhoto(cover) ? null : cover);
+    const html = `<div class="cx-cvs"><div class="cx-cvp" style="aspect-ratio:${Math.round(r.width)}/${Math.round(r.height)}"></div>
+      <div class="cx-cvm" hidden><label for="cx-cvy">Drag the photo, or use this, to move it up or down</label><input type="range" id="cx-cvy" min="0" max="100"></div>
+      <button type="button" class="btn btn-glass cx-cvf" data-photo>${ic('image')}<span></span></button>
+      <h3 id="cx-cvc">Colour</h3><div class="cx-cvt" role="group" aria-labelledby="cx-cvc">${S.COVER_TINTS.map((t, i) => i || founder ? `<button type="button" data-colour="${i}" aria-label="${S.COVER_NAMES[i]}" title="${S.COVER_NAMES[i]}"><i style="background:radial-gradient(circle,${t[2]} 24%,${t[1]} 25% 56%,${t[0]} 57%)"></i></button>` : '').join('')}</div>
+      <h3 id="cx-cvn">Beams</h3><div class="cx-cvt n" role="group" aria-labelledby="cx-cvn">${S.BEAMS.map((b, i) => `<button type="button" data-shape="${i}" aria-label="${b} beams">${b}</button>`).join('')}</div>
+      <p class="msg" role="status"></p>
+      <div class="cx-cva"><button type="button" class="linklike" data-first>Back to my first cover</button><button type="button" class="btn btn-primary" data-save>Save cover</button></div></div>`;
+    const init = (d, close) => {
+      const q = s => d.querySelector(s), box = q('.cx-cvp'), slide = q('#cx-cvy'), msg = (t, k) => { q('.msg').textContent = t; q('.msg').className = 'msg ' + (k || ''); };
+      const photo = () => blob || isPhoto(cover);
+      const marks = () => {
+        const v = plan(), on = photo();
+        d.querySelectorAll('[data-colour]').forEach(b => b.setAttribute('aria-pressed', !on && +b.dataset.colour === v.colour));
+        d.querySelectorAll('[data-shape]').forEach(b => b.setAttribute('aria-pressed', !on && +b.dataset.shape === v.shape));
+        q('[data-photo] span').textContent = on ? 'Choose another photo' : 'Use a photo'; q('[data-first]').hidden = !on && !cover; q('.cx-cvm').hidden = !on || room < 2;
+      };
+      const place = v => { y = Math.round(Math.max(0, Math.min(100, v))); slide.value = y; const i = box.querySelector('img'); if (i) i.style.objectPosition = `50% ${y}%`; };
+      const draw = recolour => {
+        const was = box.querySelector('svg'); box.classList.toggle('photo', !!photo());
+        if (!photo()) {
+          const t = document.createElement('div'); t.innerHTML = S.cover(me.username, founder, cover); const next = t.firstChild;
+          if (recolour && was) { const a = was.querySelectorAll('[fill]'); next.querySelectorAll('[fill]').forEach((e, i) => a[i] && a[i].setAttribute('fill', e.getAttribute('fill'))); }   // the same shape fades into the new colour
+          else box.replaceChildren(next);
+          return marks();
+        }
+        const i = new Image(); i.alt = 'Your cover photo'; i.draggable = false;
+        i.onload = () => { const b = box.getBoundingClientRect(); room = i.naturalHeight * Math.max(b.width / i.naturalWidth, b.height / i.naturalHeight) - b.height; i.classList.add('on'); place(y); marks(); };
+        i.onerror = () => { cover = null; blob = null; draw(); msg("Couldn't open that photo.", 'err'); };
+        if (blob) i.src = url; else D.urls([cover]).then(m => { i.src = m[cover] || ''; if (!m[cover]) i.onerror(); }).catch(() => i.onerror());
+        box.replaceChildren(i); marks();
+      };
+      const pick = (c, s) => { const v = plan(), from = photo(); blob = null; cover = `plan:${c == null ? v.colour : c}:${s == null ? v.shape : s}`; msg(''); draw(s == null && !from); };
+      d.addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.colour) return pick(+b.dataset.colour, null);
+        if (b.dataset.shape) return pick(null, +b.dataset.shape);
+        if ('first' in b.dataset) { cover = null; blob = null; msg(''); return draw(); }
+        if ('photo' in b.dataset) {
+          const [f] = await pickFiles(false); if (!f) return;
+          msg('Preparing the photo…');
+          try { const out = await shrink(f, 1600, false, .84); blob = out; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(out); y = 50; msg("Other members will see this, so please don't use a photo that shows a patient."); draw(); }
+          catch (err) { msg(err.message, 'err'); }
+        }
+        if ('save' in b.dataset) {
+          b.disabled = true; msg(blob ? 'Uploading your photo…' : 'Saving…');
+          try {
+            me = await D.saveCover(cover, photo() ? y : 50, blob);
+            document.querySelectorAll('.cx-prof .cx-cv, .cx-cvx .cx-cv').forEach(v => { v.outerHTML = coverHtml(me, founder); }); wireCover(root(), me, founder); hydrate();
+            ctx.toast('Cover changed'); close();
+          } catch (err) { b.disabled = false; msg(err.message || 'That did not work. Try again.', 'err'); }
+        }
+      });
+      slide.addEventListener('input', () => place(+slide.value));
+      box.addEventListener('pointerdown', e => {
+        if (!photo() || room < 2) return; box.setPointerCapture(e.pointerId); const y0 = e.clientY, s = y;
+        box.onpointermove = m => place(s - (m.clientY - y0) / room * 100); box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; };
+      });
+      d.addEventListener('close', () => { if (url) URL.revokeObjectURL(url); });
+      draw();
+    };
+    if (P) return P.sheet('Change cover', html, { init });
+    const d = dialog('cx-dialog cx-cvd', `<div><div class="cx-dhead"><span></span><h2>Change cover</h2><button type="button" class="cx-icon-btn" data-x aria-label="Close">${ic('x')}</button></div>${html}</div>`);
+    d.querySelector('[data-x]').onclick = () => d.close(); init(d, () => d.close());
   }
   // What is under the tabs of a profile, and the page of saved posts
   async function profileTab(p, pubs, self) {

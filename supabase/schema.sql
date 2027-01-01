@@ -6912,3 +6912,17 @@ end $$;
 revoke all on function public.day_tasks_guard() from public, anon, authenticated;
 drop trigger if exists day_tasks_guard on public.day_tasks;
 create trigger day_tasks_guard before insert or update on public.day_tasks for each row execute function public.day_tasks_guard();
+
+-- =====================================================================
+-- PART 44: The cover at the top of a member's profile (2027-01-01)
+--   * Empty: drawn from the username, as before. 'plan:<colour>:<shape>': a drawing the member chose.
+--   * Otherwise a photo in the member's own folder of the private 'community' bucket, which only members can open.
+--   * cover_y is how far down the photo the cover sits (0 top, 100 bottom).
+--   * Nobody can point their cover at somebody else's file. Needs PART 12. Safe to run again.
+-- =====================================================================
+alter table public.profiles add column if not exists cover   text;
+alter table public.profiles add column if not exists cover_y smallint not null default 50;
+alter table public.profiles drop constraint if exists profiles_cover_ok;
+alter table public.profiles add constraint profiles_cover_ok check (
+  cover_y between 0 and 100
+  and (cover is null or cover ~ '^plan:[0-6]:[0-5]$' or cover ~ ('^' || id::text || '/cover-[A-Za-z0-9-]{6,60}\.jpg$')));

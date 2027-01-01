@@ -215,7 +215,9 @@ html.cx-chat-open .p-bar, .p-type .p-bar { transform: translateY(130%); opacity:
 .ph .cx-grid.mosaic { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .p-guide { margin: 28px 0 0; text-align: center; }
 .ph .cx-prof { overflow: visible; margin-bottom: 18px; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.ph .cx-cover { height: calc(204px + env(safe-area-inset-top)); }
+.ph .cx-cover { height: calc(204px + env(safe-area-inset-top)); } .ph .cx-cover .photo::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(108px + env(safe-area-inset-top)); background: linear-gradient(rgba(10, 18, 50, .64), rgba(10, 18, 50, .6) 46%, rgba(10, 18, 50, 0)); }   /* the white header stays readable on a light photo */
+.ph .cx-cvb { top: auto; right: 20px; bottom: 42px; justify-content: center; width: 44px; height: 44px; padding: 0; } .ph .cx-cvb span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ph .cx-cvb .ic { width: 21px; height: 21px; }
+.ph .cx-cva .btn { flex: 1 0 auto; max-width: 190px; }
 .ph .cx-pin { position: relative; margin: -28px -20px 0; padding: 0 20px; border-radius: 28px 28px 0 0; background: var(--bg); }
 .ph .cx-prof-av { margin-top: -58px; } .ph .cx-prof-av > .cm-av, .ph .cx-prof-av .cx-sring { box-shadow: 0 0 0 5px var(--bg); }
 .ph .cx-prof-btns .btn.small { min-height: 48px; font-size: 1rem; }

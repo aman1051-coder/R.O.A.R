@@ -498,3 +498,4 @@ small.muted, .hint small { font-size: max(.86em, 12px); }
 @media (max-width: 350px) {
   .is-member .bar .brand { flex: 1 1 0; min-width: 0; }
 }
+@media (max-width: 340px) { .header-tools, .is-member .header-tools { gap: 2px; } .is-member .header-tools .nav-toggle { margin-right: -4px; } }   /* the narrowest phones: the menu button stays on the screen */

@@ -97,11 +97,17 @@
     ['#3A2708', '#4A330B', '#5E4212', '#755419', '#8D6926', '#BD9B57', '#E5D1A3', '#FFF9EA'],
     ['#10301F', '#16402A', '#1E5137', '#296647', '#387C59', '#74AE8F', '#BADAC8', '#F4FCF7'],
   ];
-  function cover(name, founder) {
+  // A member can change the colour and the number of beams ('plan:<colour>:<shape>'); navy is kept for the founders.
+  const BEAMS = [3, 4, 5, 6, 7, 9], COVER_NAMES = ['Navy', 'Teal', 'Blue', 'Plum', 'Violet', 'Gold', 'Green'];
+  function coverPlan(name, founder, pick) {
     let n = 2166136261; for (const c of String(name)) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0;
-    const C = COVERS[founder ? 0 : 1 + n % (COVERS.length - 1)], beams = [5, 7, 9][(n >>> 9) % 3], turn = (n >>> 13) % 628 / 100, x = 606, y = 122;
+    const m = /^plan:([0-6]):([0-5])$/.exec(pick || ''), own = founder ? 0 : 1 + n % (COVERS.length - 1);
+    return { colour: m && (founder || +m[1]) ? +m[1] : own, shape: m ? +m[2] : [2, 4, 5][(n >>> 9) % 3], turn: (n >>> 13) % 628 / 100 };
+  }
+  function cover(name, founder, pick) {
+    const v = coverPlan(name, founder, pick), C = COVERS[v.colour], beams = BEAMS[v.shape], turn = v.turn, x = 606, y = 122;
     const R = [30, 52, 84, 134, 212, 326, 470], ray = i => { const a = turn / beams + i / beams * TAU; return `M${P(x + 20 * Math.cos(a))} ${P(y + 20 * Math.sin(a))}L${P(x + 900 * Math.cos(a))} ${P(y + 900 * Math.sin(a))}`; };
     return `<svg viewBox="0 0 800 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><rect width="800" height="200" fill="${C[0]}"/>${R.map((r, i) => `<path class="cv" style="--i:${i}" d="${band(x, y, r, [.07, .1, .1, .085, .065, .05, .045][i], -turn, beams)}" fill="${C[Math.max(1, 6 - i)]}"${i === 6 ? ' fill-opacity=".45"' : ''}/>`).reverse().join('')}<path class="cv-b" d="${Array.from({ length: beams }, (_, i) => ray(i)).join('')}"/><circle class="cv" style="--i:0" cx="${x}" cy="${y}" r="9" fill="${C[7]}"/></svg>`;
   }
-  window.ROAR_SKY = { mount, chosen, CHOICES, SCENES, cover };
+  window.ROAR_SKY = { mount, chosen, CHOICES, SCENES, cover, coverPlan, BEAMS, COVER_NAMES, COVER_TINTS: COVERS.map(c => [c[2], c[4], c[6]]) };
 })();

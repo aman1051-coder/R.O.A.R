@@ -363,11 +363,30 @@
 /* ---------- Profile */
 .cx-prof { overflow: hidden; border-radius: 26px; }
 .cx-cover { position: relative; height: 190px; overflow: hidden; background: #0F1A42; }
-.cx-cover svg { display: block; width: 100%; height: 100%; }
+.cx-cv { height: 100%; background: #0F1A42; } .cx-cv svg, .cx-cvp svg { display: block; width: 100%; height: 100%; }
+.cx-cv img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s; } .cx-cv img.on { opacity: 1; }
+.cx-cvb { position: absolute; z-index: 1; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(10, 18, 50, .72); color: #fff; font: 600 .875rem var(--font); cursor: pointer; transition: background .2s, transform .4s var(--spring); }
+.cx-cvb:hover { background: #0A1232; } .cx-cvb:active { transform: scale(.95); } .cx-cvb .ic { width: 18px; height: 18px; }
+/* choosing a cover */
+.cx-cvd { width: min(560px, calc(100vw - 24px)); } .cx-cvd .cx-cvs { padding: 20px 24px 24px; overflow-y: auto; } .cx-cvd > div { display: flex; flex-direction: column; }
+.cx-cvp { position: relative; overflow: hidden; border-radius: 20px; background: #0F1A42; }
+.cx-cvp .cv { transform-origin: 606px 122px; animation: cv-in .7s var(--spring) both; animation-delay: calc(var(--i) * 30ms); transition: fill .45s; } .cx-cvp .cv-b { fill: none; stroke: #fff; stroke-width: 1; opacity: .13; }
+.cx-cvp.photo { cursor: grab; touch-action: none; } .cx-cvp.photo:active { cursor: grabbing; }
+.cx-cvp img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; -webkit-user-select: none; user-select: none; } .cx-cvp img.on { opacity: 1; }
+.cx-cvm { margin-top: 12px; } .cx-cvm label { display: block; margin: 0 0 4px; color: var(--muted); font-size: .875rem; font-weight: 400; } .cx-cvm input { display: block; width: 100%; height: 32px; margin: 0; accent-color: var(--btn-bg); }
+.cx-cvf { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; margin-top: 14px; } .cx-cvf .ic { width: 20px; height: 20px; }
+.cx-cvs h3 { margin: 20px 0 8px; padding: 0; font-size: 1rem; }
+.cx-cvt { display: flex; gap: 6px; margin: 0 -5px; }
+.cx-cvt button { flex: 0 1 44px; min-width: 0; aspect-ratio: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); font: 600 1rem var(--font); cursor: pointer; transition: background .2s, color .2s, transform .4s var(--spring); }
+.cx-cvt i { width: 34px; height: 34px; border-radius: 50%; } .cx-cvt button:active { transform: scale(.9); } .cx-cvt:not(.n) [aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--text); }
+.cx-cvt.n { gap: 8px; margin: 0; } .cx-cvt.n button { background: var(--pale); } .cx-cvt.n [aria-pressed="true"] { background: var(--btn-bg); color: #fff; }
+.cx-cvs .msg { margin: 14px 0 0; } .cx-cvs .msg:empty { display: none; }
+.cx-cva { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: 20px; } .cx-cva .linklike { margin-right: auto; text-align: left; } .cx-cva .btn { min-height: 48px; white-space: nowrap; }
+.cx-cvx { display: flex; align-items: center; gap: 18px; margin: 0 0 22px; } .cx-cvx .cx-cv { flex: none; width: 112px; height: 62px; overflow: hidden; border-radius: 14px; } .cx-cvx .cx-cv .cv-b { fill: none; stroke: #fff; opacity: .13; } .cx-cvx b { display: block; } .cx-cvx .linklike { min-height: 40px; white-space: nowrap; }
 .cx-cover .cv { transform-origin: 606px 122px; animation: cv-in .9s var(--spring) both; animation-delay: calc(var(--i) * 45ms); }
 .cx-cover .cv-b { fill: none; stroke: #fff; stroke-width: 1; opacity: .13; }
 @keyframes cv-in { from { transform: scale(.55) rotate(-14deg); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .cx-cover .cv { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cx-cover .cv, .cx-cvp .cv { animation: none; } }
 .cx-pin { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "av . btns ic" "who who who who" "stats stats stats stats" "note note note note"; align-items: end; gap: 0 10px; padding: 0 26px 24px; }
 .cx-prof-av { grid-area: av; justify-self: start; margin-top: -66px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: default; }
 .cx-prof-av > .cm-av { box-shadow: 0 0 0 5px var(--surface); }
