@@ -198,8 +198,16 @@
     onScroll();
   }
   let h1 = null, hero = null;
+  // The bar is clear over a picture. Once the words or the face in it come up to the bar, the bar takes the picture's
+  // own colour, so they pass behind it and never through the logo or the Back button.
+  function under() {
+    const el = header && hero && hero.isConnected && ($('h1', hero) || $('.cx-prof-av', root)), on = !!el && el.getBoundingClientRect().top < header.getBoundingClientRect().bottom;
+    if (on && !body.classList.contains('p-under')) { const sky = $('.sky', hero), art = $('.cx-cv svg rect', hero); header.style.setProperty('--pic', (sky ? sky.style.getPropertyValue('--sky') : art ? art.getAttribute('fill') : hero.style.backgroundColor) || '#0F1A42'); }
+    body.classList.toggle('p-under', on);
+  }
   function onScroll() {
     if (!P.on) return; const y = scrollY;
+    under();
     body.classList.toggle('p-sc', y > 6);
     body.classList.toggle('p-solid', !!hero && hero.isConnected && hero.getBoundingClientRect().bottom < 92);
     body.classList.toggle('p-tt', !!h1 && h1.isConnected && h1.getBoundingClientRect().bottom < 58);

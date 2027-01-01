@@ -14,7 +14,7 @@ body.ph { --side: #060C22; --line: rgba(255,255,255,.11); --card: #131D45; --fie
 .ph.p-sc .site-header { box-shadow: 0 1px 0 var(--line); }
 .ph .site-header :is(.nav, .quick-links, .nav-toggle, .hdr-theme, .acct) { display: none !important; }
 .ph .site-header .brand { display: none; flex: none; }
-.ph.p-athome .site-header .brand { display: block; }
+.ph.p-athome .site-header .brand { display: flex; }   /* centred on the buttons beside it */
 .ph .site-header .brand .logo-svg { display: block; width: 92px; height: auto; }
 .ph .header-tools { margin-left: auto; display: flex; gap: 0; flex: none; }
 .ph .hdr-inbox { gap: 0; }
@@ -35,7 +35,8 @@ body.ph { --side: #060C22; --line: rgba(255,255,255,.11); --card: #131D45; --fie
 /* over a picture (Home, a subject) the bar is clear until the picture has gone */
 .ph.p-over .site-header { margin-bottom: calc(-60px - env(safe-area-inset-top)); }
 .ph.p-over:not(.p-solid) .site-header { background: none; box-shadow: none; color: #fff; }
-.ph.p-over:not(.p-solid) .site-header :is(.brand, .p-back) { color: #fff; }
+.ph.p-over.p-under:not(.p-solid) .site-header { background: var(--pic, #0F1A42); }   /* words in the picture have reached the bar (phone.js) */
+.ph.p-over:not(.p-solid) .site-header :is(.brand, .p-back, .p-t) { color: #fff; }
 .ph.p-over:not(.p-solid) .site-header :is(.hdr-btn, .hdr-search, .p-back):active { background: rgba(255,255,255,.16); }
 .ph.p-over:not(.p-solid) .hdr-btn.has-new { background: none; }
 
